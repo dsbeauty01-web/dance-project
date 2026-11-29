@@ -247,6 +247,29 @@ LIVE2_LONG_S = float(os.environ.get("NOVA_LIVE2_LONG_S", "1.8"))
 # had -0.09 (real words elsewhere -0.00 .. -0.92, line above). A piece is noise when the realtime ear is unsure (mean
 # log-probability under LIVE2_UNSURE) AND the two ears share no word. Unsure alone never drops (that cut real words, 11-25).
 LIVE2_UNSURE = float(os.environ.get("NOVA_LIVE2_UNSURE", "-1.2"))
+# NOVA 2026-11-29 NAME EAR (Refael's play on pod n0ghbu0vlmqjje, in a cafe: he said "Rafi" three times and got "Roxy", Yiddish,
+# "By faith"; she called him "Zrafie"). Measured on his own three turns cut from the recording (docs/NOVA-HEARING-2026-11-29.md):
+#   whisper-1            "Hi, I'm Rafi" / "My name is Rafi." / "Rafi"        3 of 3, confidence -0.26 .. -0.43, no-speech 0.08 .. 0.20
+#   gpt-4o-transcribe    "Hi, I'm Rusty." / "My name is (Hebrew letters)" / "grafi"   (with or without the hint prompt)
+#   whisper-1 on room noise: "Thank you. Thank you." no-speech 0.69 .. 0.75; on game music "Peace." -0.65
+# So while she waits for the NAME the second ear is whisper-1, and its reading is the one shown and used as his words when
+# it is sure (>= NAME_EAR_CONF, between -0.43 and -0.55 [CLI-FILL]) and it heard speech (no-speech <= 0.5 [CLI-FILL]).
+NAME_EAR = os.environ.get("NOVA_NAME_EAR", "1") == "1"
+# 2026-11-29, his three real clips through the whole rig (docs/NOVA-HEARING-2026-11-29.md): THE SURER EAR WINS.
+#   "My name is Rafi."  realtime "Ebiseeraffe." -0.99 | whisper "My name is Rafi." -0.46   -> whisper
+#   "Rafi"              realtime "Cafe" -3.07         | whisper "Rafi" -0.51                -> whisper
+#   "Hi, I'm Rafi"      realtime "Hi, I am Rafi." -0.15 | whisper "Hi, I'm Rusty." -0.56    -> realtime
+# whisper counts when it is at least NAME_EAR_CONF sure (real -0.26 .. -0.56; music "Peace." -0.65 [CLI-FILL -0.6]).
+NAME_EAR_CONF = float(os.environ.get("NOVA_NAME_EAR_CONF", "-0.6"))
+NAME_EAR_WAIT_S = float(os.environ.get("NOVA_NAME_EAR_WAIT_S", "1.5"))
+# MIC BOOST PUMPING (same play): his microphone peaked at -4.5 dB without any boost, yet the log shows the live boost at x8:
+# the peak envelope fell 3 % per chunk (to a third in 3 s of silence), so in every pause the cafe was lifted to speech level -
+# "However," in a silent room, Yiddish for "My name is Rafi". Under LIVE2 the envelope now falls 0.1 % per chunk (half in
+# about a minute at 85 ms chunks [CLI-FILL]): the boost follows how loud HE speaks, not the pauses.
+MIC_ENV_DECAY = float(os.environ.get("MIC_ENV_DECAY", "0.999" if os.environ.get("NOVA_LIVE2", "0") == "1" else "0.97"))
+# NOISE REDUCTION: OpenAI's far_field setting is the one for laptop and room microphones (near_field = headset / close mic).
+# Children stand one to two metres from a laptop: far_field. NOVA_NR=near_field restores the old value.
+NOVA_NR = os.environ.get("NOVA_NR", "far_field")
 def _wset(t):
     import re as _r2
     return set(w for w in _r2.findall(r"[a-zא-ת']+", (t or "").lower()) if len(w) > 1)
@@ -395,15 +418,16 @@ LEAD_GAME = (
     "the words no, wrong, missed, didn't, oops. Never say you saw a move nobody reported. Same happy, bright voice.")
 LEAD_STEP = {
     "NAME": ("\nNOW: step 1 is done — you said 'Hi, I'm Nova, what's your name?'. You are waiting for their name (step 2). "
-             "If they say or ask something else first: answer it in a few words and ask their name again, friendly. If you "
-             "could not understand them: only 'Hm? Say that again?'. The light is NOT on yet: no light, no shoulder, no game."),
+             "If they say or ask something else first: answer it in three or four words and ask their name again, friendly - "
+             "never talk about yourself, never more than one short sentence. If you could not understand them: only "
+             "'Hm? Say that again?'. The light is NOT on yet: no light, no shoulder, no game."),
     "CHAT": ("\nNOW: you reacted to their name and asked your ONE light question. [stage note] The moment they answer it, "
              "the light goes on, on their shoulder. So your next turn is: a real, happy reaction to exactly what they said "
              "(a few words), and then show them — a magic light is glowing on their shoulder, can they lift it? No other "
-             "question. You already said their name: not again now."),
+             "question. You already said their name: not again now. You HAVE their name: never ask for their name again."),
     "LIGHT": ("\nNOW: [stage note] the light is glowing on their shoulder now (step 3). You asked, or are about to ask, them "
               "to lift that shoulder. Whatever they say or ask: one short friendly answer, then the shoulder again, gently, "
-              "in fresh words. You cannot see them: never say they lifted it."),
+              "in fresh words. You cannot see them: never say they lifted it. Never ask for their name again."),
     "GO": ("\nNOW: [stage note] the Freeze dance game is starting this second. Whatever they say: one short answer that ends "
            "with 'let's dance!'. No question, no rules."),
 }
@@ -776,7 +800,7 @@ def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v
                         + ((HEBREW_RULES + gender_line(gender)) if lang == "he" else ""),
         "audio": {
             "input": {"format": {"type": "audio/pcm", "rate": 24000},
-                      "noise_reduction": {"type": "near_field"},
+                      "noise_reduction": {"type": NOVA_NR},
                       # LAW-INPUT-LOCK (founder 2026-08-11, THE FINAL LOCK): the model may
                       # generate ONLY on a validated kid-turn. VAD commits + transcribes,
                       # but create_response is OFF — air structurally cannot reach her.
@@ -1829,17 +1853,36 @@ async def relay(request):
                     else: lead["purge"].add(n)
                     return
                 # TWO EARS: an unsure piece waits (at most 1 s, off the receive loop) for the second transcriber before it is judged
-                _unsure = LIVE2 and conf is not None and conf[0] < LIVE2_UNSURE
+                _intro_ear = bool(NAME_EAR and LIVE2 and lead["on"] and lead["step"] != "GAME" and not _hebrew)
+                # in the intro a realtime reading that is no words at all ("." / other scripts) is treated like an unsure one:
+                # the second ear decides whether it was him (rescue) or the room (noise)
+                _unsure = LIVE2 and ((conf is not None and conf[0] < LIVE2_UNSURE) or (_intro_ear and src == "rt" and (not ktxt or is_garble(ktxt))))
                 if _unsure and src == "rest":
                     print("[EARS] rest is unsure (%.2f) - left to the realtime ear: %s" % (conf[0], (ktxt or "")[:30]), flush=True)
                     return
-                if _unsure and src == "rt" and not _second and "rest" not in utt["txs"].get(n, {}):
+                if _intro_ear and src == "rest" and (not ktxt or conf is None or conf[0] < NAME_EAR_CONF):
+                    # whisper heard no speech, or is not sure (it invents "Peace." / "Thank you." on noise): the realtime ear decides
+                    print("[NAME-EAR] utt %s: whisper not sure (%s) - left to the realtime ear" % (n, ("%.2f" % conf[0]) if conf else "no speech"), flush=True); return
+                # while she waits for the NAME, a realtime reading less sure than whisper's bar also waits for whisper
+                _soft = bool(_intro_ear and src == "rt" and lead["step"] in ("NAME", "GREET") and conf is not None and conf[0] < NAME_EAR_CONF)
+                if (_unsure or _soft) and src == "rt" and not _second and "rest" not in utt["txs"].get(n, {}):
                     async def _ears_wait():
-                        for _ in range(10):
+                        for _ in range(int(NAME_EAR_WAIT_S * 10) if _intro_ear else 10):
                             await asyncio.sleep(0.1)
                             if "rest" in utt["txs"].get(n, {}): break
                         await kid_transcript(ktxt, src, n, item_id=item_id, conf=conf, _second=True)
                     asyncio.create_task(_ears_wait()); return
+                _ne = utt.get("nameear", {}).get(n); _nt = (utt["txs"].get(n, {}).get("rest") or "").strip()
+                _noise = None
+                if (_unsure or _soft) and src == "rt":
+                    if _ne is not None and _ne >= NAME_EAR_CONF and _nt and not is_garble(_nt) and (_unsure or conf is None or _ne > conf[0]):
+                        # RESCUE: the realtime ear wrote nothing usable, whisper is sure of real words - they are his words
+                        print("[EARS] utt %s: whisper is the surer ear (%.2f): '%s' (realtime wrote '%s' %s)" % (n, _ne, _nt[:30], (ktxt or "")[:20], ("%.2f" % conf[0]) if conf else ""), flush=True); tr("hear.rescue")
+                        ktxt = _nt; _unsure = False
+                    elif _unsure:
+                        _o = utt["txs"].get(n, {}).get("rest")
+                        if _o is not None and not (_wset(ktxt) & _wset(_o)): _noise = "noise: the realtime ear was unsure ('%s') and the second ear heard '%s'" % ((ktxt or "")[:14], _o[:20])
+                        print("[EARS] utt %s rt '%s' | rest %s -> %s" % (n, (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _noise else "kept"), flush=True)
                 # LAW-INPUT-LOCK VALIDATION: a kid-turn is real ONLY if the
                 # transcript has >=2 real English words, OR it is the session's
                 # FIRST valid turn and is one clean name-shaped token (the name
@@ -1898,12 +1941,8 @@ async def relay(request):
                 if LIVE2 and _drop is None and n in utt.get("peaks", {}):
                     if utt["durs"][n] - 0.9 < LIVE2_FAINT_S and utt["peaks"][n] < LIVE2_FAINT_PEAK * 32767:
                         _drop = "faint scrap (%.2f s, peak %.0f%%)" % (utt["durs"][n] - 0.9, utt["peaks"][n] / 327.67)
-                if _unsure and src == "rt":
-                    _o = utt["txs"].get(n, {}).get("rest")
-                    if _o is not None and not (_wset(ktxt) & _wset(_o)):
-                        _drop = "noise: unsure %.2f and the second ear heard '%s'" % (conf[0], _o[:20])
-                    elif _drop: _drop = "noise: " + _drop
-                    print("[EARS] utt %s rt %.2f '%s' | rest %s -> %s" % (n, conf[0], (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _drop else "kept"), flush=True)
+                if _noise: _drop = _noise
+                elif _unsure and src == "rt" and _drop: _drop = "noise: " + _drop
                 if TX_CONF and _drop is None and conf is not None and conf[0] < TX_CONF_MIN:
                     _drop = "low-confidence %.2f" % conf[0]          # NOVA-GO5: noise heard as words (handoff §5.3)
                 if _hebrew and _drop is None:
@@ -1988,6 +2027,10 @@ async def relay(request):
                         _alt = (lead["tx"].get(n) or {}).get("rest" if src == "rt" else "rt") or ""
                         _shown = _alt if (_alt and not is_garble(_alt) and not tx_parrot(_alt)) else "\u2026"
                         print("[HEAR] transcript repeats her own last line - not his words:", ktxt[:40], "| shown:", _shown[:30], flush=True); tr("hear.parrot")
+                    if _lead and src == "rt" and _ne is not None and _ne >= NAME_EAR_CONF and _nt and not is_garble(_nt):
+                        if _nt.lower().strip(" .!?") != (ktxt or "").lower().strip(" .!?"):
+                            print("[NAME-EAR] his words for the page: '%s' (whisper %.2f) instead of '%s'" % (_nt[:30], _ne, (ktxt or "")[:30]), flush=True); tr("hear.name_ear")
+                        _shown = _nt
                     await ws_client.send_json({"type": "you_text", "text": _shown})
                     try: open("/workspace/convo.log","a",encoding="utf-8").write(time.strftime("%H:%M:%S ")+"KID:  "+ktxt+"\n")
                     except Exception: pass
@@ -2057,6 +2100,7 @@ async def relay(request):
                     with wave.open(bio, "wb") as w:
                         w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000)
                         w.writeframes(audio)
+                    _name_ear = bool(NAME_EAR and LIVE2 and not _hebrew and lead["on"] and lead["step"] != "GAME")   # the whole intro; the game keeps its own ear
                     def _form():
                         f = aiohttp.FormData()
                         f.add_field("file", bio.getvalue(), filename="utt.wav", content_type="audio/wav")
@@ -2066,8 +2110,10 @@ async def relay(request):
                         # log shows two of his turns returning the word list verbatim, which then
                         # validated as real kid turns. A quiet mic must produce silence, not a
                         # sentence. (The model upgrade mini -> full stays; only the hint is gone.)
-                        f.add_field("model", "gpt-4o-transcribe")
                         f.add_field("language", "he" if _hebrew else "en")
+                        if _name_ear:                                            # NAME EAR: whisper-1 while she waits for the name
+                            f.add_field("model", "whisper-1"); f.add_field("response_format", "verbose_json"); return f
+                        f.add_field("model", "gpt-4o-transcribe")
                         if LIVE2_TX_PROMPT and not _hebrew: f.add_field("prompt", LIVE2_TX_PROMPT_EN)   # NOVA-LIVE2 hearing
                         if TX_CONF: f.add_field("include[]", "logprobs"); f.add_field("response_format", "json")
                         return f
@@ -2079,6 +2125,14 @@ async def relay(request):
                                                data=_form(), timeout=aiohttp.ClientTimeout(total=8)) as r:
                                 if r.status == 200:
                                     j = await r.json()
+                                    if _name_ear:                                # whisper-1: per-segment confidence + no-speech
+                                        _sg = j.get("segments") or []
+                                        _ns = max((float(x.get("no_speech_prob") or 0) for x in _sg), default=1.0)
+                                        _lp = [float(x.get("avg_logprob") or -9) for x in _sg] or [-9.0]
+                                        j["logprobs"] = [{"logprob": v} for v in _lp]
+                                        print("[NAME-EAR] utt %s whisper '%s' conf %.2f no-speech %.2f" % (n, (j.get("text") or "")[:30], sum(_lp) / len(_lp), _ns), flush=True)
+                                        if _ns > 0.5: j["text"] = ""             # it heard no speech: its words are a guess
+                                        utt.setdefault("nameear", {})[n] = (sum(_lp) / len(_lp)) if j["text"] else None
                                     print("[RACE] rest got utt", n, ":", (j.get("text") or "")[:40], flush=True)
                                     if TX_CONF:
                                         _c = tx_conf(j.get("logprobs"))
@@ -2146,7 +2200,7 @@ async def relay(request):
                             _p = _audioop.max(_raw, 2) if _audioop else 0
                             if _p:
                                 # slow-decaying peak envelope: tracks the room, ignores one loud thump
-                                micgain["env"] = max(micgain["env"] * 0.97, _p)
+                                micgain["env"] = max(micgain["env"] * MIC_ENV_DECAY, _p)
                                 _g = min(MIC_GAIN_MAX, MIC_TARGET / max(micgain["env"], 400))
                                 if _g > 1.15:
                                     _raw = _audioop.mul(_raw, 2, _g)
