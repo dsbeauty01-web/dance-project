@@ -69,6 +69,29 @@ def pods():
     return d if isinstance(d, list) else []
 
 
+def pods_strict():
+    """LAUNCHER TRUTH (2026-11-29, plan package L): the pod list, or None when the API did not answer with a list.
+    pods() turns an error into [] - and an empty list read as "gone" while the pod was still RUNNING (pod n0ghbu0vlmqjje)."""
+    try: s, d = req("GET", REST + "/pods")
+    except Exception: return None
+    return d if (isinstance(d, list) and s == 200) else None
+
+
+def confirm_gone(pid, list_fn=None, sleep=time.sleep, checks=2, gap_s=10.0, tries=12, retry_s=5.0):
+    """True only when <pid> is absent from a REAL pod list on `checks` reads `gap_s` apart. A failed read never counts.
+    False after `tries` attempts (the caller prints WARNING and exits 4)."""
+    list_fn = list_fn or pods_strict
+    absent = 0
+    for _ in range(tries):
+        lst = list_fn()
+        if lst is None: print("WARNING pod list unreadable - not counted as gone", flush=True); absent = 0; sleep(retry_s); continue
+        if any(p.get("id") == pid for p in lst): absent = 0; sleep(retry_s); continue
+        absent += 1
+        if absent >= checks: return True
+        sleep(gap_s)
+    return False
+
+
 def volume(vid):
     """the network volume's record (id, name, size, dataCenterId) from GraphQL; refuses an unknown id"""
     s, d = req("POST", "https://api.runpod.io/graphql", {"query": "query { myself { networkVolumes { id name size dataCenterId } } }"})
@@ -161,13 +184,11 @@ def pull(pid, d, files):
         except Exception as e: print("MISS", f, str(e)[:100])
 
 
-def terminate(pid):
+def terminate(pid, list_fn=None, sleep=time.sleep):
     s, d = req("DELETE", f"{REST}/pods/{pid}")
     print("DELETE", pid, "->", s)
-    for _ in range(12):
-        if not any(p.get("id") == pid for p in pods()): print("CONFIRMED GONE", pid); return True
-        time.sleep(5)
-    print("STILL LISTED", pid); return False
+    if confirm_gone(pid, list_fn, sleep): print("CONFIRMED GONE", pid, "(absent on 2 reads 10 s apart)"); return True
+    print("WARNING STILL LISTED (or the list could not be read)", pid); return False
 
 
 if __name__ == "__main__":

@@ -7,7 +7,10 @@ Source of the design: the Maya / Zara launcher hand-off (maya-lt docs, 2026-11-2
 Every exit path (normal, error, kill) removes the pod. Run it as a background task; never detach it.
 
 Lines other tools may grep:  REFUSED | READY | SLOW HOST | HOST LINK: | LIVE ENDED | >> DONE pod gone | >> WARNING
-Exit: 0 ended clean, 2 refused (keys / money), 3 never ready or proof failed, 5 every machine was slow, 130 stopped.
+Exit: 0 ended clean, 2 refused (keys / money), 3 never ready or proof failed, 4 could not confirm the pod gone (LOOK at
+  the RunPod console / `nova_play.py mine`), 5 every machine was slow, 130 stopped.
+LAUNCHER TRUTH (2026-11-29): "gone" = the id is absent from a real pod list on two reads 10 s apart (nova_final_ctl.confirm_gone);
+  an unreadable list never counts. The evidence is always pulled BEFORE the delete.
 
 Env (all optional): NF_BRANCH, NF_LIVE2, NF_LEAD, DITTO_PRIME, NF_PROOF_LANG ... as nova_play.py;
   NF_MIN_BALANCE   stop and refuse under this RunPod balance (a spending cap for one piece of work)
@@ -39,7 +42,7 @@ LIM_LATE = int(os.environ.get("NF_SPEED_LATE", "3")); LIM_UNDER = int(os.environ
 LIM_P95 = float(os.environ.get("NF_SPEED_P95", "300"))
 NEED = ("RUNPOD_API_KEY", "OPENAI_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")   # MAYA_ASSETS_TOKEN is empty here and the fast boot (volume) runs without it
 UA = {"User-Agent": "nova-final/1.0"}             # the RunPod proxy answers 403 to Python's default User-Agent
-POD = {"id": None, "t0": 0.0, "note": ""}
+POD = {"id": None, "t0": 0.0, "note": "", "unconfirmed": []}
 DOCS = os.path.join(HERE, "..", "..", "docs", "MACHINES.md")
 
 
@@ -89,12 +92,19 @@ def kill_pod(why):
         except Exception as e: say(">> terminate error:", str(e)[:100])
         if ok: break
         time.sleep(5)
-    say(">> DONE pod gone" if ok else ">> WARNING pod STILL LISTED: " + pid)
+    if not ok: POD["unconfirmed"].append(pid)
+    say(">> DONE pod gone" if ok else ">> WARNING pod NOT CONFIRMED GONE: " + pid + " (exit 4)")
     return ok
 
 
+def finish(code):
+    """every exit goes through here: a pod that was not confirmed gone turns any exit into 4"""
+    if POD["unconfirmed"]: say(">> WARNING not confirmed gone:", ", ".join(POD["unconfirmed"]), "-- exit 4"); sys.exit(4)
+    sys.exit(code)
+
+
 def bye(code, why):
-    kill_pod(why); sys.exit(code)
+    kill_pod(why); finish(code)
 
 
 def on_signal(*_): bye(130, "stopped by signal")
@@ -181,12 +191,12 @@ def main():
         say(f"nova_go: try {k} of {TRIES} | balance {float(bal):.2f} | commit {SHA[:8]}")
         try: rc = one_machine()
         except SystemExit as e:
-            msg = str(e); kill_pod("create stopped: " + msg[:120]); say(msg[:200]); sys.exit(2 if "REFUSED" in msg else 3)
+            msg = str(e); kill_pod("create stopped: " + msg[:120]); say(msg[:200]); finish(2 if "REFUSED" in msg else 3)
         except Exception as e:
-            kill_pod(f"FAILED: {type(e).__name__}: {str(e)[:160]}"); sys.exit(3)
-        if rc != 5: sys.exit(rc)
+            kill_pod(f"FAILED: {type(e).__name__}: {str(e)[:160]}"); finish(3)
+        if rc != 5: finish(rc)
         say(f"slow machine on try {k} -> another one"); time.sleep(5)
-    say("every machine was slow"); sys.exit(5)
+    say("every machine was slow"); finish(5)
 
 
 if __name__ == "__main__": main()
