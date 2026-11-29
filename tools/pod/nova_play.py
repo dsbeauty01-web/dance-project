@@ -54,5 +54,7 @@ if __name__ == "__main__":
         C.create(a[0])
     elif c == "status": C.status(a[0])
     elif c == "terminate": C.terminate(a[0])
-    elif c == "mine": print([(p.get("id"), p.get("name"), p.get("desiredStatus")) for p in C.pods() if (p.get("name") or "").startswith("nova")])
+    elif c == "mine":                                   # LAUNCHER TRUTH: an unreadable list is said, never printed as []
+        L = C.pods_strict()
+        print("LIST UNREADABLE - not proof of anything" if L is None else [(p.get("id"), p.get("name"), p.get("desiredStatus")) for p in L if (p.get("name") or "").startswith("nova")])
     elif c == "reg": print(C.registry_auth_id()[:6] + "…")
