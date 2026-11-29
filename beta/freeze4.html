@@ -644,16 +644,27 @@ function pipFx(cls, ms){ const r = pip.root; if (!r) return; r.classList.remove(
 function cardTick(){ const c = $('card'); c.classList.remove('tick'); void c.offsetWidth; c.classList.add('tick'); }
 /* the director line about THIS freeze: fact-fed (truth-gate: only what the judge reported), <= 6 words, never negative;
    stars specific and event-anchored, a miss future-tense with an external focus (skill performance-feedback-ai) */
+/* the brain never says the same line twice (pod/rt_lk.py DE-CAN: rig run 2026-11-29, "Next one: statue still!" and "What a
+   bear freeze!" came back and were dropped) - so every pool has variants and a line is never asked twice [CLI-FILL wording] */
+const DIR_SAID = new Set();
+const DIR_POOL = { star: ['What a {a} freeze!', 'Frozen like a {a}!', 'Statue still, wow!', 'Rock solid, superstar!', 'Ice cold freeze!'],
+  still: ['Not even a wobble!', 'Not one wiggle!'], almost: ['So close! Statue still next time!', 'Almost! One breath longer next!', 'Nearly! Freeze longer next time!'],
+  notyet: ['Next one: statue still!', 'Next one: freeze like ice!', 'Next stop, be a rock!', 'Next one is yours!'],
+  skip: ['Step back, show me everything!', 'Come back where I can see!'] };
+function dirPick(kind, a){ for (const x of DIR_POOL[kind]){ const t = x.replace('{a}', a); if (!DIR_SAID.has(t)) return t; } return null; }
 function dirLine(r){
   if (lang !== 'en') return null;                                           // plan §5: Hebrew for the new lines is out of scope
-  const a = TXT.animals[animalByRound[r.round]] || '';
-  if (r.trick) return r.outcome === 'star' ? 'You survived the trick!' : 'Sneaky trick! Next one is yours!';
-  if (r.outcome === 'star'){
-    if (TLX.streak >= 3) return Wn(TLX.streak)[0].toUpperCase() + Wn(TLX.streak).slice(1) + ' in a row, wow!';
-    return r.maxE < 0.5 * r.thrMove ? 'Not even a wobble!' : 'What a ' + a + ' freeze!'; }
-  if (r.outcome === 'skip') return 'Step back, show me everything!';
-  if (r.almost) return 'So close! Statue still next time!';
-  return ['Next one: statue still!', 'Next one: freeze like ice!'][r.round % 2];
+  const a = TXT.animals[animalByRound[r.round]] || 'statue';
+  let t = null;
+  if (r.trick) t = r.outcome === 'star' ? 'You survived the trick!' : 'Sneaky trick! Next one is yours!';
+  else if (r.outcome === 'star'){
+    if (TLX.streak >= 3) t = Wn(TLX.streak)[0].toUpperCase() + Wn(TLX.streak).slice(1) + ' in a row, wow!';
+    if (!t || DIR_SAID.has(t)) t = (r.maxE < 0.5 * r.thrMove && dirPick('still', a)) || dirPick('star', a); }   // "no wobble" only when the judge saw a clearly still body
+  else if (r.outcome === 'skip') t = dirPick('skip', a);
+  else t = dirPick(r.almost ? 'almost' : 'notyet', a);
+  if (t && DIR_SAID.has(t)) t = null;
+  if (t) DIR_SAID.add(t);
+  return t;
 }
 function dirSay(text, w, mt){
   const left = w.to - mt;
