@@ -32,6 +32,8 @@ def req(method, url, body=None, timeout=30):
                 # up against 150 s on a 26-core host. Ask for a real machine, as the widget and the co-host launcher do.
                 v = int(os.environ.get("NF_MIN_VCPU", "24"))
                 if v > 0: body = dict(body, minVCPUPerGPU=v)
+                g = [x.strip() for x in os.environ.get("NF_GPU", "").split(",") if x.strip()]   # 2026-11-29: stronger GPU on request
+                if g: body = dict(body, gpuTypeIds=g)
             d = RA.create_pod(body, C.K["RUNPOD_API_KEY"]) if (method == "POST" and path == "/pods") else RA.call(method, path, body, C.K["RUNPOD_API_KEY"])
             return 200, d
         except RA.RunPodError as e:

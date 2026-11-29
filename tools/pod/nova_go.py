@@ -1,0 +1,192 @@
+#!/usr/bin/env python3
+"""nova_go.py <full commit> [cap_minutes] [tries]  -- ONE process owns the Nova pod from birth to death (2026-11-29).
+
+Source of the design: the Maya / Zara launcher hand-off (maya-lt docs, 2026-11-29), changes 1, 2, 3 and 5:
+  create -> wait READY -> SPEED GATE -> wait the on-pod proof -> HOST LINK -> wait (cap / idle / money) -> pull the
+  evidence -> terminate by id and confirm it is gone.  A slow machine is thrown away and another one is taken.
+Every exit path (normal, error, kill) removes the pod. Run it as a background task; never detach it.
+
+Lines other tools may grep:  REFUSED | READY | SLOW HOST | HOST LINK: | LIVE ENDED | >> DONE pod gone | >> WARNING
+Exit: 0 ended clean, 2 refused (keys / money), 3 never ready or proof failed, 5 every machine was slow, 130 stopped.
+
+Env (all optional): NF_BRANCH, NF_LIVE2, NF_LEAD, DITTO_PRIME, NF_PROOF_LANG ... as nova_play.py;
+  NF_MIN_BALANCE   stop and refuse under this RunPod balance (a spending cap for one piece of work)
+  NF_IDLE_MIN      nobody on the page for this long = stop (default 15)
+  NF_GPU           comma list of RunPod GPU ids to ask for instead of the RTX 4090
+  NF_SPEED_LATE / NF_SPEED_UNDER / NF_SPEED_P95   speed gate limits (defaults below)
+"""
+import json, os, re, signal, sys, time, urllib.request, urllib.error
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+os.environ.setdefault("NF_FLOOR", "1")            # this launcher has its own money rule (NF_MIN_BALANCE)
+os.environ.setdefault("NF_SKIP_W", "1"); os.environ.setdefault("NF_GAMES", "")
+os.environ.setdefault("NF_MIN_VCPU", "16")
+_argv = sys.argv[1:]; sys.argv = [sys.argv[0], "noop"]
+import nova_play as P                              # patches nova_final_ctl for the live RunPod API
+C = P.C
+
+SHA = _argv[0] if _argv else ""
+CAP = float(_argv[1]) if len(_argv) > 1 else 45.0
+TRIES = int(_argv[2]) if len(_argv) > 2 else 3
+IDLE = float(os.environ.get("NF_IDLE_MIN", "15"))
+MINBAL = float(os.environ.get("NF_MIN_BALANCE", "3.0"))
+# SPEED GATE limits, from Nova's own measured boots on this build (docs/NOVA-LAUNCHER.md):
+#   good  2026-11-28 03:54  p95 129 ms, late 0/116, underruns 0     good  11-22  p50 131, late 1/110, underruns 1
+#   bad   2026-11-29 03:15  p95 798 ms, late 18/97, underruns 56  (Refael: voice and lips flicker)
+#   bad   2026-11-29 03:03  p95 4092 ms, late 28/30, underruns 200 (greeting 8 s late)
+#   grey  2026-11-28 03:34  p95 556 ms, late 8/103, underruns 22   -> refused too [CLI-FILL: limits sit between good and grey]
+LIM_LATE = int(os.environ.get("NF_SPEED_LATE", "3")); LIM_UNDER = int(os.environ.get("NF_SPEED_UNDER", "4"))
+LIM_P95 = float(os.environ.get("NF_SPEED_P95", "300"))
+NEED = ("RUNPOD_API_KEY", "OPENAI_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")   # MAYA_ASSETS_TOKEN is empty here and the fast boot (volume) runs without it
+UA = {"User-Agent": "nova-final/1.0"}             # the RunPod proxy answers 403 to Python's default User-Agent
+POD = {"id": None, "t0": 0.0, "note": ""}
+DOCS = os.path.join(HERE, "..", "..", "docs", "MACHINES.md")
+
+
+def say(*a): print(*a, flush=True)
+
+
+def get(url, t=20, head=False):
+    r = urllib.request.Request(url, headers=UA, method="HEAD" if head else "GET")
+    with urllib.request.urlopen(r, timeout=t) as f:
+        return f.headers if head else f.read().decode("utf-8", "replace")
+
+
+def base(port=8099): return f"https://{POD['id']}-{port}.proxy.runpod.net"
+
+
+def stages():
+    try: return get(base() + "/STAGES")
+    except Exception: return ""
+
+
+def machine_row(verdict, speed):
+    """One row per machine, so bad host types can be read off a table later."""
+    st = stages(); boot = re.search(r"boot \(watchdog[^\n]*", st)
+    row = f"| {time.strftime('%Y-%m-%d %H:%M', time.gmtime())} | {POD['id']} | {(boot.group(0) if boot else '?')[:70]} | {speed} | {verdict} |\n"
+    try:
+        new = not os.path.exists(DOCS)
+        with open(DOCS, "a", encoding="utf8") as f:
+            if new: f.write("# Machines Nova was given (nova_go.py)\n\n| UTC | pod | boot line | speed | verdict |\n|---|---|---|---|---|\n")
+            f.write(row)
+    except Exception as e: say("machines table:", str(e)[:80])
+
+
+def kill_pod(why):
+    """Pull the evidence, delete by id, confirm gone. Safe to call twice."""
+    pid, POD["id"] = POD["id"], None
+    if not pid: return True
+    say(f">> {why} -- closing pod {pid} after {(time.time() - POD['t0']) / 60:.1f} min")
+    try:
+        d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
+        idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        C.pull(pid, d, files); say(">> evidence in", d)
+    except Exception as e: say(">> evidence not pulled:", str(e)[:100])
+    ok = False
+    for _ in range(3):
+        try: ok = C.terminate(pid)
+        except Exception as e: say(">> terminate error:", str(e)[:100])
+        if ok: break
+        time.sleep(5)
+    say(">> DONE pod gone" if ok else ">> WARNING pod STILL LISTED: " + pid)
+    return ok
+
+
+def bye(code, why):
+    kill_pod(why); sys.exit(code)
+
+
+def on_signal(*_): bye(130, "stopped by signal")
+
+
+def one_machine():
+    """Returns 0 (ended clean), 3 (never ready / proof failed) or 5 (slow machine)."""
+    C.create(SHA)
+    mine = [p for p in C.pods() if p.get("name") == C.NAME]
+    if not mine: say("FAILED: created but not listed"); return 3
+    POD["id"], POD["t0"] = mine[0]["id"], time.time()
+    say("pod", POD["id"], "| watchdog on the pod", os.environ.get("NF_WATCH_MIN"), "min")
+
+    speed = None
+    while time.time() - POD["t0"] < 14 * 60:                                   # 1) READY = the pod measured its own speed
+        st = stages()
+        m = re.search(r"speed: (\{[^\n]*\})", st)
+        if m:
+            try: speed = json.loads(m.group(1).replace("'", '"'))
+            except Exception: speed = {}
+            break
+        time.sleep(10)
+    if speed is None: machine_row("never ready (14 min)", "-"); kill_pod("FAILED before READY (14 min)"); return 3
+    say("READY", time.strftime("%H:%M:%S", time.gmtime()), f"after {(time.time() - POD['t0']) / 60:.1f} min")
+
+    late, n, under = speed.get("wide_chunks_late"), speed.get("wide_chunks"), speed.get("underruns")   # 2) SPEED GATE
+    p95 = speed.get("wide_render_ms_p95")
+    line = f"p95 {p95} ms, late {late}/{n}, underruns {under}"
+    say(f"speed gate: {line} (limits: p95 {LIM_P95:.0f}, late {LIM_LATE}, underruns {LIM_UNDER})")
+    if None in (late, under, p95): say("speed gate: no numbers -- not blocking")
+    elif late > LIM_LATE or under > LIM_UNDER or p95 > LIM_P95:
+        machine_row("SLOW, thrown away", line); kill_pod("SLOW HOST -- the link is NOT sent"); return 5
+
+    while time.time() - POD["t0"] < 22 * 60:                                   # 3) the on-pod proof (her own browser plays)
+        try:
+            a = json.loads(get(base() + "/A_finish.json"))
+            idx = get(base() + "/")
+            if a.get("code") != 0 or "A-unexpected-banner" in idx or "A-5-ending-wide.png" not in idx:
+                machine_row("proof FAILED", line); kill_pod(f"FAILED: on-pod proof (code {a.get('code')}, banner {'A-unexpected-banner' in idx})"); return 3
+            break
+        except Exception: time.sleep(10)
+    else: machine_row("proof never finished", line); kill_pod("FAILED: proof never finished"); return 3
+    machine_row("OK", line)
+
+    lang = os.environ.get("NF_PROOF_LANG", "en")
+    say("HOST LINK:\n" + base(8765) + f"/beta/freeze4?lang={lang}")              # 4) the link, only now
+    say(f"stays on up to {CAP:.0f} min; stops by itself after {IDLE:.0f} min with nobody on the page")
+
+    seen, size = time.time(), -1                                                # 5) wait: cap / idle / money
+    while time.time() - POD["t0"] < CAP * 60:
+        time.sleep(30)
+        try:
+            n = int(get(base() + "/rtlk.log", 15, head=True).get("Content-Length") or 0)   # the brain log grows while a page is open
+            if n != size: size, seen = n, time.time()
+        except Exception: pass
+        if time.time() - seen > IDLE * 60: kill_pod(f"LIVE ENDED: nobody for {IDLE:.0f} min"); return 0
+        if int(time.time() - POD["t0"]) % 300 < 30:
+            try:
+                bal, _ = C.balance()
+                if bal is not None and float(bal) < MINBAL: kill_pod(f"LIVE ENDED: balance {float(bal):.2f} under the cap {MINBAL:.2f}"); return 0
+            except Exception: pass
+    kill_pod(f"LIVE ENDED: cap {CAP:.0f} min"); return 0
+
+
+def main():
+    if len(SHA) != 40: say("usage: nova_go.py <full 40-char commit> [cap_minutes=45] [tries=3]"); sys.exit(2)
+    missing = [k for k in NEED if not C.K.get(k)]                               # fail at $0 and name the key
+    if missing: say("REFUSED: missing keys", missing); sys.exit(2)
+    try:                                                                        # an empty OpenAI account = she cannot speak (2026-11-28)
+        r = urllib.request.Request("https://api.openai.com/v1/chat/completions", method="POST", data=json.dumps({"model": "gpt-4o-mini", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}).encode(),
+                                   headers={"Authorization": "Bearer " + C.K["OPENAI_API_KEY"], "Content-Type": "application/json"})
+        urllib.request.urlopen(r, timeout=30).read()
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", "replace")
+        if "insufficient_quota" in body or "credit" in body: say("REFUSED: the OpenAI account has no credit -- top up first"); sys.exit(2)
+        say("openai check:", e.code, "(not blocking)")
+    except Exception as e: say("openai check:", str(e)[:80], "(not blocking)")
+    os.environ["NF_WATCH_MIN"] = str(int(CAP + 30))                             # the pod's own stop: after the launcher's
+    for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP): signal.signal(s, on_signal)
+    rc = 5
+    for k in range(1, TRIES + 1):
+        bal, _ = C.balance()
+        if bal is None or float(bal) < MINBAL + 0.25: say(f"REFUSED: RunPod balance {bal} under {MINBAL + 0.25:.2f} (cap {MINBAL:.2f} + one boot)"); sys.exit(2)
+        say(f"nova_go: try {k} of {TRIES} | balance {float(bal):.2f} | commit {SHA[:8]}")
+        try: rc = one_machine()
+        except SystemExit as e:
+            msg = str(e); kill_pod("create stopped: " + msg[:120]); say(msg[:200]); sys.exit(2 if "REFUSED" in msg else 3)
+        except Exception as e:
+            kill_pod(f"FAILED: {type(e).__name__}: {str(e)[:160]}"); sys.exit(3)
+        if rc != 5: sys.exit(rc)
+        say(f"slow machine on try {k} -> another one"); time.sleep(5)
+    say("every machine was slow"); sys.exit(5)
+
+
+if __name__ == "__main__": main()

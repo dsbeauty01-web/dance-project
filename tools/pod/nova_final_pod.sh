@@ -19,9 +19,12 @@ echo "===== NOVA-FINAL POD $(date -u) pod=${RUNPOD_POD_ID:-?} ====="
 stage(){ echo "STAGE $(date -u +%H:%M:%S) $*"; echo "$(date -u +%H:%M:%S) $*" >> $OUT/STAGES; }
 
 WATCH=${NF_WATCH_MIN:-55}
-( sleep $((WATCH*60)); echo "WATCHDOG fired after ${WATCH} min" >> $OUT/STAGES
-  runpodctl remove pod "$RUNPOD_POD_ID" 2>/dev/null \
-  || curl -s -X DELETE "https://rest.runpod.io/v1/pods/$RUNPOD_POD_ID" -H "Authorization: Bearer $RUNPOD_API_KEY" ) >/dev/null 2>&1 &
+# 2026-11-29 (launcher hand-off, change 5): the self-stop deadline is written ONCE, at the first boot. A restart of this
+# script (container restart) reads the same file, so the pod cannot outlive its deadline by restarting.
+DL=$OUT/deadline; [ -f "$DL" ] || echo $(( $(date +%s) + WATCH * 60 )) > "$DL"
+( while [ "$(date +%s)" -lt "$(cat $DL)" ]; do sleep 30; done
+  echo "$(date -u +%H:%M:%S) WATCHDOG fired (deadline file, ${WATCH} min from the first boot)" >> $OUT/STAGES
+  for i in 1 2 3 4 5 6; do runpodctl remove pod "$RUNPOD_POD_ID" && break; sleep 20; done ) >$OUT/selfstop.log 2>&1 &
 ( cd $OUT && nohup python3 -m http.server 8099 >/dev/null 2>&1 & )
 stage "boot (watchdog ${WATCH} min) nproc=$(nproc) $(cat /sys/fs/cgroup/cpu.max 2>/dev/null)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STAGES 2>&1

@@ -241,6 +241,15 @@ LIVE2_SAYAGAIN_EVERY_S = float(os.environ.get("NOVA_LIVE2_SAYAGAIN_EVERY_S", "10
 LIVE2_SAYAGAIN = ({"en": "Hm? Say that again?", "he": "הממ? אפשר שוב?"})
 if LIVE2 and "NOVA_HEAR_PIP_LAT_S" not in os.environ: HEAR_PIP_LAT_S = 1.2   # measured 1.16 s (see HEAR_OWED_S note)
 LIVE2_LONG_S = float(os.environ.get("NOVA_LIVE2_LONG_S", "1.8"))
+# NOVA 2026-11-29 TWO EARS (Refael's play on pod irhhnbsiteic1e: in a silent room the caption showed "Totally.", "However," and
+# she took "Totally" as his name). Measured in that play: every invented piece had realtime confidence -1.47 .. -4.90 AND the
+# second transcriber heard something else ("However," / "spider", "Totally." / Arabic); his real sentence "My name is Rafi."
+# had -0.09 (real words elsewhere -0.00 .. -0.92, line above). A piece is noise when the realtime ear is unsure (mean
+# log-probability under LIVE2_UNSURE) AND the two ears share no word. Unsure alone never drops (that cut real words, 11-25).
+LIVE2_UNSURE = float(os.environ.get("NOVA_LIVE2_UNSURE", "-1.2"))
+def _wset(t):
+    import re as _r2
+    return set(w for w in _r2.findall(r"[a-zא-ת']+", (t or "").lower()) if len(w) > 1)
 LIVE2_FAINT_S = float(os.environ.get("NOVA_LIVE2_FAINT_S", "0.5")); LIVE2_FAINT_PEAK = float(os.environ.get("NOVA_LIVE2_FAINT_PEAK", "0.10"))
 LIVE2_SPEC_TIMEOUT_S = float(os.environ.get("NOVA_LIVE2_SPEC_TIMEOUT_S", "4.0"))   # [CLI-FILL] a held answer with no transcript dies
 # NOVA_TTS=eleven (2026-11-25, Refael: "we have ElevenLabs, find the best voice for her"): the brain answers in TEXT and
@@ -1797,8 +1806,9 @@ async def relay(request):
                         await remember("[stage note - a fact from the game, not the child's words; never answer it] " + nt["fact"])
             if _lead: asyncio.create_task(lead_loop())
 
-            async def kid_transcript(ktxt, src, n, item_id=None, conf=None):
+            async def kid_transcript(ktxt, src, n, item_id=None, conf=None, _second=False):
                 # TRANSCRIPT-RACE: first transcript per utterance wins; the loser is a no-op.
+                utt.setdefault("txs", {}).setdefault(n, {})[src] = ktxt or ""
                 if lead["on"] and ktxt and not sgate.get("ever"):                # NOVA-LEAD NAME SAFETY: both sources are kept
                     lead["tx"].setdefault(n, {})[src] = ktxt
                 if n in utt["handled"]:
@@ -1818,6 +1828,18 @@ async def relay(request):
                         except Exception: pass
                     else: lead["purge"].add(n)
                     return
+                # TWO EARS: an unsure piece waits (at most 1 s, off the receive loop) for the second transcriber before it is judged
+                _unsure = LIVE2 and conf is not None and conf[0] < LIVE2_UNSURE
+                if _unsure and src == "rest":
+                    print("[EARS] rest is unsure (%.2f) - left to the realtime ear: %s" % (conf[0], (ktxt or "")[:30]), flush=True)
+                    return
+                if _unsure and src == "rt" and not _second and "rest" not in utt["txs"].get(n, {}):
+                    async def _ears_wait():
+                        for _ in range(10):
+                            await asyncio.sleep(0.1)
+                            if "rest" in utt["txs"].get(n, {}): break
+                        await kid_transcript(ktxt, src, n, item_id=item_id, conf=conf, _second=True)
+                    asyncio.create_task(_ears_wait()); return
                 # LAW-INPUT-LOCK VALIDATION: a kid-turn is real ONLY if the
                 # transcript has >=2 real English words, OR it is the session's
                 # FIRST valid turn and is one clean name-shaped token (the name
@@ -1876,6 +1898,12 @@ async def relay(request):
                 if LIVE2 and _drop is None and n in utt.get("peaks", {}):
                     if utt["durs"][n] - 0.9 < LIVE2_FAINT_S and utt["peaks"][n] < LIVE2_FAINT_PEAK * 32767:
                         _drop = "faint scrap (%.2f s, peak %.0f%%)" % (utt["durs"][n] - 0.9, utt["peaks"][n] / 327.67)
+                if _unsure and src == "rt":
+                    _o = utt["txs"].get(n, {}).get("rest")
+                    if _o is not None and not (_wset(ktxt) & _wset(_o)):
+                        _drop = "noise: unsure %.2f and the second ear heard '%s'" % (conf[0], _o[:20])
+                    elif _drop: _drop = "noise: " + _drop
+                    print("[EARS] utt %s rt %.2f '%s' | rest %s -> %s" % (n, conf[0], (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _drop else "kept"), flush=True)
                 if TX_CONF and _drop is None and conf is not None and conf[0] < TX_CONF_MIN:
                     _drop = "low-confidence %.2f" % conf[0]          # NOVA-GO5: noise heard as words (handoff §5.3)
                 if _hebrew and _drop is None:
@@ -1915,7 +1943,7 @@ async def relay(request):
                     print("[INPUT-LOCK] dropped:", _drop, "|", ktxt[:30], flush=True)
                     # NOVA-LIVE2: real voice that came out unclear -> a short warm "say again?" (never a guess, never silence)
                     _vs = utt.get("dur", 0) - 0.9 if n == utt["n"] else 0
-                    if (LIVE2 and not sgate["on"] and _vs >= LIVE2_SAYAGAIN_MIN_S
+                    if (LIVE2 and not sgate["on"] and _vs >= LIVE2_SAYAGAIN_MIN_S and not _drop.startswith("noise")   # noise is nobody: she does not ask it to repeat
                             and time.time() - spec.get("sayagain_t", 0) > LIVE2_SAYAGAIN_EVERY_S
                             # never within 4 s after HER line reached the child (her own voice / the room, not the child)
                             and time.time() - speaking["last_chunk"] - LIVE2_FACE_DELAY_S > 4.0):
