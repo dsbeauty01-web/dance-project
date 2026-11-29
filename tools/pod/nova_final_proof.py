@@ -84,7 +84,7 @@ def run_A(p):
     time.sleep(1.5)
     pg.click("#go")
     got, marks, under = {}, [], []
-    t_end = time.time() + 300
+    t_end = time.time() + 420          # 2026-11-29 MUSIC2: the whole song (132 s, 11 freezes) + the intro + a 20-30 s ending (was 300)
     while time.time() < t_end:
         s = pg.evaluate("""() => ({ stage: document.getElementById('novaPane').dataset.stage, gate: document.body.dataset.gate || '',
             you: (document.getElementById('you') || {}).className || '', youText: (document.getElementById('you') || {}).textContent || '',
@@ -99,6 +99,8 @@ def run_A(p):
             answered: (window.freeze4Log || []).some(e => e.kind === 'intro-answer'),
             wide: window.freeze4Wide ? window.freeze4Wide.state : null, face: window.freeze4Face ? window.freeze4Face.state : null,
             ended: document.getElementById('end').classList.contains('on'),
+            endQ: (() => { const e = (window.freeze4Log || []).find(x => x.kind === 'ending' && String(x.detail).startsWith('question said')); return e ? (performance.now() - (window.freeze4T0 || 0)) / 1000 - e.t : null; })(),   // MUSIC2: s since "Did you have fun?" played out
+            endDone: (window.freeze4Log || []).some(e => e.kind === 'ending' && String(e.detail).startsWith('done')),   // MUSIC2 ending (plan C)
             started: (window.novaEvents||[]).some(e => e.event === 'round_start'),
             air: (window.freeze4Log || []).some(e => e.kind === 'voice' && e.detail === 'air'),
             herQuiet: (() => { const L = window.freeze4Log || [], h = L.filter(e => e.kind === 'her-voice' || e.kind === 'line').slice(-1)[0];
@@ -130,7 +132,7 @@ def run_A(p):
         if s["air"] and kid_game and "kidgame" not in got:
             if "t_air" not in got: got["t_air"] = time.time()
             if time.time() - got["t_air"] > 0.3: got["kidgame"] = round(pg.evaluate("b => window.__kidSay(b)", kid_game), 2); print("kid said (game) at", t, flush=True)
-        if s["ended"] and kid_end and "kidend" not in got and "end" in got and time.time() - got["end"] > 11 and s["herQuiet"]:
+        if s["ended"] and kid_end and "kidend" not in got and "end" in got and ((s.get("endQ") or 0) > 0.8 if s.get("endQ") is not None or s.get("endDone") is not None and time.time() - got["end"] < 30 else (time.time() - got["end"] > 11 and s["herQuiet"])):
             got["kidend"] = round(pg.evaluate("b => window.__kidSay(b)", kid_end), 2); got["t_kidend"] = time.time(); print("kid said (ending) at", t, flush=True)
         if s["gate"] == "nova" and "hidden" not in got and ((s["wide"] or {}).get("live") or "t_nova" in got and time.time() - got["t_nova"] > 1.5):
             got["hidden"] = F.shot(pg, "A-0b-nova-live-but-hidden.png")
@@ -154,7 +156,10 @@ def run_A(p):
         if s["ended"] and "end" not in got: got["end"] = time.time()
         if s["ended"] and s["stage"] == "wide" and time.time() - got["end"] > 5 and "endwide" not in got:
             got["endwide"] = F.shot(pg, "A-5-ending-wide.png")
-        if s["ended"] and time.time() - got["end"] > (18 if not kid_end else 40 if "t_kidend" not in got else 0):
+        if s["ended"] and s.get("endDone"):                                              # MUSIC2: her ending ran to its goodbye
+            got.setdefault("t_enddone", time.time())
+            if time.time() - got["t_enddone"] > 3: break
+        elif s["ended"] and time.time() - got["end"] > (55 if s.get("endDone") is not None else 18 if not kid_end else 40 if "t_kidend" not in got else 0):
             if not kid_end or "t_kidend" not in got or time.time() - got["t_kidend"] > 12: break
         time.sleep(0.15)
     F.shot(pg, "A-6-after.png")

@@ -13,6 +13,7 @@
 import { createJudges } from '../freeze2/judges.js';
 import { Hold } from '../freeze2/hold.js';
 import { toJudge, medalFor } from './kp.js';
+import { buildSchedule, FREEZE_TIMELINE, SONG, speakWindows } from '../../shared/music-engine.js';
 
 export const FREEZE_PACE = {
   rounds: 6,
@@ -34,6 +35,7 @@ export const FREEZE_PACE = {
   lostS: 1.0,       // no pose this long → "I can't see you — step back"
 };
 
+export { FREEZE_TIMELINE };
 export const ANIMALS = ['flamingo', 'bear', 'frog', 'star', 'statue', 'bear'];
 
 export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.random }){
@@ -47,6 +49,48 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
   const danceLen = () => P.danceS[0] + rng() * (P.danceS[1] - P.danceS[0]);
 
   function start(t){ S.t = t; J.startSample('still'); set('calib', t + P.calibS); }
+
+  /* ── TIMELINE MODE (plan 2026-11-29 package A; pace.timeline = shared/music-engine.js FREEZE_TIMELINE). The phases come
+     from the MUSIC CLOCK (Music.t(), song seconds) and the approved table - not from random danceS. Drive it with
+     tick(t, mt): t = the page clock the frames carry (the judge's clock), mt = song seconds (null until the song starts).
+     After the calibration the game emits 'musicstart' and waits for the page to start the song. Events (all carry `mt`):
+       dance (a round begins: song start / hold-end + resultS) · card (T - 8 beats) · cue (T - 4 beats) · tick (x5) ·
+       freeze (T; trick:true on the trick, final:true on #11) · trick · star | notyet | skip (T + hold) · end (131.6 s).
+     The judge is the SAME Hold, its thresholds untouched; its hold length comes from the table and its t0 is the cut in
+     page time (t - (mt - T)), so the grace and the window sit exactly on the audio cut. */
+  const TL = P.timeline ? { list: P.timeline, sched: buildSchedule(P.timeline), q: [], k: 0, mt0: null, endS: P.endS ?? SONG.endS, windows: speakWindows(P.timeline) } : null;
+  function tlBuild(){
+    const q = [], sc = TL.sched, L = TL.list;
+    q.push({ at: 0, type: 'dance', i: 0 });
+    for (const c of sc.cards) q.push({ at: c.t, type: 'card', i: c.i });
+    for (const c of sc.cues) q.push({ at: c.t, type: 'cue', i: c.i });
+    for (const k of sc.ticks) q.push({ at: k.t, type: 'tick', i: k.i, n: k.n, hz: k.hz });
+    for (const c of sc.cuts){ q.push({ at: c.at, type: 'freeze', i: c.i }); q.push({ at: c.end, type: 'result', i: c.i });
+      const nx = L[c.i + 1]; if (nx){ const d = Math.min(c.end + P.resultS, nx.at - 0.001); if (d > c.end) q.push({ at: d, type: 'dance', i: c.i + 1 }); } }
+    q.push({ at: TL.endS, type: 'end', i: L.length - 1 });
+    const order = { result: 0, dance: 1, card: 2, cue: 3, tick: 4, freeze: 5, end: 6 };
+    q.sort((a, b) => a.at - b.at || order[a.type] - order[b.type]);
+    TL.q = q; TL.k = 0;
+  }
+  function tlTick(t, mt){
+    if (S.phase === 'calib'){ if (t < S.until) return; J.stopSample(); S.calib = J.finishCalibration(); emit('calibrated', { thrMove: S.calib.thr.move });
+      tlBuild(); S.phase = 'music'; emit('musicstart', { timeline: TL.list.length }); return; }
+    if (mt == null || S.phase === 'end') return;
+    while (TL.k < TL.q.length && TL.q[TL.k].at <= mt){ const e = TL.q[TL.k++]; tlEvent(e, t, mt); if (S.phase === 'end') return; }
+  }
+  function tlEvent(e, t, mt){
+    const f = TL.list[e.i], animal = f.clip, late = +((mt - e.at) * 1000).toFixed(1), base = { i: e.i, at: +e.at.toFixed(3), mt: +mt.toFixed(3), lateMs: late, animal, trick: !!f.trick, final: !!f.final };
+    if (e.type === 'dance'){ S.round = e.i + 1; S.hold = null; S.phase = 'dance'; S.until = Infinity; emit('phase', { until: f.at, ...base }); return; }
+    if (e.type === 'card'){ emit('card', { ...base, inS: +(f.at - mt).toFixed(2) }); return; }
+    if (e.type === 'cue'){ emit('cue', { ...base, inS: +(f.at - mt).toFixed(2) }); return; }
+    if (e.type === 'tick'){ emit('tick', { ...base, n: e.n, hz: e.hz }); return; }
+    if (e.type === 'freeze'){ S.round = e.i + 1; const tCut = t - (mt - f.at);
+      S.hold = new Hold(J, tCut, f.hold, T); S.phase = 'freeze'; S.until = Infinity; emit('phase', { until: f.at + f.hold, ...base });
+      if (f.trick) emit('trick', base);
+      emit('freeze', { ...base, hold: f.hold, tCut: +tCut.toFixed(3) }); return; }
+    if (e.type === 'result'){ if (S.phase === 'freeze' && S.hold) judge(t, { ...base, at: +(f.at + f.hold).toFixed(3) }); return; }
+    if (e.type === 'end'){ finish(); }
+  }
 
   function feed(frame, t){
     S.t = t;
@@ -62,9 +106,10 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
     if (seen !== S.seen){ S.seen = seen; emit('seen', { seen }); }
   }
 
-  function tick(t){
+  function tick(t, mt = null){
     S.t = t; seenCheck(t);
     if (S.phase === 'idle' || S.phase === 'end') return;
+    if (TL) return tlTick(t, mt);
     if (S.phase === 'dance' && !S.cued && P.cueS > 0 && t >= S.until - P.cueS){ S.cued = true; emit('cue', { animal: ANIMALS[(S.round - 1) % ANIMALS.length], inS: +(S.until - t).toFixed(2) }); }
     if (t < S.until) return;
     if (S.phase === 'calib'){ J.stopSample(); S.calib = J.finishCalibration(); emit('calibrated', { thrMove: S.calib.thr.move }); nextRound(t); return; }
@@ -75,7 +120,7 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
 
   function nextRound(t){ S.round++; S.hold = null; const trick = P.trickRound && S.round === P.trickRound; S.cued = !!trick; set('dance', t + (trick ? P.trickS : danceLen())); if (trick) emit('trick', {}); }
 
-  function judge(t){
+  function judge(t, extra = null){
     const h = S.hold, res = h.result ?? h.finish();
     const seenFrac = h.frames ? h.seen / h.frames : 0;
     let outcome;
@@ -83,17 +128,20 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
     else { S.judged++; if (res === 'held') { outcome = 'star'; S.stars++; } else outcome = 'notyet'; }
     const r = { round: S.round, outcome, t0: +h.t0.toFixed(3), t1: +(h.t0 + h.dur).toFixed(3), hold: res, seen: +seenFrac.toFixed(3), frames: h.frames, maxE: +h.maxE.toFixed(3), thrMove: +J.st.thr.move.toFixed(3),
       /* 2026-11-27 evidence only (no judging change): WHEN the hold broke, seconds after the music stopped, and the grace the judge gave */
-      brokeS: h.brokeAt != null ? +(h.brokeAt - h.t0).toFixed(2) : null, graceS: T.stopGraceS };
+      brokeS: h.brokeAt != null ? +(h.brokeAt - h.t0).toFixed(2) : null, graceS: T.stopGraceS,
+      /* plan package B: 'almost' (the judge's own result: broke late in the hold) is shown silver - the outcome stays notyet */
+      almost: res === 'almost', ...(extra || {}) };
     S.results.push(r);
-    set('result', t + P.resultS);
+    if (TL){ S.phase = 'result'; S.until = Infinity; emit('phase', { until: null }); } else set('result', t + P.resultS);
     emit(outcome, r);
   }
 
   function finish(){
     S.phase = 'end';
-    const summary = { rounds: S.results.length, stars: S.stars, skips: S.skips, judged: S.judged, medal: medalFor(S.stars, S.judged), results: S.results };
+    const summary = { rounds: S.results.length, stars: S.stars, skips: S.skips, judged: S.judged, medal: medalFor(S.stars, S.judged), results: S.results,
+      silvers: S.results.filter(r => r.almost).length };
     emit('end', summary);
   }
 
-  return { start, feed, tick, state: S, judges: J, pace: P };
+  return { start, feed, tick, state: S, judges: J, pace: P, timeline: TL ? { list: TL.list, windows: TL.windows, sched: TL.sched, endS: TL.endS } : null };
 }

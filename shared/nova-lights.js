@@ -179,7 +179,15 @@ export function createLights(host, opts = {}){
         for (const [n, p] of pts) if (p.y >= yTop) glow(SP.ice, p.x, p.y, sc * 1.1, 0.8);
         for (const part of Object.keys(LIMB)) if (part !== 'torso') for (const [a, b] of LIMB[part]){ const A = P(a), Bq = P(b); if (A && Bq && Math.min(A.y, Bq.y) >= yTop) seg(a, b, COL.ice, sc * 0.2, 0.35); }
         if (S.ice.wobble && LIMB[S.ice.wobble]) for (const [a, b] of LIMB[S.ice.wobble]){ seg(a, b, COL.warm, sc * 0.3, 0.3); seg(a, b, COL.warm, sc * 0.12, 0.85); }
-        if (S.ice.hold) { const n = P('nose'); if (n) glow(SP.ice, n.x, n.y + sc, sc * (2.5 + 1.5 * Math.min(1, S.ice.hold)), 0.25 + 0.25 * Math.min(1, S.ice.hold)); } } }
+        if (S.ice.hold) { const n = P('nose'); if (n) glow(SP.ice, n.x, n.y + sc, sc * (2.5 + 1.5 * Math.min(1, S.ice.hold)), 0.25 + 0.25 * Math.min(1, S.ice.hold)); }
+        /* 2026-11-29 FREEZE PUNCH (plan package B): the ice-blue RIM on the silhouette deepens over the hold (st.deep 0..1,
+           the page passes easeInQuad of the hold's progress) + ONE 120 ms pulse at "frozen" (icePulse). Ice only at freezes. */
+        const dp = Math.max(0, Math.min(1, S.ice.deep || 0)), pu = S.ice.pulseAt ? Math.max(0, 1 - (t - S.ice.pulseAt) / 0.12) : 0;
+        if (dp > 0 || pu > 0) for (const part of Object.keys(LIMB)) for (const [a, b] of LIMB[part]){ if (!P(a) || !P(b)) continue;
+          seg(a, b, COL.ice, sc * (0.34 + 0.22 * dp + 0.25 * pu), 0.12 + 0.38 * dp + 0.4 * pu); seg(a, b, COL.ice, sc * 0.1, 0.25 + 0.55 * dp + 0.2 * pu); } } }
+    // 11b · FIRE (plan package B): a streak of 3 stars - warm gold flames rise from the hands and the head until a miss
+    if (S.fire){ for (const n of ['lWrist', 'rWrist', 'nose']){ const p = P(n); if (!p) continue; const f = 0.75 + 0.25 * Math.sin(t * 14 + n.length);
+        glow(SP.gold, p.x, p.y, sc * 0.9 * f, 0.55); if (Math.random() < 0.5) S.parts.push({ x: p.x + (Math.random() - 0.5) * sc * 0.4, y: p.y, vx: (Math.random() - 0.5) * 40, vy: -160 - Math.random() * 120, t: 0, life: 0.45 + Math.random() * 0.25, img: SP.gold, sz: 8 + Math.random() * 10 }); } }
 
     // 12 · RAIL — chest slide: a light rail across the chest, a bead that rides with the chest, a calm ring on the hips (orange if they move)
     if (S.rail){ const ls = P('lShoulder'), rs = P('rShoulder'), lh = P('lHip'), rh = P('rHip');
@@ -253,7 +261,10 @@ export function createLights(host, opts = {}){
     /* meter(joint, progress 0..1) — a ring above the joint that fills (shoulder lift); meter(null) clears */
     meter(joint, progress = 0){ S.meter = joint ? { joint, progress } : null; },
     /* ice(on, { wobble:'lArm'|'rArm'|'lLeg'|'rLeg'|null, hold: 0..1 }) — frost from the feet up; call again to update wobble/hold */
-    ice(on, st = {}){ if (!on){ S.ice = null; return; } S.ice = { t0: S.ice?.t0 ?? now(), wobble: st.wobble ?? null, hold: st.hold ?? 0 }; },
+    ice(on, st = {}){ if (!on){ S.ice = null; return; } S.ice = { t0: S.ice?.t0 ?? now(), wobble: st.wobble ?? null, hold: st.hold ?? 0, deep: st.deep ?? S.ice?.deep ?? 0, pulseAt: S.ice?.pulseAt ?? 0 }; },
+    iceDeep(v){ if (S.ice) S.ice.deep = v; },                              // plan B: 0..1 over the hold (the page eases it)
+    icePulse(){ if (S.ice) S.ice.pulseAt = now(); },                       // plan B: one 120 ms pulse at "frozen"
+    fire(on){ S.fire = !!on; },                                            // plan B: streak of 3 -> fire until a miss
     /* rail({ slide: −1..1, hipsStill }) — chest slide rail; rail(null) clears */
     rail(st){ S.rail = st || null; },
     /* flash(joint | {x,y}) — the star snap where a move stops */
@@ -264,7 +275,7 @@ export function createLights(host, opts = {}){
     guide(state){ S.guide = state || null; },
     /* snow(joint | {x,y}) — an icy burst (a freeze well held) */
     snow(where){ burst(where, 'cyan', 60, 300); },
-    clearAll(){ S.limbs = S.pose = S.meter = S.ice = S.rail = S.sparkle = S.guide = null; S.cue = null; S.comet.on = false; S.beat.on = false; S.speed = false; },
+    clearAll(){ S.fire = false; S.limbs = S.pose = S.meter = S.ice = S.rail = S.sparkle = S.guide = null; S.cue = null; S.comet.on = false; S.beat.on = false; S.speed = false; },
     debug(on){ o.debug = !!on; },
     destroy(){ cancelAnimationFrame(raf); removeEventListener('resize', resize); ro?.disconnect(); cx.clearRect(0, 0, W, H); if (canvas !== host) canvas.remove?.(); },
   };

@@ -415,7 +415,8 @@ LEAD_GAME = (
     "\nGAME VOICE: a line you are given is said exactly. If you answer the child yourself: ONE line, six words at most, no "
     "question. Praise only what a game note really reported, and name it - the move and the moment ('you held that "
     "statue!'). After a miss, only the next target ('next one, freeze like ice!') - never a verdict on the last try, never "
-    "the words no, wrong, missed, didn't, oops. Never say you saw a move nobody reported. Same happy, bright voice.")
+    "the words no, wrong, missed, didn't, oops. Never say you saw a move nobody reported. Same happy, bright voice. "
+    "You are never heard while the animal card, the ticks or a freeze are on - only in the short dance gap after a freeze.")
 LEAD_STEP = {
     "NAME": ("\nNOW: step 1 is done — you said 'Hi, I'm Nova, what's your name?'. You are waiting for their name (step 2). "
              "If they say or ask something else first: answer it in three or four words and ask their name again, friendly - "
@@ -1148,6 +1149,11 @@ async def relay(request):
     # granted by its nova-say/cue) and her audio is sent to the BROWSER as voice_air -
     # the engine NEVER gets it, so lips never move on the groove body.
     sgate = {"on": False, "mode": "hard", "credit": 0}
+    # 2026-11-29 FREEZE DIRECTOR (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md package C): the page's SPEAK WINDOW on
+    # the music clock ({"type":"game_window","open":bool,"until_s":s}). known = the page runs the director (music2); then in
+    # the game: ONE line per window (the child's answer first, if he spoke to her), nothing outside it, and a line whose
+    # voice would not be OUT before the window closes is dropped - never played late. by = wall time the line must be out.
+    gwin = {"known": False, "open": False, "until": 0.0, "used": 0, "by": 0.0}
     LIGHT_WAIT = 10.0
     # #5 STATUE SILENCE: from her freeze call-out until a hold-fact/move-on, her mouth is CLOSED
     # (one optional whisper allowed). #3 FREEZE = REAL HOLD: praise only on a 'freeze_held' fact.
@@ -1591,6 +1597,9 @@ async def relay(request):
             async def hear_game_reply(why):
                 if not (sgate["on"] and sgate["mode"] == "air"): return
                 if time.time() - hear["owed"] > HEAR_OWED_S: hear["owed"] = 0.0; return
+                if gwin["known"] and (not gwin["open"] or gwin["used"] or time.time() > gwin["until"] - 2.5):
+                    print("[DIRECTOR] her answer to the child waits for the next speak window (" + ("used" if gwin["used"] else "closed") + ")", flush=True); return
+                if gwin["known"]: gwin["used"] = 1; gwin["by"] = gwin["until"]
                 sgate["credit"] = 1; hear["sent"] = hear["owed"]; hear["owed"] = 0.0
                 await boundary_open("air-credit", pump=False)
                 print("[HEAR] game: answering the child (" + why + ") |", hear["text"][:50], flush=True)
@@ -1883,6 +1892,11 @@ async def relay(request):
                         _o = utt["txs"].get(n, {}).get("rest")
                         if _o is not None and not (_wset(ktxt) & _wset(_o)): _noise = "noise: the realtime ear was unsure ('%s') and the second ear heard '%s'" % ((ktxt or "")[:14], _o[:20])
                         print("[EARS] utt %s rt '%s' | rest %s -> %s" % (n, (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _noise else "kept"), flush=True)
+                # 2026-11-29 plan D: BOTH EARS on one line per intro turn (the live check of the hearing fix reads this)
+                if _intro_ear and src == "rt":
+                    print("[EARS-TURN] utt %s step %s | realtime '%s' %s | whisper '%s' %s | used '%s'" % (
+                        n, lead.get("step"), (utt["txs"].get(n, {}).get("rt") or "")[:40], ("%.2f" % conf[0]) if conf else "-",
+                        _nt[:40], ("%.2f" % _ne) if _ne is not None else "-", (ktxt or "")[:40]), flush=True)
                 # LAW-INPUT-LOCK VALIDATION: a kid-turn is real ONLY if the
                 # transcript has >=2 real English words, OR it is the session's
                 # FIRST valid turn and is one clean name-shaped token (the name
@@ -2164,6 +2178,12 @@ async def relay(request):
                     # SPEAK-GATE: exact staged lines are the page BUYING one line per gap in air
                     # mode, and are refused outright in a hard hold. Cues and facts are notes now
                     # — they always land (a credited cue may ride the gap; see the nova-cue arm).
+                    if sgate["on"] and t == "nova-say" and gwin["known"]:
+                        _by = float(m.get("by_s") or 0.0)
+                        if not gwin["open"] or gwin["used"]:
+                            print("[DIRECTOR] dropped game line (" + ("window already used - the child's words first" if gwin["used"] else "outside the speak window") + "):", str(m.get("text", ""))[:50], flush=True)
+                            continue
+                        gwin["used"] = 1; gwin["by"] = time.time() + _by if _by > 0 else gwin["until"]
                     if sgate["on"] and t == "nova-say":
                         if sgate["mode"] == "air":
                             sgate["credit"] = 1     # this gap's ONE allowed line
@@ -2521,6 +2541,10 @@ async def relay(request):
                             turn["kid_ts"] = time.time(); turn["retried"] = False
                             print("[HOLD] OFF — listening again", flush=True)
                         await ws_client.send_json({"type": "status", "state": "paused" if on else "listening"})
+                    elif t == "game_window":
+                        gwin["known"] = True; gwin["open"] = bool(m.get("open"))
+                        if gwin["open"]: gwin["until"] = time.time() + float(m.get("until_s") or 0.0); gwin["used"] = 0; gwin["by"] = 0.0
+                        print("[DIRECTOR] speak window", ("OPEN for %.2f s" % float(m.get("until_s") or 0.0)) if gwin["open"] else "CLOSED", flush=True)
                     elif t == "speak_gate":
                         # SPEAK-GATE (2026-08-26): the game phase's structural mute. on=True from
                         # music-start, off at the final verdict. Mic stays open the whole time.
@@ -2979,7 +3003,13 @@ async def relay(request):
                             audio_buf.clear()
                         elif sgate["on"]:
                             # AIR MODE: her line goes to the PAGE, never the engine (no lips)
-                            if sgate["mode"] == "air" and audio_buf and FACE_SOULX:
+                            _late = (gwin["known"] and sgate["mode"] == "air" and audio_buf and gwin["by"] > 0
+                                     and time.time() + HEAR_PIP_LAT_S + len(audio_buf) / 48000.0 > gwin["by"])
+                            if _late:
+                                print("[DIRECTOR] late line dropped (would end %.2f s after its window): %s" % (
+                                    time.time() + HEAR_PIP_LAT_S + len(audio_buf) / 48000.0 - gwin["by"], resp.get("buf", "")[:50]), flush=True)
+                                audio_buf.clear()
+                            elif sgate["mode"] == "air" and audio_buf and FACE_SOULX:
                                 # FREEZE4: the air line rides the face engine (voice + side face together)
                                 data = bytes(audio_buf); audio_buf.clear()
                                 for i in range(0, len(data), FLUSH):

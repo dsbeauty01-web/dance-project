@@ -173,6 +173,12 @@ export function routeVoice(mode) {
   send({ type: 'speak_gate', on: speakGated, mode: mode === 'air' ? 'air' : 'hard' });
 }
 
+// 2026-11-29 FREEZE DIRECTOR (plan package C): the page's speak window on the music clock.
+//   gameWindow(open, untilS)  — the window is open for untilS more seconds (brain: one line per window, nothing outside it)
+//   sayBy(text, byS)          — an exact game line that must be OUT within byS seconds, else the brain drops it (never late)
+export function gameWindow(open, untilS = 0) { send({ type: 'game_window', open: !!open, until_s: +(+untilS || 0).toFixed(2) }); }
+export function sayBy(text, byS) { if (text) send({ type: 'nova-say', text, by_s: +(+byS || 0).toFixed(2) }); }
+
 export function note(text) {
   if (!text) return;
   const say = /^\s*say\s+exactly\s*:/i.test(text);

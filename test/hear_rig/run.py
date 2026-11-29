@@ -97,7 +97,7 @@ try:
         #   LIGHT step (omit, with extra=&shrug=off = he never lifts)
         if EV or A.get("until") == "game":
             scenario()
-            if s.get("lgame") is not None:
+            if s.get("lgame") is not None and A.get("until") == "game":      # 2026-11-29: without until=game the whole game runs (scenario `game`)
                 if "t_lgame" not in got: got["t_lgame"] = time.time()
                 if time.time() - got["t_lgame"] > 2.5: break
         elif s.get("lname") is not None:
@@ -120,6 +120,32 @@ try:
             if "t_air" not in got: got["t_air"] = time.time()
             if time.time() - got["t_air"] > 0.3: kid("game")
             if time.time() - got["t_air"] > 3.0: shot("5-game")
+        # 2026-11-29 MUSIC2 game scenario: gameat=<song s>:<wav>[,<song s>:<wav>] = the child speaks at that SONG time (e.g. in a hold)
+        if A.get("gameat"):
+            mt = pg.evaluate("() => window.freeze4Music && window.freeze4Music.started ? window.freeze4Music.t() : null")
+            for k, x in enumerate(A["gameat"].split(",")):
+                at, wav = x.split(":"); tag = "gameat%d" % k
+                if mt is not None and mt >= float(at) and tag not in said:
+                    said[tag] = round(time.time() - t0, 2); d = pg.evaluate("([b, w]) => { window.freeze4Log.push({ t: +((performance.now() - window.freeze4T0) / 1000).toFixed(2), kind: 'rig-kid', detail: w }); return window.__kidSay(b); }", [b64(wav), wav + " (song %.1f s)" % mt])
+                    print("KID says", wav, "at song", round(mt, 2), "dur", round(d, 2), flush=True)
+        # endq=<wav>: the child answers her ending question ("Did you have fun?") 0.8 s after it has been said
+        if A.get("endq") and "endq" not in said:
+            qd = pg.evaluate("() => { const e = (window.freeze4Log || []).find(x => x.kind === 'ending' && String(x.detail).startsWith('question said')); return e ? (performance.now() - window.freeze4T0) / 1000 - e.t : null; }")
+            if qd is not None and qd > 0.8:
+                said["endq"] = round(time.time() - t0, 2); d = pg.evaluate("([b, w]) => { window.freeze4Log.push({ t: +((performance.now() - window.freeze4T0) / 1000).toFixed(2), kind: 'rig-kid', detail: w }); return window.__kidSay(b); }", [b64(A["endq"]), A["endq"] + " (ending)"])
+                print("KID says", A["endq"], "(ending answer) dur", round(d, 2), flush=True)
+        # strip=1 (plan package B): 5 frames per event - cut, star, almost (silver), fire - at 0 / 0.1 / 0.2 / 0.35 / 0.6 s
+        if A.get("strip") == "1":
+            ev_ = pg.evaluate("""() => (window.freeze4Log || []).map((e, i) => [i, e.kind, String(e.detail)]).filter(x => (x[1] === 'music' && x[2].startsWith('{')) || (x[1] === 'judge' && x[2].startsWith('freeze {')) || (x[1] === 'fx' && x[2].startsWith('fire on')))""")
+            for i, k, dt in ev_:
+                tag = "cut" if k == "music" else "fire" if k == "fx" else ("star" if '"outcome":"star"' in dt else "almost" if '"almost":true' in dt else None)
+                if not tag or ("strip_" + tag) in got or i in got.setdefault("_seen", set()): continue
+                if tag == "cut" and '"n":1,' in dt: continue                 # the first cut: the intro hand-over can still be on screen
+                got["_seen"].add(i); got["strip_" + tag] = round(time.time() - t0, 2); tb = time.time()
+                for j, dl in enumerate((0, 0.1, 0.2, 0.35, 0.6)):
+                    while time.time() - tb < dl: time.sleep(0.01)
+                    pg.screenshot(path=os.path.join(out, "B-%s-%d.png" % (tag, j)))
+                print("STRIP", tag, "at", got["strip_" + tag], flush=True)
         if s["ended"]:
             if "t_end" not in got: got["t_end"] = time.time()
             if time.time() - got["t_end"] > 11 and s["herQuiet"]: kid("end"); got.setdefault("t_kidend", time.time())
@@ -130,6 +156,7 @@ try:
     L = pg.evaluate("() => window.freeze4Log || []"); mic = pg.evaluate("() => ({ kid: window.__kidMic, her: (window.__rigHer || []).length })")
     try: json.dump(pg.evaluate("() => window.__bargeDbg || []"), open(os.path.join(out, "barge.json"), "w"))
     except Exception: pass
+    got.pop("_seen", None)
     json.dump({"log": L, "said": said, "shots": got, "mic": mic}, open(os.path.join(out, "page.json"), "w"))
     open(os.path.join(out, "console.log"), "w").write("\n".join(logs))
     for e in L:
@@ -146,7 +173,7 @@ try:
             elif e["kind"] == "lead" and d.startswith(("step ", "backup", "done", "light armed", "she heard", "reveal")): print("%6.1f  PAGE            %s" % (e["t"], d[:170]))
         bk = [str(e["detail"])[8:] for e in L if e["kind"] == "lead" and str(e["detail"]).startswith("backup: ")]
         print("TIME TO GAME: %s s after the greeting was asked | backups used (%d): %s\n" % (("%.1f" % (g["t"] - gr["t"])) if g and gr else "NOT REACHED", len(bk), " · ".join(bk) or "none"))
-    print("kid said (s after Play):", said, "| shots", {k: v for k, v in got.items() if not k.startswith("t_")}, "| mic", mic)
+    print("kid said (s after Play):", said, "| shots", {k: v for k, v in got.items() if not k.startswith(("t_", "_"))}, "| mic", mic)
     br.close()
 finally:
     brain.terminate(); eng.terminate()
