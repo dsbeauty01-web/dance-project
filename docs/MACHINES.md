@@ -4,3 +4,6 @@
 |---|---|---|---|---|
 | 2026-11-29 04:04 | yutxuli90o6amu | boot (watchdog 55 min) nproc=48  | p95 136.0 ms, late 0/118, underruns 0 | OK |
 | 2026-11-29 07:49 | n0ghbu0vlmqjje | boot (watchdog 80 min) nproc=32  | p95 194.6 ms, late 0/111, underruns 3 | OK |
+| 2026-11-29 10:16 | ucw7upqqdhq2u8 | boot (watchdog 55 min) nproc=48 1360000 100000 | p95 151.4 ms, late 1/104, underruns 18 | SLOW, thrown away |
+| 2026-11-29 10:21 | psbsxil49llopn | boot (watchdog 55 min) nproc=48  | p95 272.4 ms, late 3/114, underruns 9 | SLOW, thrown away |
+| 2026-11-29 10:29 | 5x1ynracd9oubv | boot (watchdog 55 min) nproc=32  | p95 73.1 ms, late 0/115, underruns 0 | OK |

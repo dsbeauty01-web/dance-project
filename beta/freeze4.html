@@ -635,7 +635,7 @@ function finish(d){
    C]: a SILENT "Don't laugh!" caption + her funny face (decision 2026-11-29: no voice in holds). */
 const DIR = { talk: new Set([0, 1, 3, 5, 7, 9]), funny: new Set([2, 6, 8]),
   /* [CLI-FILL] 3.2 s = a line asked -> heard (~1.2 s on live2: pod/rt_lk.py HEAR_PIP_LAT_S note) + the brain (~0.6 s) + a six-word line (~1.4 s) */
-  estS: 3.2 };
+  estS: 3.2, askLeadS: 0.3 };
 const TLX = { win: null, poseClip: -1, streak: 0, best: 0, pending: null, lines: [], violations: [], pulsed: -1, cut: null, loop: false, ducked: false };
 window.freeze4TL = TLX;
 const NUMW = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven'];
@@ -675,7 +675,10 @@ function dirSay(text, w, mt){
 }
 function director(mt){
   if (ended || !game?.timeline) return;
-  const W = game.timeline.windows, w = W.find(x => x.lenS > 0 && mt >= x.from && mt < x.to);
+  /* the line is ASKED at hold-end, 0.3 s before the window opens: her voice needs 2.2-2.8 s to arrive (measured on pod
+     5x1ynracd9oubv 2026-11-29, ask -> her voice), so it can never be heard before the window; the 0.3 s it gains is what the
+     4.1-4.6 s windows were missing (two lines dropped there for ending 0.09 / 0.11 s late). [CLI-FILL] */
+  const W = game.timeline.windows, w = W.find(x => x.lenS > 0 && mt >= x.from - DIR.askLeadS && mt < x.to);
   if (TLX.win && (!w || w.after !== TLX.win.after)){                         // the window closes
     const was = TLX.win; TLX.win = null; setVoice('mute'); gameWindow(false);
     if (herV.on){ TLX.violations.push({ mt: +mt.toFixed(2), what: 'her voice still on at the window close (muted)' }); log('director', 'VIOLATION her voice on at window close ' + mt.toFixed(2)); }
