@@ -13,7 +13,7 @@
 import { createJudges } from '../freeze2/judges.js';
 import { Hold } from '../freeze2/hold.js';
 import { toJudge, medalFor } from './kp.js';
-import { buildSchedule, FREEZE_TIMELINE, SONG, speakWindows } from '../../shared/music-engine.js';
+import { buildSchedule, FREEZE_TIMELINE, songEndS, speakWindows } from '../../shared/music-engine.js';
 
 export const FREEZE_PACE = {
   rounds: 6,
@@ -58,7 +58,7 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
        freeze (T; trick:true on the trick, final:true on #11) · trick · star | notyet | skip (T + hold) · end (131.6 s).
      The judge is the SAME Hold, its thresholds untouched; its hold length comes from the table and its t0 is the cut in
      page time (t - (mt - T)), so the grace and the window sit exactly on the audio cut. */
-  const TL = P.timeline ? { list: P.timeline, sched: buildSchedule(P.timeline), q: [], k: 0, mt0: null, endS: P.endS ?? SONG.endS, windows: speakWindows(P.timeline) } : null;
+  const TL = P.timeline ? { list: P.timeline, sched: buildSchedule(P.timeline), q: [], k: 0, mt0: null, endS: P.endS ?? songEndS(P.timeline), windows: speakWindows(P.timeline) } : null;
   function tlBuild(){
     const q = [], sc = TL.sched, L = TL.list;
     q.push({ at: 0, type: 'dance', i: 0 });
@@ -130,7 +130,10 @@ export function createFreezeGame({ tune, pace = {}, on = () => {}, rng = Math.ra
       /* 2026-11-27 evidence only (no judging change): WHEN the hold broke, seconds after the music stopped, and the grace the judge gave */
       brokeS: h.brokeAt != null ? +(h.brokeAt - h.t0).toFixed(2) : null, graceS: T.stopGraceS,
       /* plan package B: 'almost' (the judge's own result: broke late in the hold) is shown silver - the outcome stays notyet */
-      almost: res === 'almost', ...(extra || {}) };
+      almost: res === 'almost', ...(extra || {}),
+      /* 2026-11-30 graded judge evidence: the gold line, when the energy went over it, an elbow/wrist that came or went, why silver */
+      goldLine: +(J.st.thr.tight ?? J.st.thr.move).toFixed(3), tightS: h.tightAt != null ? +(h.tightAt - h.t0).toFixed(2) : null,
+      edgeS: h.edgeHit != null ? +(h.edgeHit - h.t0).toFixed(2) : null, silverWhy: h.silverWhy || null, trace: h.trace || [] };
     S.results.push(r);
     if (TL){ S.phase = 'result'; S.until = Infinity; emit('phase', { until: null }); } else set('result', t + P.resultS);
     emit(outcome, r);
