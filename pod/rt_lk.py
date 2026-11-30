@@ -2055,11 +2055,9 @@ async def relay(request):
                     print("[NAME-EAR] utt %s: whisper not sure (%s) - left to the realtime ear" % (n, ("%.2f" % conf[0]) if conf else "no speech"), flush=True); return
                 # while she waits for the NAME, a realtime reading less sure than whisper's bar also waits for whisper
                 _soft = bool(_intro_ear and src == "rt" and lead["step"] in ("NAME", "GREET") and conf is not None and conf[0] < NAME_EAR_CONF)
-                # SPEED (2026-11-30): a weak piece right behind her kept answer is judged on the realtime ear alone - waiting up to
-                # NAME_EAR_WAIT_S for whisper held her answer to his name 1.5 s longer (rig run owe-after8: judged 2.0 s after the
-                # scrap ended, 1.5 s of it waiting for whisper, which then heard "I'm lost." -1.87 = no rescue anyway)
-                _fastweak = _weak and not _loudshort and owe["cur"] is not None and n > owe["cur"]["n"]
-                if (_unsure or _soft) and src == "rt" and not _second and not _fastweak and "rest" not in utt["txs"].get(n, {}):
+                # (2026-11-30: judging a weak piece behind a kept answer on the realtime ear alone was tried and REVERTED - rig
+                # f3-final/normal: "I'm Shiiki." -1.72 was dropped while whisper's "I'm Shukie." was 0.3 s away; the wait stays)
+                if (_unsure or _soft) and src == "rt" and not _second and "rest" not in utt["txs"].get(n, {}):
                     async def _ears_wait():
                         for _ in range(int(NAME_EAR_WAIT_S * 10) if _intro_ear else 10):
                             await asyncio.sleep(0.1)
