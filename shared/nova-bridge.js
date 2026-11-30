@@ -48,7 +48,11 @@
 const BASE = location.origin + '/';
 const WSBASE = BASE.replace(/^http/, 'ws');
 
-let ws = null, room = null, voiceGain = null, audioEl = null, ctx = null;
+let leaving = false;
+try { addEventListener('pagehide', () => { leaving = true; try { pageLog('page', 'leaving (pagehide: reload, close or navigation)'); } catch (_) {} });
+      addEventListener('beforeunload', () => { leaving = true; }); } catch (_) {}
+let ws = null, room = null, voiceGain = null, voiceBoost = null, audioEl = null, ctx = null;
+export const VOICE_BOOST = 2.0;   // her voice make-up gain to the speakers (see routeHerAudio) [CLI-FILL]
 // NOVA-GO4: the microphone, watched. chunks = audio callbacks, sent = chunks that went to the brain.
 let mctxPrimed = null, micMeter = false, micTimer = null;
 const mic = { stream: null, track: null, ctx: null, proc: null, src: null, chunks: 0, sent: 0, heldBrain: 0, heldEcho: 0, peak: 0, peakHold: 0, lastCbAt: 0, lastSoundAt: 0, startedAt: 0, mutedAt: 0, dead: '', error: '' };
@@ -266,7 +270,11 @@ async function joinLiveKit(onVideo, onFace, onWide) {
       try { const r2 = await (await fetch(BASE + 'token')).json(); await room.connect(r2.url, r2.token); rc = 2000; state.room = true; }
       catch (_) { rc = Math.min(30000, Math.round(rc * 1.8)); setTimeout(resub, rc); }
     };
-    room.on(LK.RoomEvent.Disconnected, () => { state.room = false; setTimeout(resub, rc); });
+    /* 2026-11-30 (play 1130, session 1: both her pictures went "track gone" 18 s after the reveal and the page log stopped):
+       say WHY the room left - LiveKit's reason code, and whether the page itself was being closed or reloaded */
+    room.on(LK.RoomEvent.Disconnected, (reason) => { state.room = false; try { pageLog('room', 'disconnected reason=' + reason + (leaving ? ' (page leaving)' : '')); } catch (_) {} setTimeout(resub, rc); });
+    if (LK.RoomEvent.Reconnecting) room.on(LK.RoomEvent.Reconnecting, () => { try { pageLog('room', 'reconnecting'); } catch (_) {} });
+    if (LK.RoomEvent.Reconnected) room.on(LK.RoomEvent.Reconnected, () => { try { pageLog('room', 'reconnected'); } catch (_) {} });
     await room.connect(r.url, r.token); state.room = true;
     // NOVA-TRACE (2026-11-25, read-only): the player's network to the media server, every 5 s — measured, not guessed.
     try {
@@ -297,7 +305,17 @@ function routeHerAudio(track) {
     const ms = new MediaStream([track.mediaStreamTrack]);
     const src = ctx.createMediaStreamSource(ms);
     voiceGain = ctx.createGain(); voiceGain.gain.value = (speakGated || herCurtained) ? 0 : 1;
-    src.connect(voiceGain); voiceGain.connect(ctx.destination);
+    /* 2026-11-30 HER VOICE LOUDER (Refael's play: "hard to hear"; measured on his recording: her speech -22.2 dBFS RMS with no
+       music, the game music -19.6..-21.9 dBFS - she was 0-2 dB UNDER the song, 3-5 dB over it when ducked). A make-up gain
+       on the path to the speakers ONLY (the level meters and the echo check below still read voiceGain, unchanged), then a
+       limiter so the louder voice never clips. [CLI-FILL] x2.0 (+6 dB); limiter -6 dBFS threshold, ratio 12, 3 ms attack.
+       ?vboost=<x> overrides for an A/B by ear. */
+    const vb = +(new URLSearchParams(location.search).get('vboost')) || VOICE_BOOST;
+    voiceBoost = ctx.createGain(); voiceBoost.gain.value = vb;
+    let out = voiceBoost;
+    try { const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -6; lim.knee.value = 3; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.12;
+      voiceBoost.connect(lim); out = lim; } catch (_) {}
+    src.connect(voiceGain); voiceGain.connect(voiceBoost); out.connect(ctx.destination);
     const a = track.attach(); a.muted = true; a.autoplay = true; a.playsInline = true; document.body.appendChild(a); audioEl = a;
     // level meter → herAudio.playing/ended for music ducking
     const an = ctx.createAnalyser(); an.fftSize = 512; voiceGain.connect(an);

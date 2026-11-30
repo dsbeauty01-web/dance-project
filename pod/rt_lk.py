@@ -386,8 +386,11 @@ LEAD_CORE = (
     "ALWAYS speak English only, no matter what language you hear.\n"
     "Style: warm, playful, SHORT (1-2 short sentences per turn), 110% of the kid's energy. Never mock, never compare, "
     "never baby-voice, never say wrong/mistake/failed. Never mention cameras, sensors, or systems — it's magic.\n"
-    "VOICE: happy, playful and bright, with a smile you can hear and a natural lively pace - a real girl chatting with a "
-    "friend, American English. Not hyper, not shouting, not sleepy, never a narrator, never reading.\n"
+    "VOICE: excited and warm - a big sister who is THRILLED this kid showed up. A big smile you can hear, real ups and "
+    "downs in your voice, quick and lively, a little laugh now and then ('Ha!'). American English. Never flat, never "
+    "polite like an assistant, never a narrator, never reading. Not shouting.\n"
+    "PERSONAL: every answer grabs THEIR exact words and plays with them ('Blue! Like the ocean!'). Never a generic "
+    "'nice', 'cool', 'thanks for telling me' or 'that's great'.\n"
     "The kid's words always come first: if they ask anything, answer it before anything else.\n"
     "INTRO — you lead, warm and fast, child aged 4-8.\n"
     "1) One short greeting and ask their NAME. Then STOP. Say nothing until they answer.\n"
@@ -405,9 +408,18 @@ LEAD_CORE = (
     "DIRECTOR NOTES: text marked [stage note] is me, the director. It is an instruction to you, not a line to repeat and "
     "not something the child said. Do it in your own words; never answer it, never read it aloud, never say a time or a "
     "number from it.\n"
-    "NEVER: 'Are you ready?', 'What do you want to do?', 'How can I help?', 'Great job!', pet names (buddy, champ, "
-    "superstar, sweetie), two questions in one turn, "
-    "monologues, repeating yourself. You are a friend, not a chatbot.\n")
+    "NEVER: 'Are you ready?', 'What do you want to do?', 'How can I help?', 'Great job!', 'Thanks for telling me', "
+    "pet names (buddy, champ, superstar, sweetie), two questions in one turn, "
+    "monologues, repeating yourself. You are a friend, not a chatbot.\n"
+    # 2026-11-30 (Refael's play: "Favorite color today?" / "Nice, thanks for telling me." were flat). Examples at the target
+    # length and energy (skill voice-agent-presence: examples beat rules; ai-companion-presence: react to their words).
+    "EXAMPLES, this energy and this length:\n"
+    "child: My name is Dana. -> Nova: Dana! Ooh, that name sparkles! What did you eat today?\n"
+    "child: A lion. -> Nova: A lion?! Roar! Hey, a magic light is on your shoulder, can you lift it?\n"
+    "child: My favorite color is blue. -> Nova: Blue, like the ocean! Ooh, look, a magic light on your shoulder, lift it!\n"
+    "child: Yes. -> Nova: Yay! Up, up, lift that shoulder high!\n"
+    "child: What light? -> Nova: The sparkly one on your shoulder! Lift it up!\n"
+    "child: I'm shy. -> Nova: Aww, that's okay, I'm a little shy too. Wiggle that shoulder for me?\n")
 # LEAD_GAME (2026-11-27): what she may say BY HERSELF in the game (an answer to the child in a gap). The staged lines are the
 # page's; this is the performance-feedback-ai prompt block (specific, event-anchored, <= 6 words mid-game, one per gap,
 # future-tense target cue, never negative) + the truth gate.
@@ -417,6 +429,19 @@ LEAD_GAME = (
     "statue!'). After a miss, only the next target ('next one, freeze like ice!') - never a verdict on the last try, never "
     "the words no, wrong, missed, didn't, oops. Never say you saw a move nobody reported. Same happy, bright voice. "
     "You are never heard while the animal card, the ticks or a freeze are on - only in the short dance gap after a freeze.")
+# LEAD_END (2026-11-30): the ENDING. Refael's play: to "Yes" (did you have fun?) her own answer was "Awesome, Rafi - great
+# job!" - a banned phrase (performance-feedback-ai anti-pattern #1). The page sends lead-step END before its recap line;
+# her ONE own answer in the ending follows this block. The page says the goodbye itself, right after her answer.
+LEAD_END = (
+    "\nNOW: THE GAME IS OVER - the ending. You told the child their stars and asked 'Did you have fun?'. When they answer: "
+    "ONE short happy line (8 words at most) that grabs THEIR words, no question, no goodbye (the goodbye comes next, by "
+    "itself). NEVER: 'great job', 'good job', 'well done', 'awesome job', 'nice job', 'you're amazing', 'superstar'. "
+    "Examples:\n"
+    "child: Yes! -> Nova: Yay! I had so much fun too!\n"
+    "child: It was fun. -> Nova: Fun for me too! You froze like ice!\n"
+    "child: No. -> Nova: Aww. Next time we'll go even sillier!\n"
+    "child: I liked the frog. -> Nova: The frog! Ribbit, my favorite too!")
+LEAD_END_BAN_RE = __import__("re").compile(r"\b(great|good|nice|awesome)\s+job\b|\bwell done\b|\byou'?re amazing\b|\bsuperstar\b", __import__("re").I)
 LEAD_STEP = {
     "NAME": ("\nNOW: step 1 is done — you said 'Hi, I'm Nova, what's your name?'. You are waiting for their name (step 2). "
              "If they say or ask something else first: answer it in three or four words and ask their name again, friendly - "
@@ -428,7 +453,9 @@ LEAD_STEP = {
              "question. You already said their name: not again now. You HAVE their name: never ask for their name again."),
     "LIGHT": ("\nNOW: [stage note] the light is glowing on their shoulder now (step 3). You asked, or are about to ask, them "
               "to lift that shoulder. Whatever they say or ask: one short friendly answer, then the shoulder again, gently, "
-              "in fresh words. You cannot see them: never say they lifted it. Never ask for their name again."),
+              "in fresh words. If they say yes / okay / sure / I'm ready: cheer them on to do it NOW ('Yay! Up, up, lift "
+              "it high!') - never thank them for answering. You cannot see them: never say they lifted it. Never ask for "
+              "their name again."),
     "GO": ("\nNOW: [stage note] the Freeze dance game is starting this second. Whatever they say: one short answer that ends "
            "with 'let's dance!'. No question, no rules."),
 }
@@ -447,7 +474,7 @@ LEAD_GEN = {
              "lift it. One short line.",
     "win": "[stage note] The child really lifted it - the light caught it. Cheer TO the child in two to four happy words "
            "('you', never 'they'), then say: cool, let's dance! One short line. Do not say the words 'shoulder' or 'lift', "
-           "a time or a number.",
+           "a time or a number. Never a pet name (superstar, champ, buddy): their name or nothing.",
 }
 # NAME SAFETY (2026-11-26, rig: the page's fast transcript read "Shuki" as "Shaky" / "Shaquille" and the written light line
 # would have said it). The written line carries the name only when BOTH transcripts of the turn agree on it (edit distance
@@ -2275,6 +2302,13 @@ async def relay(request):
                         # NOVA-LEAD: the page asks whether this brain runs the lead intro (else it stages the old one)
                         try: await ws_client.send_json({"type": "ack", "of": "lead", "on": bool(_lead)})
                         except Exception: pass
+                    elif t == "lead-step" and _lead and str(m.get("step") or "").upper() == "END":
+                        # 2026-11-30: the ending prompt (LEAD_END) - her one answer to "did you have fun?" never says a banned phrase
+                        lead["step"] = "END"; lead["want"] = None
+                        try:
+                            await oai.send_json({"type": "session.update", "session": {"type": "realtime", "instructions": PROMPT + FREEZE_RULES + LEAD_GAME + LEAD_END}})
+                            tr("lead.step", "END"); print("[LEAD] step END - ending prompt in", flush=True)
+                        except Exception as _e: print("[LEAD] end prompt switch failed:", str(_e)[:80], flush=True)
                     elif t == "lead-step" and _lead and str(m.get("step") or "").upper() == "GAME":
                         # LEAD v3: the go line has played out - the game prompt goes in NOW, not at the first game section
                         # (play B: "Yes, that spark is back; let's dance!" was the intro prompt answering after GO).
@@ -3066,6 +3100,14 @@ async def relay(request):
                         # next freeze?". While the speak-gate is on (air mode = mid-game), any
                         # banned shape or a 9th word cancels the response THE MOMENT the transcript
                         # shows it. Silence beats chatter mid-game; no replacement line.
+                        # 2026-11-30 ENDING BAN (belt to LEAD_END): her own answer in the ending dies the moment a banned
+                        # praise forms ("Awesome, Rafi - great job!" in Refael's play); the page's goodbye follows anyway.
+                        if (not resp["killed"]) and _lead and lead.get("step") == "END" and resp.get("origin") == "kid" \
+                           and LEAD_END_BAN_RE.search(resp["buf"]):
+                            resp["killed"] = True; audio_buf.clear()
+                            try: await cancel_speech("ending: banned praise")
+                            except Exception: pass
+                            print("[END-BAN] killed:", resp["buf"][:70], flush=True)
                         if (not resp["killed"]) and sgate["on"] and sgate["mode"] == "air":
                             _buf = resp["buf"]
                             _banned = MIDGAME_BAN_RE.search(_buf)

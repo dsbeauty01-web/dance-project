@@ -7,8 +7,10 @@ usage: game_check.py <page.json | rtlk.log> [rtlk.log]      exit 0 = all green""
 import json, os, re, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 BEAT = 60 / 129.2
-TABLE = [11.761, 23.835, 35.445, 48.448, 60.987, 64.702, 77.705, 89.779, 101.854, 113.464, 125.074]
-HOLD = [2.5] * 10 + [5.0]; TRICK = 5
+# 2026-11-30: 8 freezes (Refael) - the same table as shared/music-engine.js FREEZE_TIMELINE (the 11-table's #1-#7, the long
+# final on the 11-table's #8 cut), the song ends at the final hold-end + the 3 s outro
+TABLE = [11.761, 23.835, 35.445, 48.448, 60.987, 64.702, 77.705, 89.779]
+HOLD = [2.5] * 7 + [5.0]; TRICK = 5; SONG_END = 89.779 + 5.0 + 3.0
 
 
 def load(p):
@@ -41,7 +43,7 @@ def main():
         # the AUDIO cut is scheduled sample-exact at start (test/music_render_test.py); this is the page's VISUAL event:
         # late_ms = how long after the cut the page handled it. [CLI-FILL] live bar 100 ms (one busy frame of a slow browser)
         if d.get("late_ms") is None or d["late_ms"] > 100: fails.append("freeze %d visual event %s ms after the cut" % (n, d.get("late_ms")))
-    if len(mus) != 11: fails.append("%d freezes, want 11" % len(mus))
+    if len(mus) != len(TABLE): fails.append("%d freezes, want %d" % (len(mus), len(TABLE)))
     drifts = [abs(d["drift_ms"]) for _, d in mus if d.get("drift_ms") is not None]
     print("drift |max| %s ms" % (max(drifts) if drifts else "?"))
     # her voice intervals (page t) -> song t
@@ -51,10 +53,10 @@ def main():
             if e["detail"] == "start": on = e["t"]
             elif e["detail"] == "end" and on is not None: iv.append((on - off, e["t"] - off)); on = None
     W = []
-    for i in range(10):
+    for i in range(len(TABLE) - 1):
         nxt = TABLE[i + 1] if i + 1 == TRICK else TABLE[i + 1] - 8 * BEAT
         W.append((TABLE[i] + HOLD[i] + 0.3, nxt - 1.0))
-    song_end = 131.6
+    song_end = SONG_END
     viol = []
     TOL = 0.35   # [CLI-FILL] her voice meter reports 'end' up to ~0.3 s after the last sample (100 ms polls, 0.008 rms)
     for a, b in iv:

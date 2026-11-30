@@ -235,7 +235,7 @@ const pace = fast ? { danceS: [2.6, 3.2], resultS: 1.2, cueS: 1.5 } : { cueS: Q.
 /* ── 2026-11-29 MUSIC2 (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md, package A) · flag `music2`, DEFAULT ON
    (?music2=0 = the game above: a looping <audio> paused at random). ONE music clock: shared/music-engine.js schedules the
    song, the ticks, the bare beat, the sting and the crack sample-accurately; the game's phases come from Music.t() and the
-   approved table (FREEZE_TIMELINE, 11 freezes, the trick at #6, a 5 s final). The judge and its thresholds are unchanged.
+   approved table (FREEZE_TIMELINE, 8 freezes since 2026-11-30, the trick at #6, a 5 s final). The judge and its thresholds are unchanged.
    The song IS the game: ?rounds= is ignored under music2. resultS 0.3 = plan §2 ("T + hold + 0.3 s: Dance!"). ?fast=1
    keeps the old fast proof flow. */
 const MUSIC2 = Q.get('music2') !== '0' && !fast;
@@ -611,13 +611,19 @@ function finish(d){
   ended = true; holding = false; if (music) music.pause(); if (Music) Music.duck(0, 1200); src.stop(); card(null); ring(null); caption(''); lights.clearAll(); novaPlay(NOVA.idle);
   setVoice('engine'); face.setBase('listening');                              // ENDING = she has the floor again
   rec.end(d, src.state);
-  if (FLAG('rec')) setTimeout(() => recStop('25 s after the medal'), 25000);
+  /* 2026-11-30 (Refael: "the goodbye was cut off"): the recording stopped 25 s after the medal, in the middle of the
+     ending (his ending ran 20 s before her last answer). With the timeline ending the recording now stops 3 s after the
+     goodbye has played out; 75 s is only a cap. [CLI-FILL] 3 s / 75 s. */
+  const tlEnd = !!(game?.timeline && lang === 'en');
+  if (FLAG('rec') && !tlEnd) setTimeout(() => recStop('25 s after the medal'), 25000);
+  if (FLAG('rec') && tlEnd){ const cap = setTimeout(() => recStop('75 s after the medal (cap)'), 75000);
+    endingDone.then(() => setTimeout(() => { clearTimeout(cap); recStop('3 s after the goodbye'); }, 3000)); }
   /* the after-game story: at most 2 lines — the verdict and the choice (ai-companion-presence "Conversation: 2 sentences MAX";
      founder 2026-11-11 "talk a bit less"). freeze-nova says all 2–3. Timing as freeze-nova. */
   /* TRUTH: the judge's result rows carry no animal, so brain-local's recap named "the statue" as her best freeze whatever
      the animal was (seen in the 2026-11-10 stand-in run). Her real voice must not say that: give it the real animals. */
   const truth = { ...d, results: (d.results || []).map(r => ({ ...r, animal: animalByRound[r.round] })) };
-  if (game?.timeline && lang === 'en') endingTL(truth);                     // plan C: the ending with the true numbers
+  if (tlEnd) endingTL(truth).catch(e => log('ending', 'error ' + String(e).slice(0, 80))).finally(() => endingDoneRes());   // plan C: the ending with the true numbers
   else { const all = mind.recap(truth), story = all.length > 2 ? [all[0], all[all.length - 1]] : all;
   story.forEach((txt, i) => novaSays(txt, 1400 + i * 3600)); }
   medalScreen({ ...d, lang, onAgain: () => location.reload(), onBack: () => location.href = 'index.html' + location.search, onSave: () => { rec.save(); $('save').textContent = '✓ ' + L.saved; } });
@@ -633,7 +639,9 @@ function finish(d){
    the window closes (DIR.estS), else it is dropped, never played late; the brain drops a late one too (nova-say by_s).
    Lines after freezes 1, 2, 4, 6 (the trick), 8, 10 [CLI-FILL plan C]; 11 = the ending. Funny holds 3, 7, 9 [CLI-FILL plan
    C]: a SILENT "Don't laugh!" caption + her funny face (decision 2026-11-29: no voice in holds). */
-const DIR = { talk: new Set([0, 1, 3, 5, 7, 9]), funny: new Set([2, 6, 8]),
+/* 2026-11-30, 8 freezes (Refael): lines after #1, #2, #4, #6 (the trick), #7 - the last gap before the final freeze;
+   funny holds #3 and #7 (both flamingos) [CLI-FILL, the same pattern on the shorter song]; #8 = the ending. */
+const DIR = { talk: new Set([0, 1, 3, 5, 6]), funny: new Set([2, 6]),
   /* [CLI-FILL] 3.2 s = a line asked -> heard (~1.2 s on live2: pod/rt_lk.py HEAR_PIP_LAT_S note) + the brain (~0.6 s) + a six-word line (~1.4 s) */
   estS: 3.2, askLeadS: 0.3 };
 const TLX = { win: null, poseClip: -1, streak: 0, best: 0, pending: null, lines: [], violations: [], pulsed: -1, cut: null, loop: false, ducked: false };
@@ -699,7 +707,9 @@ function songLoop(){ if (ended || !game) { TLX.loop = false; return; } const mt 
   if (mt != null){ game.tick(performance.now() / 1000, mt); director(mt); } requestAnimationFrame(songLoop); }
 onHerAudio({ playing: () => { if (!Music?.started || ended) return;
     if (!TLX.win) { TLX.violations.push({ mt: +songT().toFixed(2), what: 'her voice started outside a speak window' }); log('director', 'VIOLATION her voice started outside a window at ' + songT().toFixed(2)); }
-    Music.duck(0.55); TLX.ducked = true; },                                  // [CLI-FILL] her line over the music: the bed dips to 0.55
+    /* [CLI-FILL] her line over the music: the bed dips to 0.3 (-10.5 dB; was 0.55 = -5.2 dB, measured too little on his
+       recording 2026-11-30: her voice only 3-5 dB over the ducked song) in 80 ms (was 150) so her first word is clear */
+    Music.duck(0.3, 80); TLX.ducked = true; },
   ended: () => { if (TLX.ducked && !ended){ TLX.ducked = false; Music.duck(1); } } });
 function onTimeline(type, d){
   const t = performance.now() / 1000; if (type !== 'tick') rec.event(type, d, t);
@@ -725,15 +735,15 @@ function onTimeline(type, d){
     log('judge', 'freeze #' + (d.i + 1) + ' cut at ' + d.at + ' (song ' + d.mt + ')' + (d.trick ? ' TRICK' : '') + (d.final ? ' FINAL' : '') + (funny ? ' funny-hold (silent)' : '')); return; }
   if (type === 'star' || type === 'notyet' || type === 'skip'){
     holding = false; TLX.cut = null; pip.root.classList.remove('still', 'funny'); lights.iceDeep(0);
-    log('judge', 'freeze ' + JSON.stringify({ n: d.round, animal: animalByRound[d.round], outcome: d.outcome, almost: d.almost, hold: d.hold, seen: d.seen, frames: d.frames, maxE: d.maxE, thrMove: d.thrMove, brokeS: d.brokeS, graceS: d.graceS, holdS: d.t1 - d.t0, mt: d.mt, engine: src?.state?.kind }));
+    log('judge', 'freeze ' + JSON.stringify({ n: d.round, animal: animalByRound[d.round], outcome: d.outcome, almost: d.almost, hold: d.hold, seen: d.seen, frames: d.frames, maxE: d.maxE, thrMove: d.thrMove, brokeS: d.brokeS, graceS: d.graceS, holdS: d.t1 - d.t0, mt: d.mt, engine: src?.state?.kind, goldLine: d.goldLine, tightS: d.tightS, edgeS: d.edgeS, silverWhy: d.silverWhy, trace: d.trace }));
     if (type === 'star'){ TLX.streak++; TLX.best = Math.max(TLX.best, TLX.streak);
-      lights.flash('nose'); hud.star(); hud.mark(d.round, 'star'); ring(1, true); lights.ice(false); say(TXT.star, 'good'); pipFx('smile', 900);
-      setTimeout(() => { lights.snow('nose'); lights.burst('nose', 'gold'); }, 60);                 // B: 60 ms hit-stop, then the burst
+      lights.flash('aboveHead'); hud.star(); hud.mark(d.round, 'star'); ring(1, true); lights.ice(false); say(TXT.star, 'good'); pipFx('smile', 900);
+      setTimeout(() => { lights.snow('aboveHead'); lights.burst('aboveHead', 'gold'); }, 60);                 // B: 60 ms hit-stop, then the burst
       Music.ding(1046.5 * Math.pow(2, Math.min(TLX.streak - 1, 7) / 12), 0.22, 0.4);                 // B: the ding rises a semitone per star in a row
       if (TLX.streak >= 3){ if (TLX.streak === 3) log('fx', 'fire on (3 stars in a row)'); lights.fire(true); } }
     else { if (TLX.streak >= 3) log('fx', 'fire off (streak ended)'); TLX.streak = 0; lights.fire(false); ring(null); lights.ice(false);
       if (type === 'skip'){ hud.mark(d.round, 'skip'); lights.guide('tooClose'); say(L.cantSee, 'wait'); }
-      else if (d.almost){ hud.mark(d.round, 'almost'); lights.burst('nose', 'cyan', 34, 240); say(TXT.almost, 'good'); Music.ding(784, 0.12, 0.7); }   // B: silver + soft chime, never red
+      else if (d.almost){ hud.mark(d.round, 'almost'); lights.burst('aboveHead', 'cyan', 34, 240); say(TXT.almost, 'good'); Music.ding(784, 0.12, 0.7); }   // B: silver + soft chime, never red
       else { hud.mark(d.round, 'notyet'); say(TXT.notyet, 'wait'); } }
     if (!d.final) novaPlay(NOVA.dance[d.round % NOVA.dance.length]);            // her dance clip resumes at hold-end (plan §2)
     const r = { ...d, trick: !!game.timeline.list[d.round - 1]?.trick };
@@ -753,10 +763,12 @@ function bestMoment(d){
   const s = R.find(x => x.outcome === 'star'); if (s) return 'and your ' + (TXT.animals[s.animal] || 'first') + ' freeze was super still';
   return '';
 }
+let endingDoneRes; const endingDone = new Promise(r => { endingDoneRes = r; });
 async function endingTL(d){
+  leadStep('END');                                                          // 2026-11-30: the ending prompt (pod LEAD_END: no banned praise)
   const name = leadS.name || v2vIntro.name || '', st = d.stars, sv = d.silvers || 0;
   const best = bestMoment(d);
-  const l1 = st ? `${name ? name + ', you' : 'You'} got ${Wn(st)} gold star${st === 1 ? '' : 's'} out of eleven${sv ? ', ' + Wn(sv) + ' silver' : ''}${best ? ', ' + best : ''}!`
+  const l1 = st ? `${name ? name + ', you' : 'You'} got ${Wn(st)} gold star${st === 1 ? '' : 's'} out of ${Wn(d.rounds || game.timeline.list.length)}${sv ? ', ' + Wn(sv) + ' silver' : ''}${best ? ', ' + best : ''}!`
                : `${name ? name + ', you' : 'You'} played the whole song with me${sv ? ' and got ' + Wn(sv) + ' silver' : ''}!`;
   log('ending', JSON.stringify({ stars: st, silvers: sv, judged: d.judged, skips: d.skips, of: d.rounds, best, name, line: l1 }));
   await sleep(1400);
@@ -978,7 +990,11 @@ async function v2vNameBeat(tAsk){
 /* LINES THAT FLOW (pod u2sxm5up5hy5kd 2026-11-26, Gold BLOCK): the native voice made a 0.4 s pause between "I'm Nova!" and
    "What's your name?" and Ditto's mouth was still open one frame into it (open frame in silence at 19.4 s), pause jitter 2.07.
    Each written line is ONE flowing sentence - commas, no full stop or "!" in the middle. */
-const LEAD_L = { greet: "Hi, I'm Nova, what's your name?", reask: "I'm Nova, and what's your name?", noname: "That's okay, let's play!",
+/* 2026-11-30 (Refael sat close: only head and shoulders in view). NO step-back gate (children sit close to a tablet; a game
+   that waits for their hands loses them): ONE friendly invitation, folded into the go line, when no elbow or wrist was seen in
+   the last 3 s [CLI-FILL]. The judge measures what it sees either way (beta/freeze2/judges.js). */
+let handsSeenAt = 0; const handsMissing = () => performance.now() - handsSeenAt > 3000;
+const LEAD_L = { passBack: "Magic! Scoot back so I see your hands, let's dance!", greet: "Hi, I'm Nova, what's your name?", reask: "I'm Nova, and what's your name?", noname: "That's okay, let's play!",
   again: 'Hm, say that again?', demo: 'Like this, one shoulder up!', pass: "Magic, let's dance!",
   refuse: 'No problem, just watch me first!' };
 /* 2026-11-29 NO MONOLOGUE (Refael: "she pushes the user to act, maybe 2 attempts; with no feedback she does not talk to
@@ -1172,6 +1188,7 @@ async function leadIntro(tAsk){
     if (!invOut()){ const tw = performance.now(); while (!invOut() && performance.now() - tw < 7000) await sleep(40);
       log('lead', 'lift seen during the light invitation - praise held ' + Math.round(performance.now() - tw) + ' ms until it played out'); }
     novaFact('shoulder lift'); last = leadMake('win', { step: 'GO' }); }                    // her own "yes, you got it - cool, let's dance!"
+  else if (handsMissing()){ log('lead', 'hands not seen for 3 s: one step-back invitation in the go line (the game does not wait)'); last = leadLine('pass', LEAD_L.passBack, { step: 'GO' }); }
   else last = leadLine('pass', LEAD_L.pass, { step: 'GO' });
   log('lead', 'go line played=' + await leadPlayed(last, 14000));
   leadStep('GAME');                                                           // the intro prompt leaves the brain NOW (play B: an intro answer leaked into the game)
@@ -1310,7 +1327,14 @@ async function magicReveal(cur){
    laid over the margins - wall and floor carry on at the same heights, no blurred copy of her. ~4 times a second. */
 function roomExtDraw(){
   const c = $('roomExt'), pane = $('novaPane'); if (!c || !pane) return; const W = pane.clientWidth, H = pane.clientHeight; if (!W || !H) return;
-  const wideOn = pane.dataset.stage === 'wide' && pane.dataset.liveWide !== '0'; const v = wideOn ? $('novaWide') : novaV;
+  const wideOn = pane.dataset.stage === 'wide' && pane.dataset.liveWide !== '0';
+  /* 2026-11-30 (Refael: "her hand from another body" at the edge): in the GAME her dance and pose clips reach the edges of
+     their own frame (star / bear arms), so mirroring the clip's outer strip mirrored her arm into the margin (seen on his
+     recording at 70 s and 130 s). The game now shows a STILL copy of the margins taken from her calm wide body (arms in,
+     the 16 % strip is wall and floor only - measured 2026-11-28), and nothing (the blurred room behind) if there is none. */
+  if (!wideOn){ if (c.width !== W || c.height !== H){ c.width = W; c.height = H; } const g = c.getContext('2d'); g.clearRect(0, 0, W, H);
+    if (roomSnap && roomSnap.width === W && roomSnap.height === H) g.drawImage(roomSnap, 0, 0); return; }
+  const v = $('novaWide');
   if (!v || v.readyState < 2 || !v.videoWidth) return;
   const k = Math.min(W / v.videoWidth, H / v.videoHeight), dw = v.videoWidth * k, dh = v.videoHeight * k, x0 = (W - dw) / 2, y0 = (H - dh) / 2;
   if (c.width !== W || c.height !== H){ c.width = W; c.height = H; }
@@ -1318,8 +1342,11 @@ function roomExtDraw(){
   const sw = v.videoWidth * ROOM_EXT.strip;                                   // the outer strip of her picture: wall and floor only
   try { g.save(); g.translate(x0 + 1, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, sw, v.videoHeight, 0, y0, x0 + 1, dh); g.restore();               // left margin = left strip, mirrored
         g.save(); g.translate(W - x0 - 1, 0); g.scale(-1, 1); g.drawImage(v, v.videoWidth - sw, 0, sw, v.videoHeight, -(x0 + 1), y0, x0 + 1, dh); g.restore();
+        roomSnap ||= document.createElement('canvas'); if (roomSnap.width !== W || roomSnap.height !== H){ roomSnap.width = W; roomSnap.height = H; }
+        const sg = roomSnap.getContext('2d'); sg.clearRect(0, 0, W, H); sg.drawImage(c, 0, 0);          // the still copy the game shows
   } catch (e) {}
 }
+let roomSnap = null;
 const ROOM_EXT = { strip: 0.16, everyMs: 250 };   // [CLI-FILL] 16 % = the widest strip with no part of her in it on the talk body (her arm starts at ~22 % of the frame, measured on Refael's screenshot 2026-11-28)
 if (Q.get('roomext') !== '0'){ setInterval(roomExtDraw, ROOM_EXT.everyMs); addEventListener('resize', roomExtDraw); }
 async function leadReveal(tFrom, tag){
@@ -1368,6 +1395,7 @@ async function begin(){
   src = await createSource($('cam'), (frame, t) => {
     if (ended) return; lastFrame = frame;
     const k = toJudge(frame); if (k) lights.feed(k);
+    if (k && (k.lWrist || k.rWrist || k.lElbow || k.rElbow)) handsSeenAt = performance.now();   // 2026-11-30: the one "step back" invitation
     if (doc){ doc(frame); return; }                       // Camera Doctor first — the game isn't running yet
     if (shoulderBeat.on && k) shoulderBeat.feed(k);       // NOVA-AUDIT: the intro's shoulder light watches the real shoulders
     if (!game) return;                                    // intro: picture and lights only, no judge

@@ -22,7 +22,7 @@
 export const BPM = 129.2;                       // tools/render_freeze_preview.py BPM, main animal-freeze.html BPM
 export const BEAT = 60 / BPM;                   // 0.4644 s
 export const BEAT_OFFSET = 0.151;               // beat-1 offset of the song, measured by the analyzer (main BEAT_OFFSET)
-export const SONG = { url: 'freezegame/animal-freeze-song.mp3', lengthS: 132.36, endS: 131.6 };   // plan §3 A: `end` at 131.6 s
+export const SONG = { url: 'freezegame/animal-freeze-song.mp3', lengthS: 132.36, endS: 97.779 };   // = songEndS(FREEZE_TIMELINE): final hold-end + OUTRO (was 131.6 with 11 freezes)
 export const STING_URL = 'freezegame/sting_freeze.mp3';
 export const GAIN = { music: 0.6, beat: 0.85, sting: 0.95, tick: 0.9, dip: 0.62, edgeS: 0.003 };  // render_freeze_ticks.py values
 export const TICKS = [[-4, 1400], [-3, 1570], [-2, 1760], [-1, 1980], [-0.5, 2220]];         // beats before the cut, Hz
@@ -30,8 +30,9 @@ export const CARD_BEATS = 8;                    // plan §2: the animal card at 
 export const CUE_BEATS = 4;                     // plan §2: melody dips + tick 1 at T - 4 beats (1.86 s)
 
 /* plan §2 table = main FREEZES (beat-snapped) = render_freeze_ticks.py FREEZES. `clip` = the animal.
-   [CLI-FILL] the trick's animal is 'statue' (no card, no warning: "freeze just as you are"), as in beta freeze4's trick round. */
-export const FREEZE_TIMELINE = [
+   [CLI-FILL] the trick's animal is 'statue' (no card, no warning: "freeze just as you are"), as in beta freeze4's trick round.
+   FREEZE_TIMELINE_11 = the full ear-approved table (kept for reference and the renders). */
+export const FREEZE_TIMELINE_11 = [
   { at: 11.761, hold: 2.5, clip: 'star' },     { at: 23.835, hold: 2.5, clip: 'bear' },
   { at: 35.445, hold: 2.5, clip: 'flamingo' }, { at: 48.448, hold: 2.5, clip: 'frog' },
   { at: 60.987, hold: 2.5, clip: 'star' },     { at: 64.702, hold: 2.5, clip: 'statue', trick: true },
@@ -39,6 +40,17 @@ export const FREEZE_TIMELINE = [
   { at: 101.854, hold: 2.5, clip: 'star' },    { at: 113.464, hold: 2.5, clip: 'bear' },
   { at: 125.074, hold: 5.0, clip: 'star', final: true },
 ];
+/* 2026-11-30 Refael after his play: 8 FREEZES, not 11. Re-picked from the SAME beat-snapped cut times (no new time is
+   invented): #1-#7 are the table's #1-#7 (the trick stays #6, 1.2 s after #5), the long final freeze moves onto the table's
+   #8 cut (89.779 s, 5.0 s hold, 'star' as the table's final). The song then ends at the final hold + OUTRO: the melody slams
+   back at 94.779 s and fades out (OUTRO.s 3.0, fade 2.5 s [CLI-FILL]: long enough to hear the music return after the last
+   freeze, short enough that the ending starts at once). The game is 98 s of song instead of 132. */
+export const FREEZE_TIMELINE = [
+  ...FREEZE_TIMELINE_11.slice(0, 7),
+  { at: 89.779, hold: 5.0, clip: 'star', final: true },
+];
+export const OUTRO = { s: 3.0, fadeS: 2.5 };
+export const songEndS = (timeline = FREEZE_TIMELINE) => { const f = timeline[timeline.length - 1]; return +(f.at + f.hold + OUTRO.s).toFixed(3); };
 
 /* every timed thing of the song, in song seconds - the music engine and the game read the SAME list */
 export function buildSchedule(timeline = FREEZE_TIMELINE){
@@ -153,6 +165,10 @@ export function createMusic({ ctx = null, base = '../', timeline = FREEZE_TIMELI
         gs.setValueAtTime(0, t0 + f.end - E);  gs.linearRampToValueAtTime(MG, t0 + f.end);
         gb.setValueAtTime(BG, t0 + f.end - E); gb.linearRampToValueAtTime(0, t0 + f.end);
       }
+      /* the outro (2026-11-30, 8 freezes): the melody fades out OUTRO.fadeS before the song end, then every source stops */
+      const endS = songEndS(this.timeline);
+      if (endS < SONG.lengthS){ gs.setValueAtTime(MG, t0 + endS - OUTRO.fadeS); gs.linearRampToValueAtTime(0, t0 + endS);
+        for (const s of this.srcs) { try { s.stop(t0 + endS + 0.05); } catch (_){} } }
       for (const k of this.sched.ticks) play(this.tickBufs[k.hz], this.gTick, t0 + k.t);
       for (const s of this.sched.stings) play(this.stingBuf, this.gSting, t0 + s.t);
       if (crack) for (const f of this.sched.cuts) play(this.crackBuf, this.gFx, t0 + f.at);     // plan B: the ice crack ON the cut, sample-exact
