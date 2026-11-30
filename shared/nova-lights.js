@@ -261,6 +261,10 @@ export function createLights(host, opts = {}){
 
   return {
     feed, burst, word,
+    /* head() (2026-11-30, shared/frost-window.js face clear zone): his head in this canvas's pixels { x, y, r } - the nose,
+       r = half the (uncapped) shoulder width, at least 40 px; null when the nose is not seen. Read-only. */
+    head(){ const t = now(), n = pos('nose', t); if (!n) return null; const a = pos('lShoulder', t), b = pos('rShoulder', t);
+      return { x: n.x, y: n.y, r: Math.max(40, a && b ? Math.hypot(a.x - b.x, a.y - b.y) / 2 : 60) }; },
     speedGlow(on){ S.speed = !!on; },
     /* waveCue(chain, durMs): dots light up along `chain` in order — e.g. ['rShoulder','rElbow','rWrist'] for a one-arm wave.
        (legacy: waveCue('L→R'|'R→L', durMs) = the whole-body chain) */

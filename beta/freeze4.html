@@ -145,6 +145,8 @@ body.f-split[data-gate] #novaCurtain{background:radial-gradient(circle at 50% 40
 @keyframes pipsmile{0%{transform:scale(1)}30%{transform:scale(1.16) rotate(-2deg);filter:brightness(1.2)}100%{transform:scale(1)}}
 .nova-pip.funny{animation:pipfunny .7s ease-in-out 3}
 @keyframes pipfunny{0%,100%{transform:rotate(0) scale(1)}25%{transform:rotate(-7deg) scale(1.08,.94)}75%{transform:rotate(7deg) scale(.94,1.08)}}
+/* THE FROZEN SCREEN: in a hold nothing else on the screen moves (her funny-hold wobble on the PiP is the one planned exception) */
+body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-play-state:paused!important;transition:none!important}
 #end{left:50%}   /* NOVA-FINAL: the medal screen covers the child's half only — her WIDE ending is said in her room */
 @media (max-aspect-ratio: 1/1){
   #end{left:0;top:50vh}
@@ -182,6 +184,7 @@ import { mountFacePip } from '../shared/face-pip.js';
 import { createShoulderBeat, LINES as SHOULDER_LINES, HE_NEUTRAL } from './lib/shoulder-beat.js';
 import { createMusic, FREEZE_TIMELINE } from '../shared/music-engine.js';
 import { gameWindow, sayBy } from '../shared/nova-bridge.js';
+import { createFrostWindow } from '../shared/frost-window.js';
 
 const $ = id => document.getElementById(id);
 const lang = getLang(); applyLang(lang);
@@ -303,6 +306,18 @@ const brain = createNovaEvents('freeze', ev => rec.nova(ev));     // reaction tr
 
 /* ── her FACE: the side panel. The stream comes from the bridge (onFace); the panel only shows it. ── */
 const pip = mountFacePip($('novaPane'), { lang, log, onHealth: live => { if (!live) rec.event('face_missing', {}, performance.now() / 1000); } });
+/* 2026-11-30 THE FROZEN SCREEN (shared/frost-window.js): every hold, from the cut to the judge's hold-end, the whole screen reads
+   frozen - frost vignette + crystals on both panes, the hold ring + FROZEN on his side - and shatters (gold / silver) or melts
+   at hold-end. Clear zones: her PiP tile and his head (lights.head(), the live keypoints). Drawn on its own fixed canvas
+   under the card (z 42) and the caption (z 45); the camera frames the judge reads are never touched. */
+const frost = createFrostWindow({ z: 41,
+  panes: () => [$('novaPane'), $('camPane')].map(e => e.getBoundingClientRect()),
+  playerPane: () => $('camPane').getBoundingClientRect(),
+  clear: () => { const z = [], tile = pip.root && pip.root.dataset.show === '1' && pip.root.querySelector('.pip-tile');
+    if (tile){ const r = tile.getBoundingClientRect(); if (r.width) z.push({ x: r.left, y: r.top, w: r.width, h: r.height }); }
+    const h = lights.head && lights.head(); if (h){ const r = $('fx').getBoundingClientRect(); z.push({ x: r.left + h.x, y: r.top + h.y, r: Math.max(70, h.r * 1.35) }); }
+    return z; } });
+window.freeze4Frost = frost;
 pip.video.id = 'face';                                                        // the proof probe reads #face (mouth motion)
 const face = pip.panel;
 /* her WIDE talking body (Ditto) — same watchdog/red-banner engine as the face, on her pane */
@@ -701,7 +716,8 @@ function director(mt){
   if (k >= 0 && !L[k].trick && TLX.poseClip !== k && mt >= L[k].at - 0.6){ TLX.poseClip = k; novaPlay(NOVA.freeze[L[k].clip] || NOVA.freeze.star, { holdEnd: true }); }
   /* B: the ice rim deepens over the hold (easeInQuad), one pulse at "frozen" = the end of the judge's grace */
   if (holding && TLX.cut){ const c = TLX.cut, p = Math.max(0, Math.min(1, (mt - c.at) / c.hold)); lights.iceDeep(p * p);
-    if (TLX.pulsed !== c.i && mt - c.at >= (tune.stopGraceS || 0.6)){ TLX.pulsed = c.i; lights.icePulse(); } }
+    frost.progress(p);                                                          // the frozen screen's ring runs on the same music clock
+    if (TLX.pulsed !== c.i && mt - c.at >= (tune.stopGraceS || 0.6)){ TLX.pulsed = c.i; lights.icePulse(); frost.pulse(); } }
 }
 function songLoop(){ if (ended || !game) { TLX.loop = false; return; } const mt = songT();
   if (mt != null){ game.tick(performance.now() / 1000, mt); director(mt); } requestAnimationFrame(songLoop); }
@@ -729,12 +745,14 @@ function onTimeline(type, d){
     animal = d.animal; animalByRound[d.round] = d.animal; freezeAt = t; holdS = d.hold; TLX.cut = { i: d.i, at: d.at, hold: d.hold };
     if (TLX.poseClip !== d.i){ TLX.poseClip = d.i; novaPlay(NOVA.freeze[d.animal] || NOVA.freeze.star, { holdEnd: true }); }
     lights.speedGlow(false); lights.ice(true, { deep: 0 }); card(TXT.animals[animal], EMO[animal]);
+    frost.start(d.hold); document.body.classList.add('f4-frozen');               // THE FROZEN SCREEN grows in at the cut (150 ms)
     const funny = DIR.funny.has(d.i); if (funny){ pip.root.classList.remove('still'); pipFx('funny'); }
     say(TXT.freeze(TXT.animals[animal]) + (funny ? ' ' + TXT.noLaugh : ''), 'wait');
     log('music', JSON.stringify({ n: d.i + 1, at: d.at, ...Music.clock(), late_ms: d.lateMs, trick: d.trick, final: d.final }));
     log('judge', 'freeze #' + (d.i + 1) + ' cut at ' + d.at + ' (song ' + d.mt + ')' + (d.trick ? ' TRICK' : '') + (d.final ? ' FINAL' : '') + (funny ? ' funny-hold (silent)' : '')); return; }
   if (type === 'star' || type === 'notyet' || type === 'skip'){
     holding = false; TLX.cut = null; pip.root.classList.remove('still', 'funny'); lights.iceDeep(0);
+    frost.end(type === 'star' ? 'gold' : d.almost ? 'silver' : 'melt'); document.body.classList.remove('f4-frozen');   // shatters (250 ms) with the result
     log('judge', 'freeze ' + JSON.stringify({ n: d.round, animal: animalByRound[d.round], outcome: d.outcome, almost: d.almost, hold: d.hold, seen: d.seen, frames: d.frames, maxE: d.maxE, thrMove: d.thrMove, brokeS: d.brokeS, graceS: d.graceS, holdS: d.t1 - d.t0, mt: d.mt, engine: src?.state?.kind, goldLine: d.goldLine, tightS: d.tightS, edgeS: d.edgeS, silverWhy: d.silverWhy }));
     log('judge', 'trace #' + d.round + ' ' + JSON.stringify(d.trace || []));      // the energy at ~10 Hz after the grace (own line: the brain log cuts long lines)
     if (type === 'star'){ TLX.streak++; TLX.best = Math.max(TLX.best, TLX.streak);
@@ -751,7 +769,7 @@ function onTimeline(type, d){
     if (DIR.talk.has(d.round - 1)){ const text = dirLine(r); if (text) TLX.pending = { i: d.round - 1, text }; }
     return; }
   if (type === 'seen'){ if (d.seen){ lights.guide(null); caption(...phaseCap); } else { lights.guide(guideFor(lastFrame)); caption(L.cantSee, 'wait'); } return; }
-  if (type === 'end'){ lights.fire(false); if (TLX.win){ TLX.win = null; gameWindow(false); }
+  if (type === 'end'){ lights.fire(false); frost.end('melt'); document.body.classList.remove('f4-frozen'); if (TLX.win){ TLX.win = null; gameWindow(false); }
     log('director', 'summary ' + JSON.stringify({ lines: TLX.lines, violations: TLX.violations.length })); finish(d); }
 }
 /* THE ENDING (plan C): talk phase, wide body, lips. Real numbers only (stars and silvers of 11), one best moment by name,
