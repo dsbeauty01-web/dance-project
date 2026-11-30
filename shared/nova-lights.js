@@ -17,7 +17,10 @@ class OneEuro { constructor(minC = 1.2, beta = 0.02, dC = 1){ this.minC = minC; 
   f(v, t){ if (this.x === null){ this.x = v; this.t = t; return v; } const dt = Math.max(1e-3, t - this.t); this.t = t;
     const dv = (v - this.x) / dt; this.dx += this.a(this.dC, dt) * (dv - this.dx); const c = this.minC + this.beta * Math.abs(this.dx); this.x += this.a(c, dt) * (v - this.x); return this.x; } }
 class Joint { constructor(){ this.fx = new OneEuro(); this.fy = new OneEuro(); this.prev = null; this.cur = null; this.conf = 0; }
-  feed(x, y, vis, t){ if (vis < 0.3){ this.conf *= 0.8; return; } this.prev = this.cur; this.cur = { x: this.fx.f(x, t), y: this.fy.f(y, t), t }; this.conf = Math.min(1, this.conf + 0.25); }
+  feed(x, y, vis, t){ if (vis < 0.3){ this.conf *= 0.8; return; } this.vis = vis; this.prev = this.cur; this.cur = { x: this.fx.f(x, t), y: this.fy.f(y, t), t }; this.conf = Math.min(1, this.conf + 0.25); }
+  /* fresh = seen by the detector in the last maxAge s with a steady confidence: the ice is drawn ONLY on joints that are
+     really in the picture now (play 2026-11-30: stale or guessed hips/knees of a seated, close player drew white limbs) */
+  fresh(now, maxAge = 0.35, minVis = 0.4){ return !!this.cur && this.conf >= 0.5 && (this.vis ?? 1) >= minVis && now - this.cur.t <= maxAge; }
   at(now){ if (!this.cur || this.conf < 0.2) return null; if (!this.prev) return { x: this.cur.x, y: this.cur.y, vx: 0, vy: 0, speed: 0 };
     const dt = (this.cur.t - this.prev.t) || 1 / 30, vx = (this.cur.x - this.prev.x) / dt, vy = (this.cur.y - this.prev.y) / dt, ahead = Math.min(now - this.cur.t + 0.03, 0.08);
     return { x: this.cur.x + vx * ahead, y: this.cur.y + vy * ahead, vx, vy, speed: Math.hypot(vx, vy) }; } }
@@ -85,8 +88,20 @@ export function createLights(host, opts = {}){
   }
   const now = () => performance.now() / 1000;
   function glow(img, x, y, sz, a = 1){ cx.globalAlpha = Math.max(0, Math.min(1, a)); cx.drawImage(img, x - sz / 2, y - sz / 2, sz, sz); cx.globalAlpha = 1; }
-  function pos(name, t){ const j = J[name]?.at(t); if (!j) return null; const p = map(j.x, j.y); return { x: p.x, y: p.y, speed: j.speed * p.s * (o.video?.videoWidth || 640), vx: j.vx, vy: j.vy }; }
-  function bodyScale(t){ const a = pos('lShoulder', t), b = pos('rShoulder', t); return a && b ? Math.max(40, Math.hypot(a.x - b.x, a.y - b.y)) : 120; }
+  /* 'aboveHead' (2026-11-30): the star/silver bursts land over the head, never on the face (skill game-vfx-juice law 9) */
+  function pos(name, t){ if (name === 'aboveHead'){ const n = pos('nose', t); return n ? { ...n, y: n.y - bodyScale(t) * 1.1 } : null; } const j = J[name]?.at(t); if (!j) return null; const p = map(j.x, j.y); return { x: p.x, y: p.y, speed: j.speed * p.s * (o.video?.videoWidth || 640), vx: j.vx, vy: j.vy }; }
+  /* every effect is sized from the visible body (shoulder width) but CAPPED to the frame: a player sitting close to the
+     camera has shoulders half the picture wide, and effects sized from that covered him (play 2026-11-30, holds.png).
+     [CLI-FILL] 0.22 x the short side of the canvas = the shoulder width of a waist-up player on a 4:3 camera; a full-body
+     child (shoulders ~0.12-0.18 of the frame) is never capped. */
+  const SC_CAP = 0.22;
+  /* [CLI-FILL] ice sizes, all x the (capped) body scale: halo 0.10 (a soft 10-25 px band), joint frost 0.30, a bone longer
+     than 1.8 shoulder widths is a tracking error (an adult forearm+upper arm is ~1.3), alphas low so the player stays
+     clearly visible through it; checked on browser strips at three framings (close seated, waist-up, full body). */
+  const ICE = { capFrac: 0.16, halo: 0.12, haloA: [0.16, 0.26], rimA: [0.45, 0.45], dot: 0.30, dotA: [0.14, 0.2], maxBone: 1.8,
+    joints: ['lAnkle', 'rAnkle', 'lKnee', 'rKnee', 'lHip', 'rHip', 'lWrist', 'rWrist', 'lElbow', 'rElbow', 'lShoulder', 'rShoulder'] };
+  function bodyScale(t){ const a = pos('lShoulder', t), b = pos('rShoulder', t); const cap = Math.max(40, SC_CAP * Math.min(W || 640, H || 480));
+    return a && b ? Math.min(cap, Math.max(40, Math.hypot(a.x - b.x, a.y - b.y))) : Math.min(cap, 120); }
 
   // ───── state of each effect ─────
   const S = { speed: false, cue: null, comet: { on: false, f: null, tail: [], seen: 0, chain: CHAIN }, parts: [], rings: [], words: [], beat: { on: false, next: null, period: 1, lead: 0.6 }, ripples: [],
@@ -173,20 +188,27 @@ export function createLights(host, opts = {}){
       cx.strokeStyle = `rgba(${full ? COL.gold : COL.cyan},.95)`; cx.beginPath(); cx.arc(c0.x, c0.y, r, -Math.PI / 2, -Math.PI / 2 + v * Math.PI * 2); cx.stroke();
       glow(full ? SP.gold : SP.cyan, J0.x, J0.y, sc * (0.5 + 0.9 * v), 0.4 + 0.6 * v); } }
 
-    // 11 · ICE — frost climbs from the feet up when the freeze starts; the part that wobbles glows soft orange (never red)
-    if (S.ice){ const k = Math.min(1, (t - S.ice.t0) / 0.45), pts = ['lAnkle', 'rAnkle', 'lKnee', 'rKnee', 'lHip', 'rHip', 'lWrist', 'rWrist', 'lElbow', 'rElbow', 'lShoulder', 'rShoulder', 'nose'].map(n => [n, P(n)]).filter(x => x[1]);
-      if (pts.length){ const ys = pts.map(x => x[1].y), yMax = Math.max(...ys), yMin = Math.min(...ys) - sc * 0.4, yTop = yMax - (yMax - yMin) * k;
-        for (const [n, p] of pts) if (p.y >= yTop) glow(SP.ice, p.x, p.y, sc * 1.1, 0.8);
-        for (const part of Object.keys(LIMB)) if (part !== 'torso') for (const [a, b] of LIMB[part]){ const A = P(a), Bq = P(b); if (A && Bq && Math.min(A.y, Bq.y) >= yTop) seg(a, b, COL.ice, sc * 0.2, 0.35); }
-        if (S.ice.wobble && LIMB[S.ice.wobble]) for (const [a, b] of LIMB[S.ice.wobble]){ seg(a, b, COL.warm, sc * 0.3, 0.3); seg(a, b, COL.warm, sc * 0.12, 0.85); }
-        if (S.ice.hold) { const n = P('nose'); if (n) glow(SP.ice, n.x, n.y + sc, sc * (2.5 + 1.5 * Math.min(1, S.ice.hold)), 0.25 + 0.25 * Math.min(1, S.ice.hold)); }
-        /* 2026-11-29 FREEZE PUNCH (plan package B): the ice-blue RIM on the silhouette deepens over the hold (st.deep 0..1,
-           the page passes easeInQuad of the hold's progress) + ONE 120 ms pulse at "frozen" (icePulse). Ice only at freezes. */
-        const dp = Math.max(0, Math.min(1, S.ice.deep || 0)), pu = S.ice.pulseAt ? Math.max(0, 1 - (t - S.ice.pulseAt) / 0.12) : 0;
-        if (dp > 0 || pu > 0) for (const part of Object.keys(LIMB)) for (const [a, b] of LIMB[part]){ if (!P(a) || !P(b)) continue;
-          seg(a, b, COL.ice, sc * (0.34 + 0.22 * dp + 0.25 * pu), 0.12 + 0.38 * dp + 0.4 * pu); seg(a, b, COL.ice, sc * 0.1, 0.25 + 0.55 * dp + 0.2 * pu); } } }
+    // 11 · ICE — a thin ice RIM on the player's own visible bones (skill game-vfx-juice "Ice (freeze): keep subtle; a 1-2 px
+    //   brighter rim; deepen with easeInQuad over the hold; FROZEN = one 120 ms pulse of the rim, nothing else; none on
+    //   the face; no particles"). 2026-11-30 rewrite (Refael's play: white blobs the size of his body covered him in
+    //   every hold): no filled sprites the size of the body, no glow on the face, only joints the detector sees NOW
+    //   (Joint.fresh), only bones of a body-plausible length, sizes capped to the frame. The frost climbs from the lowest
+    //   visible joint up over 0.45 s; a wobbling limb glows soft warm (never red).
+    if (S.ice){ const k = Math.min(1, (t - S.ice.t0) / 0.45), dp = Math.max(0, Math.min(1, S.ice.deep || 0)), pu = S.ice.pulseAt ? Math.max(0, 1 - (t - S.ice.pulseAt) / 0.12) : 0;
+      const ls0 = P('lShoulder'), rs0 = P('rShoulder'), swRaw = ls0 && rs0 ? Math.max(40, Math.hypot(ls0.x - rs0.x, ls0.y - rs0.y)) : sc;
+      const sI = Math.min(sc, ICE.capFrac * Math.min(W, H)), FR = n => J[n]?.fresh(t) ? P(n) : null;
+      const pts = ICE.joints.map(n => [n, FR(n)]).filter(x => x[1] && x[1].x > -0.05 * W && x[1].x < 1.05 * W && x[1].y > -0.05 * H && x[1].y < 1.05 * H);
+      if (pts.length){ const Pm = Object.fromEntries(pts), ys = pts.map(x => x[1].y), yMax = Math.max(...ys), yMin = Math.min(...ys), yTop = yMax - (yMax - yMin + 1) * k;
+        const bone = (a, b) => { const A = Pm[a], Bq = Pm[b]; if (!A || !Bq || Math.min(A.y, Bq.y) < yTop) return null; return Math.hypot(A.x - Bq.x, A.y - Bq.y) <= ICE.maxBone * swRaw ? [A, Bq] : null; };
+        const line = ([A, Bq], col, w, a) => { cx.strokeStyle = `rgba(${col},${Math.max(0, Math.min(1, a))})`; cx.lineWidth = w; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(A.x, A.y); cx.lineTo(Bq.x, Bq.y); cx.stroke(); };
+        for (const part of Object.keys(LIMB)) for (const [a, b] of LIMB[part]){ const bn = bone(a, b); if (!bn) continue;
+          const warm = S.ice.wobble === part, col = warm ? COL.warm : COL.ice;
+          line(bn, col, sI * ICE.halo * (1 + 0.5 * pu), (ICE.haloA[0] + ICE.haloA[1] * dp + 0.3 * pu) * (0.5 + 0.5 * k));           // soft frost around the bone
+          line(bn, warm ? COL.warm : COL.white, Math.max(1.5, Math.min(2.5, sI * 0.015)), (ICE.rimA[0] + ICE.rimA[1] * dp + 0.15 * pu) * (0.5 + 0.5 * k)); }   // the 1-2 px bright rim
+        for (const [n, p] of pts) if (n !== 'nose' && p.y >= yTop) glow(SP.ice, p.x, p.y, sI * ICE.dot, (ICE.dotA[0] + ICE.dotA[1] * dp + 0.3 * pu) * (0.5 + 0.5 * k)); } }
     // 11b · FIRE (plan package B): a streak of 3 stars - warm gold flames rise from the hands and the head until a miss
-    if (S.fire){ for (const n of ['lWrist', 'rWrist', 'nose']){ const p = P(n); if (!p) continue; const f = 0.75 + 0.25 * Math.sin(t * 14 + n.length);
+    /* 2026-11-30: the head flame sits ABOVE the head (skill: never cover the face) - on the nose it glowed over his face */
+    if (S.fire){ for (const n of ['lWrist', 'rWrist', 'nose']){ const p0 = J[n]?.fresh(t) ? P(n) : null; if (!p0) continue; const p = n === 'nose' ? { x: p0.x, y: p0.y - sc * 1.1 } : p0; const f = 0.75 + 0.25 * Math.sin(t * 14 + n.length);
         glow(SP.gold, p.x, p.y, sc * 0.9 * f, 0.55); if (Math.random() < 0.5) S.parts.push({ x: p.x + (Math.random() - 0.5) * sc * 0.4, y: p.y, vx: (Math.random() - 0.5) * 40, vy: -160 - Math.random() * 120, t: 0, life: 0.45 + Math.random() * 0.25, img: SP.gold, sz: 8 + Math.random() * 10 }); } }
 
     // 12 · RAIL — chest slide: a light rail across the chest, a bead that rides with the chest, a calm ring on the hips (orange if they move)
