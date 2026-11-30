@@ -36,7 +36,13 @@ def main():
     off = sorted(et - d["t"] for et, d in mus)[len(mus) // 2]          # page t = song t + off
     print("page t = song t + %.3f s" % off)
     print("\n #  table     fired     late_ms  drift_ms  outcome")
-    res = [json.loads(str(e["detail"])[7:]) for e in L if e["kind"] == "judge" and str(e["detail"]).startswith("freeze {")]
+    def js(x):
+        try: return json.loads(x)
+        except Exception:                        # a pod log line cut short: read the fields that made it
+            d = {}
+            for k, v in re.findall(r'"(\w+)":("[^"]*"|[-\d.]+|true|false|null)', x): d[k] = json.loads(v)
+            return d
+    res = [js(str(e["detail"])[7:]) for e in L if e["kind"] == "judge" and str(e["detail"]).startswith("freeze {")]
     for k, (et, d) in enumerate(mus):
         n = d.get("n", k + 1); r = next((x for x in res if x.get("n") == n), {})
         print("%2d  %7.3f  %8.3f  %7s  %8s  %s%s" % (n, TABLE[n - 1], d["t"], d.get("late_ms"), d.get("drift_ms"), r.get("outcome", "?"), " (silver)" if r.get("almost") else ""))
