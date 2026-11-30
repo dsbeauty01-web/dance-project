@@ -293,6 +293,12 @@ LIVE2_OWE = os.environ.get("NOVA_LIVE2_OWE", "1") == "1"
 ROOM = os.environ.get("NOVA_ROOM", "1") == "1"
 ROOM_LOUD_DBFS = float(os.environ.get("NOVA_ROOM_LOUD_DBFS", "-45"))
 ROOM_SHORT_S = float(os.environ.get("NOVA_ROOM_SHORT_S", "0.4"))
+# ROOM VAD: in a LOUD room the server VAD threshold goes up to ROOM_VAD_LOUD (sent with the greeting). Rig 2026-11-30 (cafe bed
+#   at -30 dBFS, his voice -18 dBFS = 12 dB over it): at 0.35 the babble kept the VAD open for 45 s - one endless "speech",
+#   his name inside it, the intro never reached the game. The VOICE-DEAF finding (0.55 = zero speech_started in a cafe,
+#   2026-08-28) predates the live mic gain (2026-09-15, quiet rooms measured 8-16 % of full scale), so a moderate raise is
+#   tried, only when the floor says the room is loud. [CLI-FILL] the value: chosen on the rig cafe, QUESTION for a real cafe.
+ROOM_VAD_LOUD = float(os.environ.get("NOVA_ROOM_VAD_LOUD", "0.5"))
 LIVE2_OWE_TTL_S = float(os.environ.get("NOVA_LIVE2_OWE_TTL_S", "6.0"))   # [CLI-FILL] a kept answer older than this is not said (the moment has passed)
 LIVE2_OWE_GEN_S = float(os.environ.get("NOVA_LIVE2_OWE_GEN_S", "2.5"))   # [CLI-FILL] how long a release waits for the kept answer to finish generating
 # NOVA_TTS=eleven (2026-11-25, Refael: "we have ElevenLabs, find the best voice for her"): the brain answers in TEXT and
@@ -1721,7 +1727,7 @@ async def relay(request):
                         await cancel_speech("live2: no transcript")
                 asyncio.create_task(_timeout())
 
-            def room_fix(why):
+            async def room_fix(why):
                 """ROOM: decide once, at her greeting, how loud the room is (the mic before it = the room)."""
                 if not ROOM or room["fixed"]: return
                 if room["secs"] < 1.0 or not room["rms"]:
@@ -1730,7 +1736,13 @@ async def relay(request):
                 room["floor_db"] = 20 * math.log10(max(fl, 1) / 32768.0); room["loud"] = room["floor_db"] > ROOM_LOUD_DBFS; room["fixed"] = True
                 tr("room.floor", "%.1f" % room["floor_db"], "loud" if room["loud"] else "quiet")
                 print("[ROOM] floor %.1f dBFS over %.1f s of mic (%s) -> %s" % (room["floor_db"], room["secs"], why,
-                      ("LOUD: a piece under %.1f s of voice needs both ears" % ROOM_SHORT_S) if room["loud"] else "quiet"), flush=True)
+                      ("LOUD: VAD threshold %.2f, a piece under %.1f s of voice needs both ears" % (ROOM_VAD_LOUD, ROOM_SHORT_S)) if room["loud"] else "quiet"), flush=True)
+                if room["loud"]:
+                    try:
+                        await oai.send_json({"type": "session.update", "session": {"type": "realtime", "audio": {"input": {"turn_detection": {
+                            "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": (450 if LIVE2 else 600),
+                            "create_response": False, "interrupt_response": False}}}}})
+                    except Exception as _e: print("[ROOM] VAD update failed:", str(_e)[:80], flush=True)
             # ── LIVE2_OWE (2026-11-30): noise must never cancel a real answer ────────────────────────────────────────────
             def owe_keep(new_n, inflight=False):
                 """A new sound (utt new_n) started while her answer to the child's last turn is held: keep that answer aside -
@@ -1887,7 +1899,7 @@ async def relay(request):
                 tr("lead.say", step or "?", said[:30].replace(" ", "_")); print("[LEAD] step line (" + (step or "?") + "):", said, flush=True)
                 spoken.discard(said.lower()); sayenf["tried"].discard(said)
                 if step == "GREET" and not lead["greeted"]:
-                    room_fix("her greeting")
+                    await room_fix("her greeting")
                     lead["greeted"] = True; lead["greet_n"] = utt["n"]
                     print("[LEAD] greeting goes out - the microphone counts from the next sound (after utt %s)" % utt["n"], flush=True)
                 await _speak_send(None, said, "say", None, False)
@@ -2031,7 +2043,9 @@ async def relay(request):
                 # nothing, and her answer to his name was lost (6.8 / 7.3 s to her first sound)
                 _weak = bool(LIVE2 and not sgate["on"] and conf is not None and conf[0] < NAME_EAR_CONF and len((ktxt or "").split()) <= 2
                              and ((owe["cur"] is not None and n > owe["cur"]["n"]) or (ROOM and room["loud"])))
-                _needboth = _loudshort or _weak
+                # in a loud room EVERY unsure piece needs both ears (rig cafe 2026-11-30: babble came back as whole sentences at
+                # -2.08 / -2.27 with whisper silent, and the old rule kept a piece when whisper gave no text at all)
+                _needboth = _loudshort or _weak or bool(LIVE2 and ROOM and room["loud"] and not sgate["on"] and conf is not None and conf[0] < LIVE2_UNSURE)
                 if _needboth: _unsure = True
                 if _unsure and src == "rest":
                     print("[EARS] rest is unsure (%.2f) - left to the realtime ear: %s" % (conf[0], (ktxt or "")[:30]), flush=True)
@@ -2415,8 +2429,12 @@ async def relay(request):
                         _b64 = m["data"]
                         try:
                             _raw = base64.b64decode(_b64)
-                            if ROOM and _audioop and not room["fixed"] and _raw:               # ROOM: the raw level, before the gain
-                                room["rms"].append(_audioop.rms(_raw, 2)); room["secs"] += len(_raw) / 48000.0
+                            if ROOM and not room["fixed"] and _raw:                             # ROOM: the raw level, before the gain
+                                if _audioop: _r = _audioop.rms(_raw, 2)
+                                else:                                                               # Python 3.13 has no audioop (the rig)
+                                    _a = __import__("array").array("h"); _a.frombytes(_raw[:len(_raw) // 2 * 2])
+                                    _r = int(math.sqrt(sum(v * v for v in _a[::4]) / max(1, len(_a[::4]))))
+                                room["rms"].append(_r); room["secs"] += len(_raw) / 48000.0
                                 if len(room["rms"]) > 600: del room["rms"][:300]
                             _p = _audioop.max(_raw, 2) if _audioop else 0
                             if _p:

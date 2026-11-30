@@ -27,7 +27,8 @@ X[game]=""; G[game]="gameat=24.6:can_you_hear_me endq=yes_i_love_dancing strip=1
 #   the noise out - rig 2026-11-30; live it started 0.6 s after his turn ended, before her answer was out.)
 EV[namenoise]="NAME:open:0.6:hi_im_shuki;*:next:0.3:noise_short;CHAT:open:0.7:yes_i_love_dancing;LIGHT:hit:3"
 # 2026-11-30 LOUD ROOM: the normal child with a cafe under everything from the first second (pod ROOM); must reach the game
-EV[cafe]="NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:yes_i_love_dancing;LIGHT:hit:3"; B[cafe]="bg=cafe:1"
+EV[cafe]="NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:yes_i_love_dancing;LIGHT:hit:3"; B[cafe]="bg=cafe:0.5"   # babble -36 dBFS, his voice ~18 dB over it [CLI-FILL]
+EV[cafeloud]="${EV[cafe]}"; B[cafeloud]="bg=cafe:1"   # babble -30 dBFS (12 dB): 2026-11-30 NOT reached - the VAD never closes on 6 talkers, his name drowns
 EV[talkover]="NAME:open:0.6:hi_im_shuki;CHAT:over:0.9:wait_wait;CHAT:open:0.8:yes_i_love_dancing;LIGHT:over:0.8:what_do_i_do;LIGHT:hit:6"
 for s in ${@:-normal silent chatty questions refusal noise talkover}; do
   python3 $R/test/hear_rig/run.py $OUT/$s name=$s lang=en NOVA_HEAR=1 NOVA_KID_EVENTS=1 NOVA_INTRO_ANSWER=1 NOVA_V2V_INTRO=1 NOVA_FAST_KID=1 NOVA_UTT_MAP=1 \
