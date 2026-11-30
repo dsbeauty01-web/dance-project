@@ -21,6 +21,13 @@
       const t = ensure().stream.getAudioTracks()[0].clone(); if (!c.video) return new MediaStream([t]); s.addTrack(t); }
     return s;
   };
+  /* 2026-11-30: a room (cafe) looped under everything, from the first second (window.__kidBg(b64, gain)) */
+  window.__kidBg = async (b64, gain) => {
+    ensure(); if (ctx.state === 'suspended') await ctx.resume();
+    const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    const buf = await ctx.decodeAudioData(u.buffer), n = ctx.createBufferSource(), g = ctx.createGain(); g.gain.value = +gain || 1;
+    n.buffer = buf; n.loop = true; n.connect(g); g.connect(dest); n.start(); return buf.duration;
+  };
   window.__kidSay = async (b64) => {
     ensure(); if (ctx.state === 'suspended') await ctx.resume();
     const bin = atob(b64), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);

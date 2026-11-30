@@ -1004,7 +1004,7 @@ const LEAD_L = { passBack: "Magic! Scoot back so I see your hands, let's dance!"
 const LEAD_T = { pushMax: 2, nameQuietMs: 6000, nameCapMs: 12000, unclearMax: 2, chatQuietMs: 5000, turnsMax: 2, monoS: 8, lightDemoMs: 6000, lightPassMs: 12000,
   hardMs: 43000, tailMs: 350, answerGraceMs: 2500, afterAnswerMs: 4500, quietMs: 1500, herStartMs: 3500, herSaidMs: 7000, pieceGapMs: 2500, againMs: 1200, afterStopMs: 1000, nameHardMs: 18000 };   // [CLI-FILL] afterStopMs: his words reach the page ~0.5-0.7 s after he stops (rig); nameHardMs: NAME never lasts longer, whatever was said   // [CLI-FILL] answerGraceMs: her answer needs up to ~2.5 s to reach the speaker (measured live2: 1.8-2.6 s), quiet is not counted meanwhile; afterAnswerMs: that delay + a ~2 s answer; quietMs: one child reaction time with the microphone open; herStartMs / herSaidMs: the same delay + margin, then a logged backup
 const LEAD_REFUSE_RE = /\b(i\s+(really\s+)?(don'?t|do\s+not)\s+(want|wanna)|don'?t\s+wanna|no\s+thank|leave\s+me|go\s+away|i\s+won'?t)\b/i;   // [CLI-FILL] a plain refusal; a bare "no" is an answer, not a refusal
-const leadS = { unans: 0, waiting: false, waitFrom: 0, waitedMs: 0, on: false, shown: false, regreets: 0, step: '', name: null, backups: [], t: {}, unclear: 0, turns: 0, drops: 0, stopS: 0, stopAt: 0, talking: false, hearAt: 0, her: { text: '', at: 0 }, said: [] };
+const leadS = { dropAt: 0, dropsAll: 0, unans: 0, waiting: false, waitFrom: 0, waitedMs: 0, on: false, shown: false, regreets: 0, step: '', name: null, backups: [], t: {}, unclear: 0, turns: 0, drops: 0, stopS: 0, stopAt: 0, talking: false, hearAt: 0, her: { text: '', at: 0 }, said: [] };
 window.freeze4Lead = leadS;
 function leadAck(capMs){ return new Promise(res => { const t = setTimeout(() => res(null), capMs);
   addEventListener('nova:lead', e => { clearTimeout(t); res(!!e.detail); }, { once: true }); }); }
@@ -1020,7 +1020,7 @@ function leadLine(key, text, opts){ leadS.said.push(key); leadPush(key); leadPla
 let leadGenN = 0;
 function leadMake(kind, opts){ const key = 'gen:' + (++leadGenN); leadS.said.push(kind); leadPush(kind); leadGen(kind, { ...opts, id: leadGenN });
   face.thinking(); log('line', '[her own words: ' + kind + '] ' + key); return key; }
-addEventListener('nova:kid-drop', e => { if (leadS.on){ if (!/^noise/.test((e.detail && e.detail.why) || '')) leadS.drops++;   /* noise is nobody: no "say that again?" to an empty room */ log('lead-kid', JSON.stringify({ unclear: (e.detail && e.detail.text) || '', why: (e.detail && e.detail.why) || '' })); } });
+addEventListener('nova:kid-drop', e => { if (leadS.on){ leadS.dropAt = performance.now(); leadS.dropsAll++; if (!/^noise/.test((e.detail && e.detail.why) || '')) leadS.drops++;   /* noise is nobody: no "say that again?" to an empty room */ log('lead-kid', JSON.stringify({ unclear: (e.detail && e.detail.text) || '', why: (e.detail && e.detail.why) || '' })); } });
 /* ONE SPEECH = voice pieces less than pieceGapMs apart (the brain cuts a child's sentence at each breath: rig 2026-11-26,
    "Yes! I love dancing" arrived as "Yes!" + "Dancing"). stopS = seconds of talk in the speech so far. */
 /* talking = he is talking NOW (brain: speech started .. speech stopped). kid.pending alone times out after 6 s - rig
@@ -1101,9 +1101,14 @@ async function leadIntro(tAsk){
   if (to === 'CHAT'){ to = null; step('CHAT');
     /* her question = her own answer to the name turn, made under the NAME prompt; the CHAT prompt goes in only after it.
        He goes on talking after the name: the brain drops her early answer and answers the next piece - same verdict. */
-    let h = null; {
-      while (performance.now() - tV < LEAD_T.herSaidMs || kid.pending || talking()){
+    /* 2026-11-30 (Refael's play, pod t3btfj2idupvch): a sound right after his name was dropped as noise; the brain now keeps
+       her answer aside and says it the moment the sound is dropped (pod/rt_lk.py LIVE2_OWE). A dropped piece here neither moves
+       the step on nor asks "say that again?" later: her wait restarts from the drop (once per piece, still bounded by
+       herSaidMs) and the drop is consumed, so CHAT never answers a piece that was already handled. */
+    let h = null; { let tW = tV, dropsAt = leadS.dropsAll;
+      while (performance.now() - tW < LEAD_T.herSaidMs || kid.pending || talking()){
         if (leadS.her.at > tV){ h = leadS.her.text; break; }
+        if (leadS.dropsAll > dropsAt){ dropsAt = leadS.dropsAll; dropSeen = leadS.drops; tW = Math.max(tW, leadS.dropAt); log('lead', 'a piece after the name was not a turn - her answer to the name is still awaited'); }
         if (kid.textAt > seenAt){ seenAt = kid.textAt; fresh(); log('lead-kid', JSON.stringify({ step: 'CHAT', text: kid.text, piece: 'he went on after the name', voiceS: +leadS.stopS.toFixed(1) }));
           if (LEAD_REFUSE_RE.test(kid.text)){ to = 'REFUSE'; break; }
           if (mono()){ leadBackup('over-talk after the name (' + leadS.stopS.toFixed(1) + ' s of talk): steered to the light'); ledInvite('steer', true); break; }
@@ -1114,7 +1119,7 @@ async function leadIntro(tAsk){
     else if (h === null){ leadBackup('no answer of hers to the name in 7 s: the light invitation is asked for'); ledInvite('light', false); }
     else if (/shoulder/i.test(h)){ log('lead', 'her answer already took him to the shoulder - LIGHT'); leadStep('LIGHT'); invite = { from: tV }; to = 'LIGHT'; }
     else if (!/\?/.test(h)){ leadBackup('she asked no question after the name: straight to the light'); ledInvite('light', false); }
-    else { leadStep('CHAT'); await leadHerStarted(tV, LEAD_T.herStartMs);
+    else { leadStep('CHAT'); await leadHerStarted(tV, LEAD_T.herStartMs); dropSeen = leadS.drops;   // pieces before her question were handled
       let quietFrom = performance.now() + 400, again = false, againAt = 0;
       while (!to){
         const now = performance.now();

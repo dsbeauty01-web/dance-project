@@ -5,7 +5,7 @@
 #  - feeds Nova's reply audio to the avatar engine (/humanaudio) so her lips move
 #    and the SAME audio is what the engine publishes to LiveKit (synced).
 # The avatar NEVER sits between mic and brain; it only renders the reply.
-import os, json, base64, asyncio, tempfile, subprocess, wave, time
+import os, json, base64, asyncio, tempfile, subprocess, wave, time, math
 try:
     import audioop as _audioop          # C-speed PCM math — this runs on every 40ms mic chunk
 except Exception:
@@ -275,6 +275,26 @@ def _wset(t):
     return set(w for w in _r2.findall(r"[a-zא-ת']+", (t or "").lower()) if len(w) > 1)
 LIVE2_FAINT_S = float(os.environ.get("NOVA_LIVE2_FAINT_S", "0.5")); LIVE2_FAINT_PEAK = float(os.environ.get("NOVA_LIVE2_FAINT_PEAK", "0.10"))
 LIVE2_SPEC_TIMEOUT_S = float(os.environ.get("NOVA_LIVE2_SPEC_TIMEOUT_S", "4.0"))   # [CLI-FILL] a held answer with no transcript dies
+# 2026-11-30 OWED ANSWER (Refael's live play, pod t3btfj2idupvch): "My name is Lolo." was accepted and her answer was held;
+#   0.6 s later a sound started (utt 4, "Thank you" -2.60, whisper empty) and the held answer was thrown away ("the child
+#   kept talking"); utt 4 was then dropped as noise and nothing re-asked the answer - she spoke 9.5 s after his name, through
+#   the page's ladder. Now a held answer that a new sound interrupts is KEPT aside (its audio is stashed, never played) until
+#   every piece after it is judged: a real piece replaces it (the whole speech is answered, as before); if they are all
+#   dropped (noise, garble, unsure) the kept answer goes out at once - the same audio, the same step. NOVA_LIVE2_OWE=0 = old.
+LIVE2_OWE = os.environ.get("NOVA_LIVE2_OWE", "1") == "1"
+# 2026-11-30 LOUD ROOM (Refael plays in a cafe: "improve her speed and behaviour in a busy, loud place"). The room is measured
+#   from the microphone BEFORE her greeting (the mic already flows behind the curtain): floor = the 20th percentile of the
+#   per-chunk RMS of the RAW mic (before the live gain), so a voice behind the curtain does not count as the room. In a loud
+#   room a short piece (< ROOM_SHORT_S of voice) is a turn only when BOTH ears hear the same word; otherwise it is noise -
+#   ignored silently (no answer, no "say that again?", and with LIVE2_OWE it cancels nothing). The server VAD threshold is NOT
+#   raised: the founder's cafe test 2026-08-28 (VOICE-DEAF FIX, session_update below) measured 0.55 = ZERO speech_started over
+#   cafe noise; 0.35 stays. [CLI-FILL] -45 dBFS (a quiet room on the rig/laptop measures about -59), 0.4 s (the brief: "~0.4 s"),
+#   the 20th percentile, at least 1.0 s of mic before the floor is trusted. NOVA_ROOM=0 = off.
+ROOM = os.environ.get("NOVA_ROOM", "1") == "1"
+ROOM_LOUD_DBFS = float(os.environ.get("NOVA_ROOM_LOUD_DBFS", "-45"))
+ROOM_SHORT_S = float(os.environ.get("NOVA_ROOM_SHORT_S", "0.4"))
+LIVE2_OWE_TTL_S = float(os.environ.get("NOVA_LIVE2_OWE_TTL_S", "6.0"))   # [CLI-FILL] a kept answer older than this is not said (the moment has passed)
+LIVE2_OWE_GEN_S = float(os.environ.get("NOVA_LIVE2_OWE_GEN_S", "2.5"))   # [CLI-FILL] how long a release waits for the kept answer to finish generating
 # NOVA_TTS=eleven (2026-11-25, Refael: "we have ElevenLabs, find the best voice for her"): the brain answers in TEXT and
 #   ElevenLabs speaks it, streamed. English only (Hebrew keeps marin until a Hebrew voice is approved).
 #   Voice Kymmiee (approved by Refael 2026-11-25, "more relaxed"); model turbo v2.5: first byte 0.22 s vs v4 0.81 s
@@ -349,8 +369,8 @@ BARGE = os.environ.get("NOVA_BARGE", "0") == "1"
 #   written. A child's own question gets ONE short answer that ends with the step's next action.
 #   Native voice-to-voice (NOVA_TTS is ignored). Producer notes wait in an outbox for the safe window.
 LEAD = os.environ.get("NOVA_LEAD", "0") == "1" and LIVE2
-LEAD_VOICE = os.environ.get("NOVA_LEAD_VOICE", "coral")
-LEAD_SPEED = float(os.environ.get("NOVA_LEAD_SPEED", "1.1"))
+LEAD_VOICE = os.environ.get("NOVA_LEAD_VOICE", "shimmer")
+LEAD_SPEED = float(os.environ.get("NOVA_LEAD_SPEED", "1.05"))
 # VOICE (Refael 2026-11-27: "more cheerful and full, not that much and not slow - in the middle"). Measured on the same 3 intro
 #   lines, same prompt (work/voice3, 2026-11-27; words/s · median pitch Hz · pitch spread in semitones):
 #     marin "calm, warm" ask (what he heard)  3.10 · 220 · 4.97        marin "happy, bright, lively" ask  3.26-3.28 · 229-258 · 4.7-4.9
@@ -358,6 +378,10 @@ LEAD_SPEED = float(os.environ.get("NOVA_LEAD_SPEED", "1.1"))
 #     shimmer 2.54 · 182 · 4.6    alloy 2.58 · 198 · 4.8          coral at speed 1.1:  2.75 · 262 · 4.95   <- chosen
 #   coral is ~20 % brighter than the marin he called slow, speed 1.1 keeps it lively without marin-lively's rush. A listener
 #   decides, not these numbers: [CLI-FILL] coral + 1.1; the alternative he was sent is marin with the lively ask.
+# 2026-11-30: Refael REJECTED coral as harsh ("C is ok"). Now shimmer at speed 1.05 with the young-girl VOICE line in LEAD_CORE.
+#   Source: the sample /tmp/voice5/C-shimmer-young.mp3 (work/voice5/gen.py: voice shimmer, speed 1.05, instructions = exactly
+#   the LEAD_CORE "Voice:" line). The game voice is the same session voice (one session for intro, game and ending); the react
+#   hum clips are marin and stay off under lead (beta/freeze4.html, 'no hum clips in her new voice').
 LEAD_VERDICT_S = float(os.environ.get("NOVA_LEAD_VERDICT_S", "0.6"))    # the page says "step line" or "her own answer" within this [CLI-FILL]
 LEAD_SILENT_S = float(os.environ.get("NOVA_LEAD_SILENT_S", "0.4"))      # child silent this long before a note is delivered (design 2d)
 # LEAD v2 (2026-11-26 evening, Refael on the first LEAD clip: "very weird" - she READ written step lines. He wants
@@ -386,9 +410,8 @@ LEAD_CORE = (
     "ALWAYS speak English only, no matter what language you hear.\n"
     "Style: warm, playful, SHORT (1-2 short sentences per turn), 110% of the kid's energy. Never mock, never compare, "
     "never baby-voice, never say wrong/mistake/failed. Never mention cameras, sensors, or systems — it's magic.\n"
-    "VOICE: excited and warm - a big sister who is THRILLED this kid showed up. A big smile you can hear, real ups and "
-    "downs in your voice, quick and lively, a little laugh now and then ('Ha!'). American English. Never flat, never "
-    "polite like an assistant, never a narrator, never reading. Not shouting.\n"
+    "Voice: a bright, sweet, young girl of about eleven - light and soft, a happy smile in every word, gentle and warm, "
+    "never sharp, never loud, never harsh, playful and natural, American English.\n"
     "PERSONAL: every answer grabs THEIR exact words and plays with them ('Blue! Like the ocean!'). Never a generic "
     "'nice', 'cool', 'thanks for telling me' or 'that's great'.\n"
     "The kid's words always come first: if they ask anything, answer it before anything else.\n"
@@ -912,6 +935,7 @@ async def relay(request):
                           # anti-echo while letting the kid answer right after her line
     mic_stats = {"n": 0, "bytes": 0}
     micgain = {"env": 0.0, "g": 1.0, "n": 0}   # live mic gain envelope — see the audio handler
+    room = {"rms": [], "secs": 0.0, "floor_db": None, "loud": False, "fixed": False}   # ROOM: the room's level before her greeting
     # HEBREW MODE (?lang=he, MACHINE-CERTIFY 2026-08-30): flips transcription language,
     # the garble filter's alphabet, the yes-words and the greet. EN behavior is untouched.
     _hebrew = (request.query.get("lang") or "en").strip().lower().startswith("he")
@@ -1197,6 +1221,9 @@ async def relay(request):
     UTT_PREROLL = 14400           # 300ms pre-VAD audio included in each slice
     utt = {"n": 0, "start": 0, "handled": set()}
     spec = {"n": None, "t": 0.0}  # NOVA-LIVE2 (a): the utterance whose answer was asked for early, held until validated
+    # LIVE2_OWE: the kept answer. cur = {"n": its turn, "ok": turn accepted, "verdict": the page let her answer it, "pend": later
+    # pieces not judged yet, "audio": stashed pcm, "done": audio complete, "active": still generating, "her": her words, "t"}
+    owe = {"cur": None}
     # NOVA-LEAD: step = the page's intro step; want = a step change waiting for the safe moment; verdict/ev = the page's
     # decision on the child's turn ("line" = a written step line replaces her answer, "answer" = her own answer goes out);
     # po_* = playback truth from the face server; outbox = producer notes waiting for the safe window.
@@ -1639,6 +1666,7 @@ async def relay(request):
             async def spec_release():
                 """NOVA-LIVE2 (a): the early answer's turn was validated - her held audio goes to the face now."""
                 resp["spec_hold"] = False
+                if spec.get("val") is not None: spec["ans_for"] = spec["val"]   # LIVE2_OWE: released, not heard yet = in flight
                 speaking["v"] = True                  # her voice is about to play: the anti-echo gate closes now
                 try: await ws_client.send_json({"type": "status", "speaking": True})
                 except Exception: pass
@@ -1681,6 +1709,7 @@ async def relay(request):
                             else speak_now(bare=True, origin="kid"))
                 if not ok: return
                 spec["n"] = n; spec["t"] = time.time(); resp["spec_hold"] = True; spec["created"] = False; spec.pop("kill_next", None)
+                spec["val"] = None; spec.pop("stash_next", None); spec["ans_for"] = None
                 kidinput["ts"] = time.time()          # her reply is TO the child: the 6 s kid-reply windows apply (truth gates)
                 tr("live2.spec_asked", "utt", n); print("[LIVE2] early answer asked for utt", n, flush=True)
                 async def _timeout():
@@ -1691,6 +1720,101 @@ async def relay(request):
                         print("[LIVE2] early answer cancelled - no transcript in", LIVE2_SPEC_TIMEOUT_S, "s", flush=True)
                         await cancel_speech("live2: no transcript")
                 asyncio.create_task(_timeout())
+
+            def room_fix(why):
+                """ROOM: decide once, at her greeting, how loud the room is (the mic before it = the room)."""
+                if not ROOM or room["fixed"]: return
+                if room["secs"] < 1.0 or not room["rms"]:
+                    print("[ROOM] not measured (%s): %.1f s of mic before the greeting" % (why, room["secs"]), flush=True); room["fixed"] = True; return
+                v = sorted(room["rms"]); fl = v[int(len(v) * 0.2)]
+                room["floor_db"] = 20 * math.log10(max(fl, 1) / 32768.0); room["loud"] = room["floor_db"] > ROOM_LOUD_DBFS; room["fixed"] = True
+                tr("room.floor", "%.1f" % room["floor_db"], "loud" if room["loud"] else "quiet")
+                print("[ROOM] floor %.1f dBFS over %.1f s of mic (%s) -> %s" % (room["floor_db"], room["secs"], why,
+                      ("LOUD: a piece under %.1f s of voice needs both ears" % ROOM_SHORT_S) if room["loud"] else "quiet"), flush=True)
+            # ── LIVE2_OWE (2026-11-30): noise must never cancel a real answer ────────────────────────────────────────────
+            def owe_keep(new_n, inflight=False):
+                """A new sound (utt new_n) started while her answer to the child's last turn is held: keep that answer aside -
+                   its audio is stashed, never played - until the pieces after it are judged (owe_piece). True = kept.
+                   inflight = her (not held) answer to an ACCEPTED turn was being made and nothing of it was heard yet."""
+                if inflight: k = spec.get("ans_for")
+                else: k = spec["n"] if spec["n"] is not None else spec.get("val")
+                if k is None or k >= new_n: return False
+                R = {"n": k, "ok": inflight or spec["n"] is None, "verdict": inflight or (not lead_intro()) or spec.get("verdict_n") == k, "pend": {new_n},
+                     "audio": bytearray(audio_buf), "done": False, "active": False, "her": None, "told": False, "killed": False,
+                     "t": time.time(), "step": lead.get("step")}
+                audio_buf.clear()
+                spec["ans_for"] = None
+                if inflight and not speaking["resp_active"]: spec["stash_next"] = R; R["active"] = True  # asked, not born yet
+                elif not inflight and not spec.get("created", True): spec["stash_next"] = R; R["active"] = True      # not born yet: stashed at birth
+                elif speaking["resp_active"]: resp["stash"] = R; R["active"] = True              # still being made: the rest is stashed
+                else:                                                                             # complete, held: its words already went to the page
+                    R["done"] = True; R["her"] = resp.get("last_txt"); R["told"] = True; R["killed"] = bool(resp.get("killed"))
+                owe["cur"] = R
+                async def _ttl():
+                    await asyncio.sleep(LIVE2_OWE_TTL_S + 0.1)
+                    if owe["cur"] is R: await owe_try("ttl")
+                asyncio.create_task(_ttl())
+                return True
+            def owe_drop(why):
+                """The kept answer is not said: a real piece replaced it, the page took the turn, or it is too old."""
+                R = owe["cur"]
+                if R is None: return
+                owe["cur"] = None
+                tr("owe.dropped"); print("[OWE] kept answer for utt %s not said (%s)" % (R["n"], why), flush=True)
+                if R.get("active") and resp.get("stash") is R and speaking["resp_active"]:
+                    asyncio.create_task(cancel_speech("owe: the kept answer is not needed"))
+            def owe_piece(n, accepted, why=""):
+                """A piece was judged. Its own turn: accepted -> ok, dropped -> nothing is owed. A later piece: real -> the whole
+                   speech gets one answer (as before); dropped -> it no longer stands between the child and her kept answer."""
+                R = owe["cur"]
+                if R is None: return
+                if n == R["n"]:
+                    if accepted: R["ok"] = True; print("[OWE] utt %s accepted - its kept answer waits for the pieces after it %s" % (n, sorted(R["pend"])), flush=True)
+                    else: owe_drop("its own turn was dropped: " + why)
+                    return
+                if n < R["n"]: return
+                if accepted: owe_drop("utt %s is a real piece - the whole speech gets one answer" % n); return
+                R["pend"].discard(n); print("[OWE] utt %s was not a turn (%s) - it does not cancel her answer to utt %s" % (n, why[:60], R["n"]), flush=True)
+            async def owe_try(why):
+                """Say the kept answer the moment nothing stands in its way: its turn accepted, the page let her answer it, every
+                   later piece judged and dropped. The same audio if it was complete; else the same words; else a fresh answer."""
+                R = owe["cur"]
+                if R is None: return
+                if time.time() - R["t"] > LIVE2_OWE_TTL_S: owe_drop("older than %.1f s" % LIVE2_OWE_TTL_S); return
+                if not (R["ok"] and R["verdict"] and not R["pend"]): return
+                owe["cur"] = None
+                t_ = time.time()
+                while R.get("active") and not R.get("done") and time.time() - t_ < LIVE2_OWE_GEN_S: await asyncio.sleep(0.03)
+                tr("owe.release", why)
+                if R.get("done") and R["audio"] and not R.get("killed"):
+                    data = bytes(R["audio"]); R["audio"] = bytearray()
+                    print("[OWE] her kept answer to utt %s goes out now (%s): %.2f s of audio, %d ms after it was kept | %s" % (
+                        R["n"], why, len(data) / 48000.0, (time.time() - R["t"]) * 1000, (R.get("her") or "")[:50]), flush=True)
+                    speaking["v"] = True                                   # her voice is about to play: the anti-echo gate closes
+                    try: await ws_client.send_json({"type": "status", "speaking": True, "state": "talking"})
+                    except Exception: pass
+                    for i in range(0, len(data), FLUSH):
+                        speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                    her = (R.get("her") or "").strip()
+                    if her and not R.get("told"):
+                        try: await ws_client.send_json({"type": "nova_done", "text": her})
+                        except Exception: pass
+                        spoken.add(her.lower()); herlast["txt"] = her.lower(); herlast["t"] = time.time()
+                    async def _reopen():
+                        while time.time() - speaking["last_chunk"] < GATE_COOLDOWN: await asyncio.sleep(0.15)
+                        if lead_intro(): await lead_wait_played()
+                        if speaking["resp_active"] or time.time() - speaking["last_chunk"] < GATE_COOLDOWN: return   # a newer line owns the gate
+                        speaking["v"] = False
+                        print(f"GATE OPEN: mic live ({GATE_COOLDOWN}s after last chunk, owed answer)", flush=True)
+                        try: await ws_client.send_json({"type": "status", "speaking": False, "state": "listening"})
+                        except Exception: pass
+                    asyncio.create_task(_reopen())
+                    return
+                her = (R.get("her") or "").strip() if not R.get("killed") else ""
+                print("[OWE] her kept answer to utt %s was not complete - %s (%s)" % (R["n"], ("the same words: " + her[:50]) if her else "a fresh answer", why), flush=True)
+                await boundary_open("kid-turn", pump=False)
+                if her: await speak_now(verbatim=her, origin="kid")
+                else: await speak_now(bare=True, origin="kid")
 
             # ── NOVA-LEAD (docs/NOVA-LEAD-2026-11-26.md) ──────────────────────────────────────────────────────────────
             async def lead_idle(cap=2.5):
@@ -1713,6 +1837,7 @@ async def relay(request):
                 except Exception as _e: print("[LEAD] step switch failed:", str(_e)[:80], flush=True)
             async def lead_kill_answer(why):
                 """Her own answer to the child's turn (held or being made) is replaced by a written step line: never heard."""
+                owe_drop("the page took the turn: " + why)
                 if resp.get("spec_hold") or (speaking["resp_active"] and (resp.get("origin") or resp.get("last_origin")) in ("kid", "sayagain")):
                     t_ = time.time()
                     while spec.get("n") is not None and not spec.get("created", True) and time.time() - t_ < 0.3: await asyncio.sleep(0.02)
@@ -1729,7 +1854,7 @@ async def relay(request):
                 """A written step line, word for word, through the one speech verb. kill = it REPLACES her answer to the
                    child's turn (name caught -> the light line). Otherwise it queues behind whatever she is saying.
                    name = the page's caught name inside this line (the LIGHT line): NAME SAFETY decides how it is said."""
-                lead["verdict"] = "line"; lead["ev"].set()
+                lead["verdict"] = "line"; lead["ev"].set(); owe_drop("a step line from the page")
                 if kill: await lead_kill_answer("the step line replaces it")
                 ear = False
                 if name:
@@ -1762,6 +1887,7 @@ async def relay(request):
                 tr("lead.say", step or "?", said[:30].replace(" ", "_")); print("[LEAD] step line (" + (step or "?") + "):", said, flush=True)
                 spoken.discard(said.lower()); sayenf["tried"].discard(said)
                 if step == "GREET" and not lead["greeted"]:
+                    room_fix("her greeting")
                     lead["greeted"] = True; lead["greet_n"] = utt["n"]
                     print("[LEAD] greeting goes out - the microphone counts from the next sound (after utt %s)" % utt["n"], flush=True)
                 await _speak_send(None, said, "say", None, False)
@@ -1771,7 +1897,7 @@ async def relay(request):
                    child turn carries it, the shoulder result. kill = it replaces her own answer to the child's turn (the
                    over-talk steer). One line at a time, in the page's order; never while a response is active."""
                 async with lead_lock:
-                    lead["verdict"] = "line"; lead["ev"].set()
+                    lead["verdict"] = "line"; lead["ev"].set(); owe_drop("a led line from the page")
                     if kill: await lead_kill_answer("a led line replaces it (" + kind + ")")
                     if not await lead_idle():
                         lead["guard"] += 1; lead["cuts"] += 1
@@ -1807,8 +1933,11 @@ async def relay(request):
                     # turns during GO ("Ha, that shoulder lift was lovely; let's dance!", "Yes, that spark is back...").
                     print("[LEAD] turn during GO gets no answer of its own (one go line only):", (ktxt or "")[:40], flush=True)
                     tr("lead.go_turn_dropped"); await lead_kill_answer("one go line only"); return
+                if owe["cur"] is not None and owe["cur"]["n"] == n:            # LIVE2_OWE: her answer was kept aside
+                    owe["cur"]["verdict"] = True; await owe_try("the page let her answer utt %s" % n); return
+                spec["verdict_n"] = n
                 if held: await spec_release_after(n, LIVE2_FILLER_WAIT_S if LIVE2_FILLER_RE.match(ktxt) else None)
-                else: await speak_now(bare=True, origin="kid")
+                else: spec["ans_for"] = n; await speak_now(bare=True, origin="kid")   # LIVE2_OWE: this answer belongs to turn n
             async def lead_wait_played(cap=8.0):
                 """MIC GATE on playback truth: wait until the face server has put her last voiced frame on air."""
                 if not lead["po_ok"]: return
@@ -1893,6 +2022,17 @@ async def relay(request):
                 # in the intro a realtime reading that is no words at all ("." / other scripts) is treated like an unsure one:
                 # the second ear decides whether it was him (rescue) or the room (noise)
                 _unsure = LIVE2 and ((conf is not None and conf[0] < LIVE2_UNSURE) or (_intro_ear and src == "rt" and (not ktxt or is_garble(ktxt))))
+                # ROOM: in a loud room a short piece is judged by both ears (noise unless they hear the same word)
+                _loudshort = bool(LIVE2 and ROOM and room["loud"] and not sgate["on"] and n in utt.get("durs", {})
+                                  and utt["durs"][n] - 0.3 - 0.45 < ROOM_SHORT_S)
+                # a WEAK piece (<= 2 words the realtime ear is not sure of, under the name ear's bar) is judged by both ears too
+                # when it comes right behind an accepted turn whose answer is kept (LIVE2_OWE), or in a loud room: rig 2026-11-30
+                # (old code) - cafe babble 1 s after "I'm Shuki" became the turns 'and' -0.97 and 'No.' -0.64, whisper heard
+                # nothing, and her answer to his name was lost (6.8 / 7.3 s to her first sound)
+                _weak = bool(LIVE2 and not sgate["on"] and conf is not None and conf[0] < NAME_EAR_CONF and len((ktxt or "").split()) <= 2
+                             and ((owe["cur"] is not None and n > owe["cur"]["n"]) or (ROOM and room["loud"])))
+                _needboth = _loudshort or _weak
+                if _needboth: _unsure = True
                 if _unsure and src == "rest":
                     print("[EARS] rest is unsure (%.2f) - left to the realtime ear: %s" % (conf[0], (ktxt or "")[:30]), flush=True)
                     return
@@ -1901,7 +2041,11 @@ async def relay(request):
                     print("[NAME-EAR] utt %s: whisper not sure (%s) - left to the realtime ear" % (n, ("%.2f" % conf[0]) if conf else "no speech"), flush=True); return
                 # while she waits for the NAME, a realtime reading less sure than whisper's bar also waits for whisper
                 _soft = bool(_intro_ear and src == "rt" and lead["step"] in ("NAME", "GREET") and conf is not None and conf[0] < NAME_EAR_CONF)
-                if (_unsure or _soft) and src == "rt" and not _second and "rest" not in utt["txs"].get(n, {}):
+                # SPEED (2026-11-30): a weak piece right behind her kept answer is judged on the realtime ear alone - waiting up to
+                # NAME_EAR_WAIT_S for whisper held her answer to his name 1.5 s longer (rig run owe-after8: judged 2.0 s after the
+                # scrap ended, 1.5 s of it waiting for whisper, which then heard "I'm lost." -1.87 = no rescue anyway)
+                _fastweak = _weak and not _loudshort and owe["cur"] is not None and n > owe["cur"]["n"]
+                if (_unsure or _soft) and src == "rt" and not _second and not _fastweak and "rest" not in utt["txs"].get(n, {}):
                     async def _ears_wait():
                         for _ in range(int(NAME_EAR_WAIT_S * 10) if _intro_ear else 10):
                             await asyncio.sleep(0.1)
@@ -1918,6 +2062,10 @@ async def relay(request):
                     elif _unsure:
                         _o = utt["txs"].get(n, {}).get("rest")
                         if _o is not None and not (_wset(ktxt) & _wset(_o)): _noise = "noise: the realtime ear was unsure ('%s') and the second ear heard '%s'" % ((ktxt or "")[:14], _o[:20])
+                        elif _needboth and not (_o and (_wset(ktxt) & _wset(_o))):
+                            _noise = "noise: %s and the two ears do not agree ('%s' %s / %s)" % (
+                                ("a short piece (%.2f s) in a loud room" % (utt["durs"][n] - 0.75)) if _loudshort else "a weak piece",
+                                (ktxt or "")[:14], ("%.2f" % conf[0]) if conf else "", repr(_o)[:20])
                         print("[EARS] utt %s rt '%s' | rest %s -> %s" % (n, (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _noise else "kept"), flush=True)
                 # 2026-11-29 plan D: BOTH EARS on one line per intro turn (the live check of the hearing fix reads this)
                 if _intro_ear and src == "rt":
@@ -2004,7 +2152,25 @@ async def relay(request):
                 _spec = LIVE2 and spec["n"] == n                      # NOVA-LIVE2 (a): her answer is already being made
                 # NOVA-LIVE2: a newer utterance has already started - this piece is context; she answers the newest piece
                 _stale = LIVE2 and not _spec and n < utt["n"] and not sgate["on"]
-                if _stale: print("[LIVE2] utt", n, "is context only - the child went on talking (utt", utt["n"], ")", flush=True)
+                if _stale and not _drop and LIVE2_OWE and (owe["cur"] is None or owe["cur"]["n"] <= n):
+                    # LIVE2_OWE: an accepted turn with a newer piece still being judged is OWED an answer (it used to be "context
+                    # only" - rig 2026-11-30: "I'm Shuki" got no answer because a babble scrap had started; the scrap became
+                    # the turn 'No.'). If the newer pieces are all dropped, she answers this turn; a real one answers both.
+                    _stale = "owed"
+                    if owe["cur"] is not None and owe["cur"]["n"] == n: owe_piece(n, True)
+                    else:
+                        if owe["cur"] is not None: owe_drop("utt %s is a real piece - the whole speech gets one answer" % n)
+                        _pend = {m for m in range(n + 1, utt["n"] + 1) if m not in utt["handled"]}
+                        owe["cur"] = {"n": n, "ok": True, "verdict": False, "pend": _pend, "audio": bytearray(), "done": False, "active": False,
+                                      "her": None, "told": False, "killed": False, "t": time.time(), "step": lead.get("step")}
+                        print("[OWE] utt %s accepted while %s is still being judged - her answer to it is owed" % (n, sorted(_pend)), flush=True)
+                        async def _ttl(R=owe["cur"]):
+                            await asyncio.sleep(LIVE2_OWE_TTL_S + 0.1)
+                            if owe["cur"] is R: await owe_try("ttl")
+                        asyncio.create_task(_ttl())
+                    if lead_intro(): lead["verdict"] = None; lead["ev"].clear(); asyncio.create_task(lead_after_turn(n, ktxt, True))
+                    else: owe["cur"]["verdict"] = True; asyncio.create_task(owe_try("utt %s accepted" % n))
+                elif _stale: print("[LIVE2] utt", n, "is context only - the child went on talking (utt", utt["n"], ")", flush=True)
                 if _spec:
                     spec["n"] = None
                     if _drop:
@@ -2013,6 +2179,7 @@ async def relay(request):
                         tr("live2.spec_dropped"); print("[LIVE2] early answer cancelled - the turn was dropped (", _drop, ")", flush=True)
                         await cancel_speech("live2: the child's turn was dropped")
                     else:
+                        spec["val"] = n                                  # LIVE2_OWE: the held answer now belongs to an accepted turn
                         tr("live2.spec_released", "%.0f ms after the early ask" % ((time.time() - spec["t"]) * 1000))
                         print("[LIVE2] early answer released - turn validated:", ktxt[:40], flush=True)
                         if lead_intro():                               # NOVA-LEAD: the page decides - step line or her own answer
@@ -2023,7 +2190,8 @@ async def relay(request):
                     print("[INPUT-LOCK] dropped:", _drop, "|", ktxt[:30], flush=True)
                     # NOVA-LIVE2: real voice that came out unclear -> a short warm "say again?" (never a guess, never silence)
                     _vs = utt.get("dur", 0) - 0.9 if n == utt["n"] else 0
-                    if (LIVE2 and not sgate["on"] and _vs >= LIVE2_SAYAGAIN_MIN_S and not _drop.startswith("noise")   # noise is nobody: she does not ask it to repeat
+                    _owed = owe["cur"] is not None and n > owe["cur"]["n"]      # LIVE2_OWE: her kept answer goes out instead
+                    if (LIVE2 and not sgate["on"] and not _owed and _vs >= LIVE2_SAYAGAIN_MIN_S and not _drop.startswith("noise")   # noise is nobody: she does not ask it to repeat
                             and time.time() - spec.get("sayagain_t", 0) > LIVE2_SAYAGAIN_EVERY_S
                             # never within 4 s after HER line reached the child (her own voice / the room, not the child)
                             and time.time() - speaking["last_chunk"] - LIVE2_FACE_DELAY_S > 4.0):
@@ -2048,7 +2216,10 @@ async def relay(request):
                     if KID_EVENTS:
                         try: await ws_client.send_json({"type": "you_drop", "why": _drop, "text": ktxt[:80]})
                         except Exception: pass
+                    if owe["cur"] is not None:                       # LIVE2_OWE: after the purge, so a fresh answer never sees this piece
+                        owe_piece(n, False, _drop); asyncio.create_task(owe_try("utt %s dropped" % n))
                 else:
+                    if owe["cur"] is not None and n != owe["cur"]["n"]: owe_piece(n, True)
                     # real kid input: NOW reset the turn counter, record input, log.
                     inlock["valid_turns"] += 1
                     turn["kid_ts"] = time.time(); turn["retried"] = False
@@ -2244,6 +2415,9 @@ async def relay(request):
                         _b64 = m["data"]
                         try:
                             _raw = base64.b64decode(_b64)
+                            if ROOM and _audioop and not room["fixed"] and _raw:               # ROOM: the raw level, before the gain
+                                room["rms"].append(_audioop.rms(_raw, 2)); room["secs"] += len(_raw) / 48000.0
+                                if len(room["rms"]) > 600: del room["rms"][:300]
                             _p = _audioop.max(_raw, 2) if _audioop else 0
                             if _p:
                                 # slow-decaying peak envelope: tracks the room, ignores one loud thump
@@ -3019,6 +3193,8 @@ async def relay(request):
                                 print("[PHASE]", (e.get("item") or {}).get("phase"), flush=True)   # NOVA-GO5
                     if et in ("response.output_audio.delta", "response.audio.delta"):
                         if _tr_first["resp"]: _tr_first["resp"] = False; tr("oai.first_audio")
+                        if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer's audio, never played here
+                            resp["stash"]["audio"].extend(base64.b64decode(e["delta"])); continue
                         # #1 PRE-SYNTHESIS GATE: buffer ALL audio here — nothing reaches the
                         # voice engine until this line's transcript clears the gate at done.
                         audio_buf.extend(base64.b64decode(e["delta"]))
@@ -3032,7 +3208,9 @@ async def relay(request):
                                 speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
                     elif et in ("response.output_audio.done", "response.audio.done"):
                         # release the whole buffered line to the engine ONLY if the gate cleared it.
-                        if resp["killed"]:
+                        if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer is complete (owe_try plays it)
+                            resp["stash"]["done"] = True; print("[OWE] kept answer complete: %.2f s of audio" % (len(resp["stash"]["audio"]) / 48000.0), flush=True)
+                        elif resp["killed"]:
                             print("[TRUTH-GATE] pre-synth blocked (never synthesized):", resp["buf"][:60], flush=True)
                             audio_buf.clear()
                         elif sgate["on"]:
@@ -3189,6 +3367,10 @@ async def relay(request):
                         _org = resp["origin"] or "auto"
                         resp["origin"] = None
                         print("[ORIGIN]", _org, "|", txt[:60], flush=True)
+                        resp["last_txt"] = txt
+                        if resp.get("stash") is not None:              # LIVE2_OWE: her kept words reach the page only if she says them
+                            resp["stash"]["her"] = txt; resp["stash"]["killed"] = bool(resp["killed"])
+                            print("[OWE] kept answer words (not sent to the page yet):", txt[:60], flush=True); continue
                         if _v2v and _org == "say" and not sgate["on"] and not sgate.get("ever") and txt.strip():
                             await remember("[you just said this to the child, out loud] " + txt.strip()[:220])   # NOVA-GO5 (e)
                         # WAIT LAW: she just asked something -> nobody may speak into the gap
@@ -3267,14 +3449,31 @@ async def relay(request):
                         # ANTI-ECHO GATE discards every mic frame while she speaks, so OpenAI's VAD
                         # cannot see a child talking over her and this branch cannot fire yet. It
                         # goes live the moment the page sends echo-cancelled mic during her speech.
-                        if LIVE2 and resp.get("spec_hold"):
+                        _kept_k = spec["n"] if spec["n"] is not None else spec.get("val")
+                        if LIVE2 and LIVE2_OWE and resp.get("spec_hold") and owe["cur"] is None and owe_keep(utt["n"]):
+                            # LIVE2_OWE: a new sound started - her held answer is KEPT aside (stashed, never played) until this
+                            # piece is judged: a real piece replaces it, a dropped one (noise) lets it go out at once
+                            spec["n"] = None; resp["spec_hold"] = False
+                            tr("live2.spec_kept"); print("[OWE] a new sound (utt %s) - her held answer to utt %s is kept aside until it is judged" % (utt["n"], _kept_k), flush=True)
+                        elif LIVE2 and resp.get("spec_hold"):
                             # NOVA-LIVE2: he is still talking - the early answer (never heard) is dropped; his whole turn is answered
                             if not spec.get("created", True): spec["kill_next"] = True
                             spec["n"] = None; resp["spec_hold"] = False; resp["killed"] = True; audio_buf.clear()
                             tr("live2.spec_superseded"); print("[LIVE2] the child kept talking - early answer dropped", flush=True)
                             if speaking["resp_active"]: await cancel_speech("live2: the child kept talking")
+                        elif (LIVE2 and LIVE2_OWE and owe["cur"] is None and spec.get("ans_for") is not None and not speaking.get("spoke")
+                              and (resp.get("origin") or resp.get("last_origin")) == "kid" and time.time() - speaking.get("sent", 0.0) < 8.0
+                              and (speaking["resp_active"] or time.time() - speaking.get("sent", 0.0) < 1.0)
+                              and owe_keep(utt["n"], inflight=True)):
+                            # LIVE2_OWE (rig 2026-11-30): her answer to an ACCEPTED turn was being made, nothing of it heard yet, and
+                            # a sound started - it is kept aside, not cancelled; the sound is judged first. The mic stays open for it.
+                            speaking["v"] = False
+                            try: await ws_client.send_json({"type": "status", "speaking": False, "state": "listening"})   # the page's mic gate too
+                            except Exception: pass
+                            tr("live2.answer_kept"); print("[OWE] a new sound (utt %s) while her answer to utt %s was being made - kept aside, not cancelled" % (utt["n"], owe["cur"]["n"]), flush=True)
                         elif speaking["resp_active"] or speaking["v"]:
                             await cancel_speech("barge-in (the child started speaking)")
+                        if owe["cur"] is not None and utt["n"] > owe["cur"]["n"]: owe["cur"]["pend"].add(utt["n"])
                         if not speaking["v"]:
                             await ws_client.send_json({"type": "status", "hearing": True})
                     elif et == "input_audio_buffer.speech_stopped":
@@ -3293,7 +3492,8 @@ async def relay(request):
                             race_tasks.add(_t); _t.add_done_callback(race_tasks.discard)
                     elif et == "input_audio_buffer.committed" and LIVE2:
                         _ua_n = len(kidbuf) - utt["start"]
-                        if _ua_n > 24000 * 2 * 0.3: await spec_start(utt["n"])   # >0.3 s of voice  [CLI-FILL]
+                        _min_s = 0.3 + (ROOM_SHORT_S if (ROOM and room["loud"]) else 0.0)   # ROOM: no answer is made for a loud-room scrap
+                        if _ua_n > 24000 * 2 * _min_s: await spec_start(utt["n"])   # >0.3 s of voice  [CLI-FILL]
                     elif et == "conversation.item.input_audio_transcription.delta":
                         await ws_client.send_json({"type": "you_delta", "delta": e.get("delta", "")})
                     elif et == "response.created":
@@ -3324,12 +3524,14 @@ async def relay(request):
                                 print("[SPEAK-GATE] air line generating (credit spent)", flush=True)
                             if statue["allow"]: statue["allow"] = False; print("[STATUE] whisper (allowed)", flush=True)
                             speaking["resp_active"] = True
+                            _stash_R = spec.pop("stash_next", None) if LIVE2 else None   # LIVE2_OWE: kept before it was born
                             # NOVA-LIVE2: an early answer keeps the mic OPEN until it is released - the child may still be
                             # mid-sentence ("Hi ... I'm Shuki", rig l2b 2026-11-25: the name was cut off and lost).
-                            speaking["v"] = not resp.get("spec_hold")   # gate CLOSED (mic discarded)
+                            speaking["v"] = not (resp.get("spec_hold") or _stash_R is not None)   # gate CLOSED (mic discarded)
                             speaking["spoke"] = False
                             speaking["last_chunk"] = time.time()
                             resp["buf"] = ""; resp["killed"] = False; resp["stream_ok"] = False   # fresh transcript for TRUTH-GATE
+                            resp["stash"] = _stash_R                   # LIVE2_OWE: this response's audio goes to the kept answer
                             if LIVE2:
                                 spec["created"] = True
                                 if spec.pop("kill_next", False):
@@ -3339,7 +3541,7 @@ async def relay(request):
                                     print("[LIVE2] dropped early answer killed at birth", flush=True)
                                     await cancel_speech("live2: dropped before it started")
                             audio_buf.clear()                          # #1 fresh pre-synth audio buffer
-                            if resp.get("spec_hold"):
+                            if resp.get("spec_hold") or resp.get("stash") is not None:
                                 # NOVA-LIVE2: the page must keep sending the mic too (nova-bridge gates it on speaking:true);
                                 # rig l2e: "I'm Shuki" was cut by the page's own mic gate while the early answer was held.
                                 print("GATE OPEN (live2 early answer held - mic stays live)", flush=True)
@@ -3349,6 +3551,8 @@ async def relay(request):
                                 await ws_client.send_json({"type": "status", "speaking": True, "state": "thinking"})
                     elif et == "response.done":
                         speaking["resp_active"] = False
+                        if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer's response is over
+                            resp["stash"]["active"] = False; resp["stash"] = None
                         if HEAR:                                       # an answer that came back empty / cut is said so in the log
                             _r = e.get("response") or {}
                             if _r.get("status") != "completed" or not _r.get("output"):
@@ -3383,6 +3587,7 @@ async def relay(request):
                                              item_id=e.get("item_id"), conf=tx_conf(e.get("logprobs")) if TX_CONF else None)
                     elif et == "conversation.item.input_audio_transcription.failed":
                         utt["handled"].add(utt["n"])   # dead utterance is not "pending" — unblocks the retry gate
+                        if owe["cur"] is not None: owe_piece(utt["n"], False, "transcription failed"); asyncio.create_task(owe_try("utt %s failed" % utt["n"]))
                         print("[RACE] rt transcription failed for utt", utt["n"], flush=True)
                         if KID_EVENTS:
                             try: await ws_client.send_json({"type": "you_drop", "why": "transcription-failed", "text": ""})

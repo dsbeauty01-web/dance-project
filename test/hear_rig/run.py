@@ -22,7 +22,10 @@ try:
     ctx.add_init_script(f"window.__RIG_ECHO = {echo};"); ctx.add_init_script(open(os.path.join(HERE, "kidmic.js")).read())
     pg = ctx.new_page(); logs = []; pg.on("console", lambda m: logs.append(m.text)); pg.on("pageerror", lambda e: logs.append("PAGEERROR " + str(e)))
     pg.goto(f"http://127.0.0.1:8765/beta/freeze4?replay={replay}&rounds=2&checked=1&facewait=40&lang={A.get("lang","en")}{extra}")
-    time.sleep(2); pg.screenshot(path=os.path.join(out, "0-start.png")); pg.click("#go"); t0 = time.time(); got = {}; said = {}
+    time.sleep(2); pg.screenshot(path=os.path.join(out, "0-start.png"))
+    if A.get("bg"):   # 2026-11-30 bg=<wav>:<gain> = a room under everything (cafe), looped into his microphone from the first second
+        _bw, _bg = (A["bg"].split(":") + ["1"])[:2]; pg.evaluate("([b, g]) => window.__kidBg(b, g)", [b64(_bw), float(_bg)]); print("BG", _bw, "gain", _bg, flush=True)
+    pg.click("#go"); t0 = time.time(); got = {}; said = {}
     def kid(tag):
         if tag in say and tag not in said:
             said[tag] = round(time.time() - t0, 2); d = pg.evaluate("b => window.__kidSay(b)", b64(say[tag])); print("KID says", say[tag], "at", said[tag], "dur", round(d, 2), flush=True)
@@ -41,10 +44,12 @@ try:
         if q["arm"] and evs["t_arm"] is None: evs["t_arm"] = now
         if evs["i"] >= len(EV): return
         e = EV[evs["i"]]; aft = float(e["after"] or 0)
-        if e["step"] != q["step"]: return
+        if e["step"] not in ("*", q["step"]): return          # 2026-11-30: '*' = whatever step the page is in
         if e["step"] == "" and now - t0 < aft: return          # 2026-11-27: a sound BEHIND THE CURTAIN, <after> s after the Play tap
         fire = False
         if e["mode"] == "hit": fire = q["arm"] and now - evs["t_arm"] > aft
+        # 2026-11-30 next = <after> s after his previous clip ENDED, whatever she does (a sound right behind his answer)
+        elif e["mode"] == "next": fire = now - evs["t_prev"] > evs["d_prev"] + aft
         elif e["mode"] == "over": fire = evs.get("t_talk") is not None and now - evs["t_talk"] > aft and (q["her"] or now - evs["t_her"] < 0.5) and now - evs["t_prev"] > evs["d_prev"] + 0.5
         else:   # open: her voice off, his previous clip over, and she has answered it (or 7 s passed)
             fire = (not q["her"] and now - evs["t_her"] > aft and now - evs["t_step"] > aft and now - evs["t_prev"] > evs["d_prev"] + 0.3
