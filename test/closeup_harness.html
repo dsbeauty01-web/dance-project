@@ -36,7 +36,7 @@ const M = window.__m = { t0: performance.now(), tracks: {}, marks: [], probe: { 
 function meter(name, track){
   const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01';
   v.srcObject = new MediaStream([track.mediaStreamTrack]); document.body.appendChild(v); v.play().catch(() => {});
-  const T = M.tracks[name] = { times: [], first: null, track };
+  const T = M.tracks[name] || (M.tracks[name] = { times: [], first: null }); T.track = track;      // a track published again keeps its history
   const cb = () => { const n = performance.now(); if (T.first == null) T.first = n; T.times.push(+(n - M.t0).toFixed(1)); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb);
 }
 if (LIVE) (async () => {

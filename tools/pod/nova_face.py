@@ -770,6 +770,10 @@ async def face_mode(req):
     # the publisher leaves an IDLE piece the moment a speech piece is ready, and an underrun holds 4 frames, not 24.
     # [CLI-FILL] cut not before the 2nd frame of the idle piece; hold 4 frames = the wide face's own underrun step. Not judged by eye yet.
     S["pip_fast"] = bool(S.get("pip_intro") and req.query.get("fast") == "1")
+    # GAME LINES (2026-12-03 job 2, page flag `lines`, default off): ...&intro=0&fast=1 = the same fast start for the tile's
+    # short game lines (her line waited 0-0.96 s for the idle piece on air to end: the face's own part was 0.35-1.76 s
+    # without the fast start and 0.34-0.42 s with it, docs/NOVA-INTRO-AB-2026-12-03.md). Only a page that sends fast=1.
+    if m == "pip" and req.query.get("intro") == "0" and req.query.get("fast") == "1": S["pip_fast"] = True
     # INTRO C: an intro-face page is on (it always sends intro=1 or intro=0 with m=pip) -> her close-up track exists and is fed;
     # m=wide (that page left, or a default page) -> it is removed. A default page never sends intro=, so nothing changes for it.
     if m == "pip" and "intro" in req.query: S["pip_sess"] = True; await intro_track(True)

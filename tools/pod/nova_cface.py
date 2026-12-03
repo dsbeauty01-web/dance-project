@@ -70,6 +70,19 @@ def main():
             for i in range(cut, len(line), 3200): post_wav(line[i:i + 3200]); time.sleep(0.04)
             time.sleep(dur + 3.0)
         R["face_mid"] = get("/")
+        # JOB 2 (game lines): how long the tile's face takes to put a short game line on air - today's game (m=pip) against
+        # the fast start in the game (m=pip&intro=0&fast=1). A 0.9 s line (one SoulX piece), 12 times each, at random moments.
+        import random
+        rnd = random.Random(7); short = line[:int(0.9 * 16000)]
+        for name, q in (("game_today", "/face_mode?m=pip"), ("game_fast", "/face_mode?m=pip&intro=0&fast=1")):
+            get("/face_mode?m=wide"); time.sleep(1.0); R["mode_" + name] = get(q); time.sleep(3.0)
+            n0 = get("/").get("arrive_to_publish_ms", {}).get("n", 0); mark("game lines " + name)
+            for k in range(12): post_wav(short); time.sleep(3.2 + rnd.random() * 0.96)
+            st = get("/"); n1 = st.get("arrive_to_publish_ms", {}).get("n", 0)
+            R["a2p_" + name] = st.get("arrive_to_publish_by_face", {}).get("pip", {}).get("all", [])[-(n1 - n0):] if n1 > n0 else []
+            R["cuts_" + name] = st.get("pip_fast_cuts")
+            print(name, "arrive -> on air ms:", R["a2p_" + name], flush=True)
+        get("/face_mode?m=wide"); time.sleep(1.0); get("/face_mode?m=pip&intro=1&fast=1"); time.sleep(3.0)
         # 4) the step back, the tile, the step in - with the live picture (frames are cut from cface.mp4)
         pg.evaluate("() => document.getElementById('novaPane').classList.add('listening')"); time.sleep(0.6); F.shot(pg, "cface-3-closeup-listening.png")
         pg.evaluate("() => document.getElementById('novaPane').classList.remove('listening')"); time.sleep(0.6)
