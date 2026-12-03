@@ -143,13 +143,16 @@ def run(n, stagger):
     return row
 
 
-def engine_run(n, secs):
+def engine_run(n, secs, talk="all"):
     """MULTI_ENGINE_ONLY=1 - the face engines alone, n at once, with NO child and NO OpenAI voice (for a day the voice
     account is empty): her recorded arrival line (/root/line_en.wav, the capacity test's sound) is fed to each seat's face
     server the way the brain feeds it (0.2 s pieces, faster than real time), in the intro-face fast mode, every seat starting
-    in the same instant. It proves the drawing, the scheduler and the LiveKit publishing under load - not a conversation."""
+    in the same instant. It proves the drawing, the scheduler and the LiveKit publishing under load - not a conversation.
+    talk="all": every seat says the whole 9.7 s line again and again with 1.6 s between (all talk nearly all the time - harder
+    than any real session). talk="turns": each seat says 4 s of the line, then is quiet for 6 s, each seat starting at its
+    own moment [CLI-FILL: a child's turn + her answer is roughly that rhythm in the A/B intro runs; no spec gives one]."""
     import io, threading, wave
-    name = f"e{len(RUNS.setdefault('engine', [])) + 1}n{n}"
+    name = f"e{len(RUNS.setdefault('engine', [])) + 1}n{n}" + ("t" if talk == "turns" else "")
     for k in range(1, n + 1):
         if face_up(k) is None: stage(f"multi: engine run {name} NOT started: face {k} is not ready"); return
     for k in [x for x in list(FACES) if x > n]: face_down(k)
@@ -164,17 +167,19 @@ def engine_run(n, secs):
         bnd = "NMF"; d = (f"--{bnd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n").encode() + wav(b) + f"\r\n--{bnd}--\r\n".encode()
         urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{FP0 + k}/humanaudio", data=d, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={bnd}"}), timeout=20).read()
     t_end = time.time() + secs; lines = {k: 0 for k in range(1, n + 1)}
+    say = pieces[7:27] if talk == "turns" else pieces; say_s = len(say) * 0.2; gap = 6.0 if talk == "turns" else 1.6
     def feed(k):
+        if talk == "turns": time.sleep((k - 1) * (say_s + gap) / n * 0.8)   # each seat starts its turns at its own moment
         while time.time() < t_end:
             try:
-                for b in pieces: post(k, b); time.sleep(0.02)          # [CLI-FILL] 10x real time: inside the 3-15x measured on the A/B pods
+                for b in say: post(k, b); time.sleep(0.02)             # [CLI-FILL] 10x real time: inside the 3-15x measured on the A/B pods
                 lines[k] += 1
             except Exception as e: print("feed", k, str(e)[:80], flush=True)
-            time.sleep(dur + 1.6)                                       # the boot's own W step: the line, then 1.6 s of quiet
+            time.sleep(say_s + gap)                                     # talk="all": the boot's own W step - the line, then 1.6 s of quiet
     for k in range(1, n + 1): get_json(f"http://127.0.0.1:{FP0 + k}/face_mode?m=pip&intro=1" + ("&fast=1" if E("NF_MULTI_FAST", "true") == "true" else ""))
     before = {k: get_json(f"http://127.0.0.1:{FP0 + k}/") for k in range(1, n + 1)}
-    row = {"name": name, "n": n, "secs": secs, "t0": time.time(), "gpu_before": gpu(), "line_s": round(dur, 2), "seats": []}
-    stage(f"multi: engine run {name} start: {n} face(s) talk at once for {secs} s (no child, no OpenAI voice)")
+    row = {"name": name, "n": n, "secs": secs, "talk": talk, "t0": time.time(), "gpu_before": gpu(), "line_s": round(say_s, 2), "gap_s": gap, "seats": []}
+    stage(f"multi: engine run {name} start: {n} face(s), talk={talk} ({say_s:.1f} s of voice, {gap} s quiet), {secs} s (no child, no OpenAI voice)")
     th = [threading.Thread(target=feed, args=(k,), daemon=True) for k in range(1, n + 1)]
     for t in th: t.start()
     time.sleep(secs / 2); row["gpu_mid"] = gpu()
@@ -186,7 +191,9 @@ def engine_run(n, secs):
         a2p = ((a.get("arrive_to_publish_by_face") or {}).get("pip_intro") or {}); a2p0 = ((b.get("arrive_to_publish_by_face") or {}).get("pip_intro") or {})
         n_new = (a2p.get("n") or 0) - (a2p0.get("n") or 0)
         c = {"seat": k, "lines_fed": lines[k], "pieces": npc, "speech_pieces": d("speech_chunks"), "late_pieces": d("pip_chunks_late"), "underruns": d("underruns"),
-             "voice_holes_midline": d("voice_holes_midline"), "pictures_per_s": round(d("frames_published") / max(1e-3, row["t1"] - row["t0"]), 2), "pub_late_frames": d("pub_late_frames"),
+             "voice_holes_midline": d("voice_holes_midline"), "pictures_per_s": round(d("frames_published") / max(1e-3, row["t1"] - row["t0"]), 2), "pub_late_frames": d("pub_late_frames"), "pub_reanchors": d("pub_reanchors"),
+             "underrun_log": [u for u in (a.get("underrun_log") or []) if u and u[0] >= row["t0"]], "slot_cuts": (sl.get("cuts") or 0) - ((b.get("slot") or {}).get("cuts") or 0), "slot_cut_frames": (sl.get("cut_frames") or 0) - ((b.get("slot") or {}).get("cut_frames") or 0),
+             "slot_hold_frames": (sl.get("hold_frames") or 0) - ((b.get("slot") or {}).get("hold_frames") or 0),
              "render_ms": (sl.get("render_ms_tail") or [])[-npc:] if npc > 0 else [], "render_start_off_ms": (sl.get("render_start_off_ms") or [])[-npc:] if npc > 0 else [],
              "slot_holds": (sl.get("holds") or 0) - ((b.get("slot") or {}).get("holds") or 0), "pip_fast_cuts": d("pip_fast_cuts"),
              "arrive_to_publish_ms": (a2p.get("all") or [])[-n_new:] if n_new > 0 else []}
@@ -202,7 +209,8 @@ def main():
     stage(f"multi: start (N={N}, plan {PLAN}, room {ROOM}-s1..s{N}, SoulX only, no Ditto)")
     seen = {}
     if E("MULTI_ENGINE_ONLY", "0") == "1":
-        for n in PLAN: engine_run(max(1, min(N, n)), float(E("MULTI_ENGINE_S", "75")))
+        for x in [y.strip() for y in E("MULTI_ENGINE_PLAN", ",".join(str(n) for n in PLAN)).split(",") if y.strip()]:   # "3" = all talk, "3t" = turns
+            engine_run(max(1, min(N, int(x.rstrip("t")))), float(E("MULTI_ENGINE_S", "75")), "turns" if x.endswith("t") else "all")
         if E("MULTI_ROUTER", "1") == "1" and N > 1:                    # the router on the real pod address needs no voice
             banner("router-move", 1, "2"); banner("router-missing", 1, str(N + 6)); banner("router-auto", 1, "auto")
         PLAN.clear()

@@ -141,17 +141,14 @@ def main():
             print(f"  seat {k['seat']} turns: " + "; ".join(f"{x['wav']}({x['step']})={'spoke into her voice' if x['over_her'] else x['first_sound_ms']}" for x in k["turns"]) + f" | pod clock {k['pod_clock']} | fast cuts {k['server']['fast_cuts']} slot holds {k['server']['slot_holds']}")
     for e in R.get("engine") or []:
         lw = load_window(e["t0"], e["t1"])
-        print(f"\n## engine-only run {e['name']}: {e['n']} face(s) talking at once for {e['secs']} s (no child, no OpenAI voice)\n\nGPU/CPU during the run: {lw}\n")
-        print("| seat | lines fed | pieces (speech) | late pieces | underruns | holes mid-sentence | draw ms p50 / p95 / max | draws on the slot | pictures/s published | voice reaches the face -> on air, first piece of each line (ms) |\n|---|---|---|---|---|---|---|---|---|---|")
+        print(f"\n## engine-only run {e['name']}: {e['n']} face(s), talk={e.get('talk', 'all')} ({e.get('line_s')} s of voice, {e.get('gap_s', 1.6)} s quiet), {e['secs']} s (no child, no OpenAI voice)\n\nGPU/CPU during the run: {lw}\n")
+        print("| seat | lines fed | pieces (speech) | late pieces | underruns (after speech) | holes mid-sentence | draw ms p50 / p95 / max | draws on the slot | pictures/s published (sent late) | idle pictures dropped / held for the slot | voice reaches the face -> on air, first piece of each line (ms) |\n|---|---|---|---|---|---|---|---|---|---|---|")
         for c in e["seats"]:
             rm, off = c["render_ms"], c["render_start_off_ms"]
-            Fl = tlines(f"face_s{c['seat']}.log", 0, 10 ** 12); firsts = []
-            for x in Fl:
-                if x[1] == "face.render_voiced" and e["t0"] * 1000 <= x[0] <= e["t1"] * 1000:
-                    arr = re.search(r"arr_ms=(-?\d+)", x[2]); pub = next((y[0] for y in Fl if y[1] == "face.pub_voiced" and y[0] >= x[0]), None)
-                    if arr and pub: firsts.append(int(arr.group(1)) + pub - x[0])
-            print(f"| {c['seat']} | {c['lines_fed']} | {c['pieces']} ({c['speech_pieces']}) | {c['late_pieces']} | {c['underruns']} | {c['voice_holes_midline']} | {med(rm)} / {pct(rm, .95)} / {max(rm) if rm else None} | "
-                  f"{round(100 * sum(1 for o in off if min(o, 960 - o) <= 40) / len(off)) if off else None} % | {c['pictures_per_s']} | {sorted(firsts)} |")
+            a2p = c.get("arrive_to_publish_ms") or []; firsts = [x for i, x in enumerate(a2p) if i == 0 or x < a2p[i - 1]]   # a new line = the delay drops back
+            ua = sum(1 for u in c.get("underrun_log") or [] if len(u) > 2 and u[2] == "after-speech")
+            print(f"| {c['seat']} | {c['lines_fed']} | {c['pieces']} ({c['speech_pieces']}) | {c['late_pieces']} | {c['underruns']} ({ua if c.get('underrun_log') is not None else '?'}) | {c['voice_holes_midline']} | {med(rm)} / {pct(rm, .95)} / {max(rm) if rm else None} | "
+                  f"{round(100 * sum(1 for o in off if min(o, 960 - o) <= 40) / len(off)) if off else None} % | {c['pictures_per_s']} ({c.get('pub_late_frames')}) | {c.get('slot_cut_frames')} / {c.get('slot_hold_frames')} | {sorted(firsts)} |")
     print("\n## router (what the page showed)\n")
     for b in R.get("banners") or []: print(f"- {b.get('tag')}: asked s={b.get('asked')} via seat {b.get('via_seat')} -> banner {b.get('banner')}, address ...{str(b.get('url'))[-45:]}, words: {str(b.get('text'))[:160]!r}")
     json.dump(out, open(os.path.join(D, "multi_report.json"), "w"), indent=1)
