@@ -769,13 +769,13 @@ async def publisher():
                 S["ahead_pic_late"] += 1; S["ahead_pic_max_late_ms"] = max(S["ahead_pic_max_late_ms"], round(late_ * 1000)); S["pub_late_frames"] += 1
                 S["pub_max_lag_ms"] = max(S["pub_max_lag_ms"], round(late_ * 1000)); _pm["late"] += 1; _pm["max_lag_ms"] = max(_pm["max_lag_ms"], round(late_ * 1000))
             if late_ > AHEAD_DROP_S: S["ahead_pic_dropped"] += 1
-            elif time.time() >= S["paused_until"]: ahead_picture(f_, rgba_, slot_)
+            elif time.time() >= S["paused_until"]: ahead_picture(f_, rgba_, tv_)      # stamped with the moment it is meant to be seen
             _pk = S.setdefault("pub_prof", {}).setdefault("pip" + ("_talk" if sp_ else "_quiet"), {"n": 0}); _v = (time.perf_counter() - _t) * 1000
             _pk["video_sum"] = round(_pk.get("video_sum", 0.0) + _v, 1); _pk["video_max"] = round(max(_pk.get("video_max", 0.0), _v), 1); _pk["late_sum"] = round(_pk.get("late_sum", 0.0) + max(0.0, late_) * 1000, 1)
             if _v > 40: _pk["video_over40"] = _pk.get("video_over40", 0) + 1
 
     def ahead_picture(f_, rgba_, slot_):
-        """one SoulX picture, stamped with the moment its voice plays (the same hand-over as the step-by-step path below)"""
+        """one SoulX picture, stamped on the publish clock (the same hand-over as the step-by-step path below)"""
         if rgba_ is None: rgba_ = np.dstack([f_[:, :, ::-1], np.full(f_.shape[:2], 255, np.uint8)]).tobytes()
         _is = S.get("_isrc")
         if not (_is is not None and S.get("pip_sess") and INTRO_ONLY): vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba_))
