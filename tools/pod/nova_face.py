@@ -698,7 +698,7 @@ async def publisher():
                 # it = a hole in the middle of her sentence. Fast start: when the next piece of her words is ready, the
                 # silent tail of a padded piece is left (after PIP_TAIL_KEEP pictures, so her mouth closes), like the idle piece.
                 S["pip_tail_cuts"] = S.get("pip_tail_cuts", 0) + 1; S.setdefault("pip_tail_log", []).append([ch["vn"], k]); del S["pip_tail_log"][:-40]; break
-            dt = t0 + i / FPS - loop.time()
+            dt = t0 + i / FPS - loop.time(); _pa = time.perf_counter()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
             elif PIP_CATCHUP and mode == "pip" and S.get("pip_sess"):
@@ -708,6 +708,7 @@ async def publisher():
                 if dt < -PUB_STEADY_S: S["pip_catchups"] = S.get("pip_catchups", 0) + 1
             elif PUB_STEADY and dt < -PUB_STEADY_S:                # NOVA-AUDIT: behind by > 2 frames -> re-anchor, never burst
                 t0 = loop.time() - i / FPS; S["pub_reanchors"] += 1
+            _pb = time.perf_counter()
             if dt < -0.02: S["pub_late_frames"] += 1; S["pub_max_lag_ms"] = max(S["pub_max_lag_ms"], round(-dt * 1000))
             _pm = S.setdefault("pub_by_face", {}).setdefault(mode, {"frames": 0, "late": 0, "max_lag_ms": 0, "span_s": 0.0})   # read-only: the same lag numbers per face
             _pm["frames"] += 1; _pm["span_s"] = round(_pm["span_s"] + 1 / FPS + max(0.0, -dt if dt < -PUB_STEADY_S else 0.0), 3)
@@ -743,13 +744,22 @@ async def publisher():
                     S["_pub_sil"] = 0
                 else: S["_pub_sil"] = S.get("_pub_sil", 99) + 1
             po_frame(bool(seg.any()) and int(np.max(np.abs(seg))) > 30)
+            _pc = time.perf_counter()
             await asrc.capture_frame(rtc.AudioFrame(seg.tobytes(), SR, 1, len(seg)))
+            _pd = time.perf_counter()
             rv = rec.get(mode)
             if rv:
                 if REC_THREAD: rv[0].put(f.tobytes(), seg.tobytes())
                 else:
                     try: rv[0].stdin.write(f.tobytes()); rv[1].writeframes(seg.tobytes())
                     except Exception: pass
+            # read-only: where one publish step's time goes, per face, talking / quiet (ms: sum, max). oversleep = the wait
+            # ended later than asked; video = make + hand over the picture(s); audio = hand over 40 ms of voice; rec = the recording
+            _pe = time.perf_counter(); _pk = S.setdefault("pub_prof", {}).setdefault(mode + ("_talk" if ch["speech"] else "_quiet"), {"n": 0})
+            _pk["n"] += 1
+            for _nm, _v in (("oversleep", (_pb - _pa - max(dt, 0.0))), ("video", _pc - _pb), ("audio", _pd - _pc), ("rec", _pe - _pd)):
+                _v *= 1000; _pk[_nm + "_sum"] = round(_pk.get(_nm + "_sum", 0.0) + _v, 1); _pk[_nm + "_max"] = round(max(_pk.get(_nm + "_max", 0.0), _v), 1)
+                if _v > 40: _pk[_nm + "_over40"] = _pk.get(_nm + "_over40", 0) + 1
             i += 1
 
 
@@ -825,7 +835,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
-            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pub_prof": S.get("pub_prof", {}), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),

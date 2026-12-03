@@ -41,3 +41,4 @@ the rest is the other agent's pods and the volume's storage). All four pods were
 | 2026-12-03 10:27 | u35nb3jok9ognu | boot (watchdog 50 min) nproc=32  | p95 145.8 ms, late 0/117, underruns 1 | OK (intro C picture check done) |
 | 2026-12-03 10:35 | cmey7h4nbq7wx9 | boot (watchdog 52 min) nproc=32  | p95 106.7 ms, late 0/15, underruns 0 | OK (intro C picture check done) |
 | 2026-12-03 10:45 | ben1sbfdorv0ov | boot (watchdog 52 min) nproc=32  | p95 69.9 ms, late 0/116, underruns 0 | OK (intro C picture check done) |
+| 2026-12-03 11:04 | p46bxkedctf8u9 | boot (watchdog 52 min) nproc=32 1360000 100000 | p95 50.9 ms, late 0/117, underruns 0 | OK (intro C picture check done) |
