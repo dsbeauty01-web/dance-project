@@ -17,3 +17,4 @@
 | 2026-12-02 09:30 | ic4we98lq9dsf8 | boot (watchdog 90 min) nproc=32  | p95 79.2 ms, late 0/115, underruns 0 | OK |
 | 2026-12-02 11:08 | 6nnlp7fbmipcrp | ? | - | never ready (14 min) |
 | 2026-12-02 11:16 | 3wsrrb1566m3jn | boot (watchdog 60 min) nproc=32  | p95 150.8 ms, late 0/114, underruns 3 | OK |
+| 2026-12-03 08:13 | aljlctowvj7cxt | boot (watchdog 70 min) nproc=32  | see docs/NOVA-CAPACITY-2026-12-03.md | capacity test done |

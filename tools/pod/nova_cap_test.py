@@ -189,35 +189,41 @@ class Worker:
 
 
 def soulx():
+    """Workers are loaded ONE AT A TIME (run 1, pod aljlctowvj7cxt: three loading at once ran out of memory while loading,
+    though each needs 5.8 GB once loaded), and every N in CAP_NS is run as soon as N are loaded. CAP_KILL_DITTO_AT=<n>:
+    the Ditto server is stopped before worker n is loaded (a SoulX-only pod: its 3.1 GB go to the n-th face)."""
+    NS = [int(x) for x in E("CAP_NS", ",".join(str(i) for i in range(1, NMAX + 1))).split(",") if x]
+    KILL_AT = int(E("CAP_KILL_DITTO_AT", "0"))
     res = {"engine": "SoulX-FlashHead (flashhead_renderer.Renderer)", "chunk_s": 0.96, "run_s": RUN_S, "pass_rule": "p95 <= 70 % of the chunk on every stream, 0 late",
-           "vram_before_mib": mem_now(), "workers": [], "procs_aligned": {}, "procs_spread": {}, "threads_one_renderer": {}}
+           "vram_before_mib": mem_now(), "workers": [], "procs_aligned": {}, "procs_spread": {}, "threads_one_renderer": {}, "ditto_stopped_before_worker": KILL_AT or None}
     path = os.path.join(OUT, "cap_soulx.json")
     def save(): json.dump(res, open(path, "w"), indent=1)
-    W = []
-    w = Worker(0); ok = w.wait_ready(float(E("CAP_LOAD_S", "420")))       # the first one alone (it fills the compile cache)
-    res["workers"].append({"idx": 0, "info": w.info, "error": w.err, "vram_after_mib": mem_now()}); save()
-    say("soulx worker 0:", w.info or w.err)
-    if not ok: res["error"] = "the first SoulX renderer did not load: " + str(w.err); save(); return res
-    W.append(w)
-    more = [Worker(i) for i in range(1, NMAX)]                            # the rest together
-    for x in more:
-        if x.wait_ready(float(E("CAP_LOAD_S", "420"))): W.append(x)
-        res["workers"].append({"idx": x.idx, "info": x.info, "error": x.err, "vram_after_mib": mem_now()})
-        say("soulx worker", x.idx, ":", x.info or x.err)
-    res["vram_all_loaded_mib"] = mem_now(); res["loaded"] = len(W); save()
-    chunk_s = 0.96
-    for mode, dur in (("procs_aligned", RUN_S), ("procs_spread", SIDE_S)):
-        for n in range(1 if mode == "procs_aligned" else 2, len(W) + 1):
+    W = []; chunk_s = 0.96
+    for n in range(1, NMAX + 1):
+        if KILL_AT and n == KILL_AT:
+            subprocess.run(["pkill", "-f", "ditto_server.py"]); time.sleep(4); res["vram_after_ditto_stopped_mib"] = mem_now(); say("ditto server stopped (SoulX-only from here)", res["vram_after_ditto_stopped_mib"])
+        w = Worker(n - 1); ok = w.wait_ready(float(E("CAP_LOAD_S", "420")))
+        res["workers"].append({"idx": n - 1, "info": w.info, "error": w.err, "vram_after_mib": mem_now()}); save()
+        say("soulx worker", n - 1, ":", w.info or w.err)
+        if not ok:
+            if n == 1: res["error"] = "the first SoulX renderer did not load: " + str(w.err)
+            w.stop(); break
+        W.append(w)
+        if n not in NS: continue
+        for mode, dur in (("procs_aligned", RUN_S), ("procs_spread", SIDE_S)):
+            if mode == "procs_spread" and n == 1: continue
             t0 = time.time() + 2.0
             for k in range(n): W[k].run(t0=t0, dur=dur, off=(k * chunk_s / n if mode == "procs_spread" else 0.0))
             streams = [W[k].result(dur + 60)[0] for k in range(n)]
-            row = summarise(streams, chunk_s); row.update(gpu(t0, t0 + dur)); row["how"] = f"{n} processes, one Renderer each"
+            row = summarise(streams, chunk_s); row.update(gpu(t0, t0 + dur)); row["how"] = f"{n} processes, one Renderer each" + (" (Ditto server stopped)" if KILL_AT and n >= KILL_AT else " (Ditto server loaded, idle)")
             res[mode][str(n)] = row; save()
             say("soulx", mode, "N=%d" % n, {k: row.get(k) for k in ("worst_p95", "worst_max", "late_total", "fps_min", "pass", "gpu_util_mean", "vram_mib_max")})
             time.sleep(2)
+    res["vram_all_loaded_mib"] = mem_now(); res["loaded"] = len(W); save()
+    if not W: return res
     for x in W[1:]: x.stop()
     time.sleep(3); res["vram_one_loaded_mib"] = mem_now()
-    for n in range(2, NMAX + 1):                                          # N threads on ONE Renderer, no lock (speed/memory probe)
+    for n in (range(2, NMAX + 1) if E("CAP_THREADS", "1") == "1" else []):   # N threads on ONE Renderer, no lock (speed/memory probe)
         if W[0].p.poll() is not None: res["threads_one_renderer"][str(n)] = {"error": "the worker died in the run before"}; break
         t0 = time.time() + 2.0
         W[0].run(t0=t0, dur=SIDE_S, threads=n, spread=0.0)
