@@ -196,7 +196,7 @@ cd /workspace
 # NOVA_KID_EVENTS=1 (2026-11-22, this build only; default off in pod/rt_lk.py): the brain tells the page when a heard
 # utterance was not accepted, so the page's live "You: ..." line closes and the intro does not wait for words that never come.
 # NOVA_INTRO_ANSWER=1 (same): in the intro she may answer the child in one short sentence (see pod/rt_lk.py INTRO_NOTE).
-LK_ROOM=nova-final ENGINE_URL=http://127.0.0.1:8010 NOVA_FACE_SOULX=1 NOVA_FACE_DUAL=1 NOVA_TEST_CLIPS=1 NOVA_KID_EVENTS=${NOVA_KID_EVENTS:-1} NOVA_INTRO_ANSWER=${NOVA_INTRO_ANSWER:-1} NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0} NOVA_UTT_MAP=${NOVA_UTT_MAP:-0} NOVA_TX_CONF=${NOVA_TX_CONF:-0} NOVA_RT_EFFORT=${NOVA_RT_EFFORT:-} NOVA_TRACE=${NOVA_TRACE:-0} NOVA_LIVE2=${NOVA_LIVE2:-0} NOVA_LEAD=${NOVA_LEAD:-0} NOVA_TTS=${NOVA_TTS:-} NOVA_TX_CONF_MIN=${NOVA_TX_CONF_MIN:--1.6} NOVA_REC=${NOVA_REC:-0} NOVA_REC_DIR=$OUT \
+LK_ROOM=${NF_ROOM:-nova-final} ENGINE_URL=http://127.0.0.1:8010 NOVA_FACE_SOULX=1 NOVA_FACE_DUAL=1 NOVA_TEST_CLIPS=1 NOVA_KID_EVENTS=${NOVA_KID_EVENTS:-1} NOVA_INTRO_ANSWER=${NOVA_INTRO_ANSWER:-1} NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0} NOVA_UTT_MAP=${NOVA_UTT_MAP:-0} NOVA_TX_CONF=${NOVA_TX_CONF:-0} NOVA_RT_EFFORT=${NOVA_RT_EFFORT:-} NOVA_TRACE=${NOVA_TRACE:-0} NOVA_LIVE2=${NOVA_LIVE2:-0} NOVA_LEAD=${NOVA_LEAD:-0} NOVA_TTS=${NOVA_TTS:-} NOVA_TX_CONF_MIN=${NOVA_TX_CONF_MIN:--1.6} NOVA_REC=${NOVA_REC:-0} NOVA_REC_DIR=$OUT \
   setsid nohup $PY -u rt_lk.py > $OUT/rtlk.log 2>&1 < /dev/null &
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &
 export DISPLAY=:99
@@ -251,8 +251,18 @@ stage "ditto burst: $(tail -1 $OUT/ditto_burst.json)"
 grep -q '"fps_best"' $OUT/ditto_burst.json && python3 -c "import json,sys;d=json.load(open('$OUT/ditto_burst.json'));sys.exit(0 if d['fps_best']>=41 else 1)" || stage "WARNING: LIP ENGINE UNDER 41 FPS - this machine is too slow for Zara's timing"
 wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
 [ -s "$SOULX_ROOT/ACTIVATE.sh" ] && . "$SOULX_ROOT/ACTIVATE.sh"
+# NOVA-CAPACITY (2026-12-03, docs/NOVA-SPEED-COST-PLAN-2026-12-03.md Phase 1): NF_CAP_TEST=1 (default 0 = this boot unchanged)
+#   -> INSTEAD of the face server and the browser proofs (no LiveKit room is joined, no child, no OpenAI voice): how many
+#   children can this one GPU draw for at once, per engine (tools/pod/nova_cap_test.py) -> $OUT/cap_soulx.json, cap_ditto.json
+if [ "${NF_CAP_TEST:-0}" = 1 ]; then
+  stage "cap: start (Ditto ready, SoulX weights ready)"
+  cd $R/tools/pod && OUT=$OUT timeout ${NF_CAP_TIMEOUT:-2100} $PY -u nova_cap_test.py > $OUT/cap.log 2>&1; stage "cap: exit $? | $(tail -1 $OUT/cap.log | cut -c1-160)"
+  nvidia-smi --query-gpu=memory.used,utilization.gpu --format=csv,noheader >> $OUT/STAGES 2>&1
+  [ -n "$NFB" ] && nfb_save
+  stage "cap: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 cd $R/tools/pod
-FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=nova-final FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
+FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
   setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done
 stage "face :8010 http=$c $(curl -s -m4 http://127.0.0.1:8010/ | cut -c1-200)"

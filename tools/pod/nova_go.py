@@ -83,7 +83,7 @@ def kill_pod(why):
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
-        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -118,6 +118,16 @@ def one_machine():
     POD["id"], POD["t0"] = mine[0]["id"], time.time()
     say("pod", POD["id"], "| watchdog on the pod", os.environ.get("NF_WATCH_MIN"), "min")
 
+    if os.environ.get("NF_CAP_TEST") == "1":                                    # NOVA-CAPACITY (2026-12-03): no face server, no "she talks" proof -
+        seen = False                                                            # wait for the pod's capacity test, pull its files, close the pod
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "cap: start" in st and not seen: seen = True; say("CAP TEST started", f"after {(time.time() - POD['t0']) / 60:.1f} min")
+            if "cap: done" in st or "FAILED: Ditto not ready" in st: break
+            if not seen and time.time() - POD["t0"] > 14 * 60: machine_row("never ready (14 min)", "-"); kill_pod("FAILED before the capacity test (14 min)"); return 3
+            time.sleep(15)
+        machine_row("capacity test " + ("done" if "cap: done" in stages() else "NOT finished"), "see docs/NOVA-CAPACITY-2026-12-03.md")
+        kill_pod("CAP TEST ended"); return 0
     speed = None
     while time.time() - POD["t0"] < 14 * 60:                                   # 1) READY = the pod measured its own speed
         st = stages()

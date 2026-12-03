@@ -150,7 +150,7 @@ def create(commit):
                 **({"DITTO_PRIME": os.environ["DITTO_PRIME"]} if os.environ.get("DITTO_PRIME") else {}),
                 **({"NF_LIVE2": "1", "ELEVENLABS_API_KEY": K.get("ELEVENLABS_API_KEY", "")} if os.environ.get("NF_LIVE2") == "1" else {}),
                 **({"NF_LEAD": "1"} if os.environ.get("NF_LEAD") == "1" else {}),   # NOVA-LEAD: she leads, native voice (needs NF_LIVE2=1)
-                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE") if os.environ.get(k)}},   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
+                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "NF_PROOF_EXTRA") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
     }
     if vol:
         body.pop("containerRegistryAuthId")
