@@ -461,13 +461,33 @@ const wideFps = (ms = 1000) => { const now = performance.now(); let n = 0; for (
    a row, 0.5 s apart), so she is revealed already moving at full speed. Cap 8 s, then she comes anyway (logged).
    [CLI-FILL] 22 of 25 / 3 checks / 8 s: no spec gives them. QUESTION */
 const WARM = { fps: 22, checks: 3, cap: 8000 };
+/* 2026-12-03 INTRO C FINISH — a FAIR bar, only for an intro C page (flags introface + introfast; any other page: the gate
+   above, unchanged). The gate exists to hide a STREAM that is still warming up (too few pictures ARRIVE). It counted
+   pictures SHOWN, so a browser that itself shows fewer than 22 a second of anything ran to the 8 s cap every time: the pod's
+   Chrome received and decoded 25 a second of her picture and showed 16-22 (pod f0usr7fjoz9ucy, arm A: decoded 25,25,25,25,
+   shown 19,19,19,22; its own LOCAL room clip 16-23 in the same seconds), 15 of 15 + 4 of 4 intro-face runs capped.
+   Fair bar, three checks in a row as before: (a) 22 a second or more ARRIVE and are decoded (the browser's own counter,
+   getVideoPlaybackQuality().totalVideoFrames - the same 22 as above, asked of the stream, not of the screen), (b) the
+   picture is her full 512 px close-up (never a soft low layer), (c) it is moving on the screen: shown >= WARM_FAIR.shown.
+   A browser without that counter keeps the bar above (logged). The reveal's own checks (picture flowing, not blurred)
+   run after this as always. [CLI-FILL] shown >= 15: every second of a healthy stream in the pod's Chrome showed 16 or
+   more; the faulty track of pod exarcvmcwq6czb showed 9-15. QUESTION: not yet tried on a real phone or laptop. */
+const WARM_FAIR = { on: INTROFACE && FLAG('introfast'), shown: 15, width: 512 };
 async function waitWarm(tag){
-  const t0 = performance.now(), hist = []; let ok = 0;
+  const t0 = performance.now(), hist = [], arr = []; let ok = 0;
+  const tot = () => { try { const q = TALKV.getVideoPlaybackQuality?.(); return q ? q.totalVideoFrames : null; } catch (e) { return null; } };
+  const fair = WARM_FAIR.on && tot() !== null, seen = [];
+  if (WARM_FAIR.on && !fair) log('warm', tag + ' fair bar not possible (this browser has no decoded-picture counter): the shown bar ' + WARM.fps);
   while (performance.now() - t0 < WARM.cap){
-    await sleep(500); const f = wideFps(); hist.push(f); ok = f >= WARM.fps ? ok + 1 : 0;
-    if (ok >= WARM.checks){ log('warm', tag + ' smooth after ' + Math.round(performance.now() - t0) + ' ms ' + hist.join(',')); return true; }
+    await sleep(500); const f = wideFps(); hist.push(f);
+    if (fair){
+      seen.push([performance.now(), tot()]); const a = seen.length > 2 ? seen[seen.length - 3] : null, z = seen[seen.length - 1];
+      const got = a ? Math.round((z[1] - a[1]) * 1000 / (z[0] - a[0])) : 0; arr.push(got);
+      ok = (f >= WARM.fps || (got >= WARM.fps && f >= WARM_FAIR.shown && TALKV.videoWidth >= WARM_FAIR.width)) ? ok + 1 : 0;
+    } else ok = f >= WARM.fps ? ok + 1 : 0;
+    if (ok >= WARM.checks){ log('warm', tag + (fair ? ' fair' : '') + ' smooth after ' + Math.round(performance.now() - t0) + ' ms ' + hist.join(',') + (fair ? ' arrived ' + arr.join(',') + ' w' + TALKV.videoWidth : '')); return true; }
   }
-  log('warm', tag + ' cap ' + WARM.cap + ' ms ' + hist.join(',')); return false;
+  log('warm', tag + ' cap ' + WARM.cap + ' ms ' + hist.join(',') + (fair ? ' arrived ' + arr.join(',') + ' w' + TALKV.videoWidth : '')); return false;
 }
 /* NOVA-AUDIT · flag `pipfresh` (default off). nova_approve.mp4 35.6-36.4 s: at the first game round her face tile showed
    an empty grey box, then a BLACK square, and only then her face (the SoulX track restarts when the pod switches faces; the
@@ -1320,7 +1340,7 @@ const HELLO = HE_N ? HE_NEUTRAL.hello : { en: "Hi! I'm Nova, your magical AI dan
    browser's own dropped-frame count. This is what the child really sees — the proof recording (x11grab) cannot tell a
    picture the browser never got from one the recorder missed. ── */
 function startFpsProbe(){
-  const cnt = { wide: 0, clip: 0 }, vids = { wide: $('novaWide'), clip: $('nova') };
+  const cnt = { wide: 0, clip: 0 }, vids = { wide: INTROFACE ? TALKV : $('novaWide'), clip: $('nova') };   // INTRO C FINISH: an intro-face page talks on her close-up (#novaWide is hidden there and the probe read zeros)
   for (const [k, v] of Object.entries(vids)){ if (!v.requestVideoFrameCallback) continue;
     const cb = () => { cnt[k]++; v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); }
   setInterval(() => { const q = vids.wide.getVideoPlaybackQuality?.();
