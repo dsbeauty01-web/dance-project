@@ -146,7 +146,7 @@ def create(commit):
         # field set mirrors maya-lt maya_launch/providers/runpod.py create() (the body Maya's lives boot with)
         "name": NAME, "imageName": IMAGE, "computeType": "GPU", "gpuTypeIds": ["NVIDIA GeForce RTX 4090"], "gpuCount": 1,
         "gpuTypePriority": "custom", "cloudType": "SECURE", "containerDiskInGb": 60, "volumeInGb": 0, "volumeMountPath": "/workspace",
-        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)],   # NOVA-MULTI: one brain port per child "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
+        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)], "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
         "dockerEntrypoint": ["/bin/bash", "-c"],
         "dockerStartCmd": [f"mkdir -p /root/out; curl -fsSL {url} -o /root/f4.sh >> /root/out/fetch.log 2>&1; "
                            f"NF_BRANCH={os.environ.get('NF_BRANCH', 'nova-final')} bash /root/f4.sh; sleep infinity"],

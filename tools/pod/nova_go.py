@@ -241,6 +241,7 @@ def main():
         except SystemExit as e:
             msg = str(e); kill_pod("create stopped: " + msg[:120]); say(msg[:200]); finish(2 if "REFUSED" in msg else 3)
         except Exception as e:
+            say(f"FAILED: {type(e).__name__}: {str(e)[:160]}")           # said even when no pod exists yet (2026-12-03: a create error ended silently)
             kill_pod(f"FAILED: {type(e).__name__}: {str(e)[:160]}"); finish(3)
         if rc != 5: finish(rc)
         say(f"slow machine on try {k} -> another one"); time.sleep(5)
