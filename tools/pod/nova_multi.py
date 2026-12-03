@@ -59,6 +59,11 @@ def face_up(k):
                 # several children on one GPU: a draw takes 0.5-0.8 s, not 0.3 (pod 3qcvqrqfacjz72) - see tools/pod/nova_face.py
                 # FACE_PIP_TAIL_IDLE_MS. [CLI-FILL] reserve 700 ms: between the draw p50 (563) and p95 (775) at 3 children.
                 "FACE_PIP_TAIL_IDLE_MS": E("FACE_PIP_TAIL_IDLE_MS", "400"), "FACE_PIP_RESERVE_MS": E("FACE_PIP_RESERVE_MS", "700")})
+    # MERGE 2026-12-03 · NF_MULTI + NF_FACEFIX (default off = the multi pod as it ran before): every seat's face server gets
+    # the intro C fix - its SoulX draws in its OWN process (still one renderer per seat: the same GPU memory), the waiting
+    # loop sleeps, and her voice goes out ahead of the pictures. Same values as the one-child boot (tools/pod/nova_final_pod.sh).
+    if E("NF_FACEFIX", "0") == "1":
+        env.update({"FACE_PIP_PROC": "1", "FACE_NOSPIN": "1", "FACE_PIP_PREP": "1", "FACE_PIP_AHEAD": "1", "FACE_AHEAD_VIDEO_LAG_MS": E("FACE_AHEAD_VIDEO_LAG_MS", "80")})
     t = time.time(); before = gpu()
     FACES[k] = subprocess.Popen([PY, "-u", os.path.join(HERE, "nova_face.py")], env=env, stdout=open(os.path.join(OUT, f"face_s{k}.log"), "ab"), stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)

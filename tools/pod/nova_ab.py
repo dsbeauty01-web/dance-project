@@ -33,6 +33,11 @@ SC = {"normal": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:yes_i_love_dancing;LIGH
       "clean": "NAME:open:1.8:hi_im_shuki;CHAT:open:1.8:yes_i_love_dancing;LIGHT:hit:3",
       "hums": "NAME:open:1.8:hi_im_shuki;CHAT:open:1.8:my_dog_max;LIGHT:open:1.8:i_like_hiphop;LIGHT:open:1.8:yes_i_love_dancing;LIGHT:open:1.8:my_dog_max;LIGHT:hit:2"}
 PLAN = [x for x in os.environ.get("AB_PLAN", "A:normal,B:normal,C:normal,A:talky,B:talky,C:talky,A:normal,B:normal,C:normal").split(",") if x]
+# INTRO C FINISH (2026-12-03): a plan item may carry a third field, `C:clean:120` = for this run her pictures follow their
+# voice by 120 ms (the face server's POST /tune?vlag=, proof pods only); the boot's own value is put back after the run.
+def tune(ms):
+    try: return json.loads(urllib.request.urlopen(urllib.request.Request(F.FACE + "/tune?vlag=" + str(ms), method="POST"), timeout=5).read())
+    except Exception as e: return {"error": str(e)[:80]}
 CAP_S = float(os.environ.get("AB_RUN_CAP_S", "170"))
 GAME_S = float(os.environ.get("AB_GAME_S", "9"))                         # how far into the game an intro run goes (the step back + the tile)
 
@@ -179,10 +184,13 @@ def main():
     runs, n = [], {}
     path = os.path.join(OUT, "ab_runs.json")
     with sync_playwright() as p:
+        vlag0 = ((face_stats().get("ahead") or {}).get("ahead_vlag_ms"))
         for item in PLAN:
-            arm, scen = item.split(":"); n[item] = n.get(item, 0) + 1; tag = f"{arm}-{scen}{n[item]}"
+            arm, scen, *vl = item.split(":"); n[item] = n.get(item, 0) + 1; tag = f"{arm}-{scen}{n[item]}" + (f"v{vl[0]}" if vl else "")
+            if vl: print(tag, "picture lag for this run", tune(vl[0]), flush=True)
             try: runs.append(intro_run(p, tag, arm, scen))
             except Exception as e: runs.append({"tag": tag, "arm": arm, "error": repr(e)[:300]}); print(tag, "FAILED", repr(e)[:300], flush=True)
+            if vl and vlag0 is not None: print(tag, "picture lag back to the boot's", tune(vlag0), flush=True)
             json.dump({"runs": runs}, open(path, "w"))
         full = []
         for arm in [x for x in os.environ.get("AB_FULL", "B,A").split(",") if x]:
