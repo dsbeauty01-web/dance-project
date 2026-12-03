@@ -21,6 +21,9 @@
 | 2026-12-03 08:33 | cqyngh3jyuvmn9 | boot (watchdog 60 min) nproc=48 1360000 100000 | see docs/NOVA-CAPACITY-2026-12-03.md | capacity test done |
 | 2026-12-03 08:55 | 7od0u7lx724bgf | boot (watchdog 75 min) nproc=32  | p95 72.8 ms, late 0/117, underruns 0 | OK (intro A/B done) |
 | 2026-12-03 09:29 | 3hz6rxz24xvttj | boot (watchdog 70 min) nproc=32  | p95 64.5 ms, late 0/121, underruns 0 | OK (intro A/B done) |
+| 2026-12-03 10:47 | 3qcvqrqfacjz72 | boot (watchdog 60 min) nproc=48  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |
+| 2026-12-03 11:10 | bmm0qe4031x83k | boot (watchdog 60 min) nproc=32  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |
+| 2026-12-03 11:37 | 2d1ebsun58siam | boot (watchdog 72 min) nproc=32  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |
 
 ## 2026-12-03 speed + cost work (docs/NOVA-SPEED-COST-PLAN-2026-12-03.md) - every pod of that work
 
@@ -38,4 +41,12 @@ longer while its files are pulled, which is in the cost. Another agent's pods ra
 Total for this work: about 1.47 USD (cap 6.00; the account balance fell 15.48 -> 13.00 = 2.47 USD over the same time,
 the rest is the other agent's pods and the volume's storage). All four pods were deleted by id and confirmed gone.
 
-| 2026-12-03 10:47 | 3qcvqrqfacjz72 | boot (watchdog 60 min) nproc=48  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |
+## 2026-12-03 several children on one pod (docs/NOVA-MULTI-2026-12-03.md, branch nova-multi)
+
+| pod | minutes | cost USD | what it proved |
+|---|---|---|---|
+| 3qcvqrqfacjz72 | 17.8 | 0.26 | no voice: 1, 2, 3 SoulX faces talking at once, no Ditto (48-thread host, draw alone 344 ms) |
+| bmm0qe4031x83k | 16.5 | 0.24 | no voice, slot + tail fixes: 1 and 3 faces (32-thread host, draw alone 289 ms) |
+| 2d1ebsun58siam | 17.7 | 0.26 | 1 child, then 3 children at once: intro -> whole game -> goodbye, 0 late pieces |
+
+Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
