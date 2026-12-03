@@ -2,7 +2,11 @@
 <!-- test/closeup_harness.html - the intro C close-up (shared/face-closeup.js) and its step to the corner tile (shared/face-pip.js),
      with recorded files instead of the live stream, so the LOOK can be judged without a pod. Her half is laid out with the
      same rules as beta/freeze4.html (#stage / #novaSide / #novaPane / #nova / #novaAmb). ?face=<mp4 of the published SoulX
-     picture>  ?t=<seconds into it>.  window.H.out() / H.in() / H.freeze(fraction) drive the step. Not a product page. -->
+     picture>  ?t=<seconds into it>.  window.H.out() / H.in() / H.freeze(fraction) drive the step. Not a product page.
+     ?live=1 (on a pod, tools/pod/nova_cface.py): no files - it joins the pod's LiveKit room as a viewer (the brain's own
+     /token), shows `nova-face-video` in the tile and `nova-intro-video` in the close-up exactly as the game page does,
+     and counts, per track, the pictures the browser really presents each second (window.H.m). No brain, no voice model. -->
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
 <style>
 :root{--gold:#ffd65a}
 html,body{margin:0;height:100%;background:#120a22;overflow:hidden;font-family:system-ui}
@@ -23,12 +27,50 @@ import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), pane = $('novaPane');
 for (const id of ['nova', 'novaAmb']){ $(id).src = '../freezegame/idle_sway.mp4'; $(id).play().catch(() => {}); }
 const pip = mountFacePip(pane, {}), C = mountFaceCloseup(pane, { before: $('wideBanner'), room: $('nova'), log: (k, d) => console.log(k, d) });
-for (const v of [C.video, pip.video]){ v.src = Q.get('face') || 'face.mp4'; v.loop = true; v.muted = true; v.currentTime = +(Q.get('t') || 0); if (Q.get('play') !== '0') v.play().catch(() => {}); }
-pip.root.dataset.live = '1';
+const LIVE = Q.get('live') === '1';
+if (!LIVE) for (const v of [C.video, pip.video]){ v.src = Q.get('face') || 'face.mp4'; v.loop = true; v.muted = true; v.currentTime = +(Q.get('t') || 0); if (Q.get('play') !== '0') v.play().catch(() => {}); }
+if (!LIVE) pip.root.dataset.live = '1';
+/* live: what the browser PRESENTS per track (requestVideoFrameCallback on a hidden element per track = the page's own
+   wideFps rule), the receiver's own numbers (getStats), her voice level and the mouth-box motion per animation frame */
+const M = window.__m = { t0: performance.now(), tracks: {}, marks: [], probe: { t: [], v: [], mf: [] }, stats: [] };
+function meter(name, track){
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; v.style.cssText = 'position:fixed;right:0;bottom:0;width:2px;height:2px;opacity:.01';
+  v.srcObject = new MediaStream([track.mediaStreamTrack]); document.body.appendChild(v); v.play().catch(() => {});
+  const T = M.tracks[name] = { times: [], first: null, track };
+  const cb = () => { const n = performance.now(); if (T.first == null) T.first = n; T.times.push(+(n - M.t0).toFixed(1)); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb);
+}
+if (LIVE) (async () => {
+  const LK = window.LivekitClient || window.LiveKitClient, r = await (await fetch('/token')).json();
+  const room = new LK.Room({ adaptiveStream: false, dynacast: false });
+  room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
+    if (p.identity !== 'nova-face') return;
+    try { if (track.setPlayoutDelay) track.setPlayoutDelay(0); const rc = track.receiver; if (rc && 'playoutDelayHint' in rc) rc.playoutDelayHint = 0; if (rc && 'jitterBufferTarget' in rc) rc.jitterBufferTarget = 0; } catch (_) {}   // as shared/nova-bridge.js under live2
+    M.marks.push([+(performance.now() - M.t0).toFixed(1), 'subscribed ' + pub.trackName]);
+    if (track.kind === 'audio'){ const a = new Audio(); a.srcObject = new MediaStream([track.mediaStreamTrack]); a.play().catch(() => {});
+      const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 1024; ac.createMediaStreamSource(a.srcObject).connect(an); M.an = an; return; }
+    if (pub.trackName === 'nova-wide-video') return;
+    meter(pub.trackName, track);
+    const ms = new MediaStream([track.mediaStreamTrack]);
+    if (pub.trackName === 'nova-intro-video'){ C.video.srcObject = ms; C.video.play().catch(() => {}); pip.panel.attach(ms); }
+    else if (!M.tracks['nova-intro-video']) pip.panel.attach(ms);
+  });
+  room.on(LK.RoomEvent.TrackUnsubscribed, (track, pub) => M.marks.push([+(performance.now() - M.t0).toFixed(1), 'unsubscribed ' + pub.trackName]));
+  await room.connect(r.url, r.token); M.marks.push([+(performance.now() - M.t0).toFixed(1), 'room joined']);
+  const mk = document.createElement('canvas'); mk.width = 48; mk.height = 32; const g = mk.getContext('2d', { willReadFrequently: true }); let prev = null;
+  const step = () => { try { let lv = 0; if (M.an){ const b = new Float32Array(M.an.fftSize); M.an.getFloatTimeDomainData(b); let q = 0; for (let i = 0; i < b.length; i++) q += b[i] * b[i]; lv = Math.sqrt(q / b.length); }
+      let m = 0; const v = C.video; if (v.videoWidth){ g.drawImage(v, .30 * v.videoWidth, .55 * v.videoHeight, .40 * v.videoWidth, .30 * v.videoHeight, 0, 0, 48, 32); const d = g.getImageData(0, 0, 48, 32).data;
+        if (prev){ let q = 0; for (let i = 0; i < d.length; i += 4) q += Math.abs(d[i] - prev[i]) + Math.abs(d[i + 1] - prev[i + 1]) + Math.abs(d[i + 2] - prev[i + 2]); m = q / (d.length / 4 * 3); } prev = d.slice(); }
+      if (M.probe.t.length < 60 * 60 * 4){ M.probe.t.push(+(performance.now() - M.t0).toFixed(1)); M.probe.v.push(+lv.toFixed(4)); M.probe.mf.push(+m.toFixed(3)); } } catch (_) {}
+    requestAnimationFrame(step); }; requestAnimationFrame(step);
+  setInterval(async () => { for (const [name, T] of Object.entries(M.tracks)){ try { const st = await T.track.receiver.getStats(); st.forEach(x => { if (x.type === 'inbound-rtp' && x.kind === 'video')
+      M.stats.push([+(performance.now() - M.t0).toFixed(0), name, x.framesPerSecond || 0, x.frameWidth || 0, x.frameHeight || 0, x.framesDecoded || 0, x.framesDropped || 0, x.bytesReceived || 0]); }); } catch (_) {} } }, 1000);
+})().catch(e => M.marks.push([0, 'LIVE ERROR ' + String(e)]));
 if (Q.get('listening') === '1') pane.classList.add('listening');
 const freeze = f => document.getAnimations().forEach(a => { a.pause(); a.currentTime = f * CLOSEUP.ms; });
 window.H = { C, pip, CLOSEUP,
   async out(f){ const p = C.stepOut(pip.root.querySelector('.pip-tile')); pane.dataset.stage = 'game'; if (f != null){ freeze(f); return; } await p; pip.show(true); C.reset(); },
   async in(f){ pip.show(false); const p = C.stepIn(pip.root.querySelector('.pip-tile')); if (f != null){ freeze(f); return; } await p; pane.dataset.stage = 'wide'; C.reset(); },
+  m: M, mark: w => M.marks.push([+(performance.now() - M.t0).toFixed(1), w]),
+  data: () => ({ marks: M.marks, probe: M.probe, stats: M.stats, tracks: Object.fromEntries(Object.entries(M.tracks).map(([k, T]) => [k, T.times])), closeup: C.state, tile: pip.panel.state }),
   ready: () => C.state.roomDrawn && !!C.state.glow && C.video.readyState >= 2 };
 </script></body></html>

@@ -83,7 +83,7 @@ def kill_pod(why):
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
-        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|C|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["cface.log", "cface-page.json", "cface-console.log", "cface.mp4", "pub-face_published_cface.mp4", "face.log", "boot.log"] + sorted(set(re.findall(r'(cface-[0-9A-Za-z_.-]+\.png)', idx))) if os.environ.get("NF_CFACE") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|C|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -147,6 +147,13 @@ def one_machine():
     if None in (late, under, p95): say("speed gate: no numbers -- not blocking")
     elif late > LIM_LATE or under > LIM_UNDER or p95 > LIM_P95:
         machine_row("SLOW, thrown away", line); kill_pod("SLOW HOST -- the link is NOT sent"); return 5
+    if os.environ.get("NF_CFACE") == "1":                                       # INTRO C picture check (2026-12-03): no brain session, no link
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "cface: done" in st: break
+            time.sleep(10)
+        machine_row("OK (intro C picture check " + ("done" if "cface: done" in stages() else "NOT finished") + ")", line)
+        kill_pod("CFACE TEST ended"); return 0
     if os.environ.get("NF_AB") == "1":                                          # INTRO A/B (2026-12-03): the pod plays both arms itself -
         while time.time() - POD["t0"] < CAP * 60:                               # wait for it, pull the files, close the pod (no link)
             st = stages()
@@ -191,6 +198,7 @@ def main():
     missing = [k for k in NEED if not C.K.get(k)]                               # fail at $0 and name the key
     if missing: say("REFUSED: missing keys", missing); sys.exit(2)
     try:                                                                        # an empty OpenAI account = she cannot speak (2026-11-28)
+        if os.environ.get("NF_CFACE") == "1": raise RuntimeError("skipped: the picture check uses no voice model")   # 2026-12-03
         r = urllib.request.Request("https://api.openai.com/v1/chat/completions", method="POST", data=json.dumps({"model": "gpt-4o-mini", "max_tokens": 1, "messages": [{"role": "user", "content": "hi"}]}).encode(),
                                    headers={"Authorization": "Bearer " + C.K["OPENAI_API_KEY"], "Content-Type": "application/json"})
         urllib.request.urlopen(r, timeout=30).read()

@@ -287,6 +287,17 @@ if [ "${NF_AB:-0}" = 1 ]; then
   [ -n "$NFB" ] && nfb_save
   stage "ab: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
 fi
+# INTRO C PICTURE CHECK (2026-12-03 job 1): NF_CFACE=1 (default 0 = this boot unchanged) -> INSTEAD of the W / A / G proofs:
+#   tools/pod/nova_cface.py - the close-up track's pictures a second in the pod's Chrome against the game tile's track, the
+#   hole after her opener word, lips vs voice, and the close-up look with the live picture. No brain session, no voice model.
+if [ "${NF_CFACE:-0}" = 1 ]; then
+  export OUT; stage "cface: start"
+  cd $R/tools/pod && timeout ${NF_CFACE_TIMEOUT:-600} $PY -u nova_cface.py > $OUT/cface.log 2>&1; stage "cface: exit $? | $(tail -1 $OUT/cface.log | cut -c1-200)"
+  cd $OUT/face && for f in face_published_cface.mp4; do [ -s "$f" ] && cp "$f" "$OUT/pub-$f"; done
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; ls -la $OUT/*.mp4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "cface: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 [ "${NF_SKIP_W:-0}" = 1 ] && echo skip > /root/skipw
 [ -f /root/skipw ] || python3 - <<'PYW' >> $OUT/W.log 2>&1
 import time, wave, urllib.request
