@@ -1,0 +1,34 @@
+<!doctype html><html><head><meta charset="utf-8"><title>close-up harness (test only)</title>
+<!-- test/closeup_harness.html - the intro C close-up (shared/face-closeup.js) and its step to the corner tile (shared/face-pip.js),
+     with recorded files instead of the live stream, so the LOOK can be judged without a pod. Her half is laid out with the
+     same rules as beta/freeze4.html (#stage / #novaSide / #novaPane / #nova / #novaAmb). ?face=<mp4 of the published SoulX
+     picture>  ?t=<seconds into it>.  window.H.out() / H.in() / H.freeze(fraction) drive the step. Not a product page. -->
+<style>
+:root{--gold:#ffd65a}
+html,body{margin:0;height:100%;background:#120a22;overflow:hidden;font-family:system-ui}
+#stage{display:flex;flex-direction:row;height:100%}
+#novaSide{display:flex;flex:0 0 50%;min-width:0;min-height:0;background:#1b1030}
+#camPane{position:relative;flex:0 0 50%;min-width:0;min-height:0;overflow:hidden;background:linear-gradient(#3b4a5a,#222b36)}
+#novaPane{position:relative;flex:1 1 0;min-width:0;min-height:0;background:#1b1030;overflow:hidden}
+#nova{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:2}
+#novaAmb{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(2.2);filter:blur(28px);z-index:1}
+#novaPane[data-stage=wide] #nova{visibility:hidden}
+@keyframes f4arrive{0%{filter:brightness(1.55) saturate(1.25)}100%{filter:brightness(1) saturate(1)}}
+@media (max-aspect-ratio: 1/1){ #stage{flex-direction:column} }
+</style></head><body>
+<div id="stage"><div id="novaSide"><div id="novaPane" data-stage="wide" data-live-wide="1"><video id="novaAmb" playsinline muted loop></video><video id="nova" playsinline muted loop></video><div id="wideBanner" hidden></div></div></div><div id="camPane"></div></div>
+<script type="module">
+import { mountFacePip } from '../shared/face-pip.js';
+import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
+const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), pane = $('novaPane');
+for (const id of ['nova', 'novaAmb']){ $(id).src = '../freezegame/idle_sway.mp4'; $(id).play().catch(() => {}); }
+const pip = mountFacePip(pane, {}), C = mountFaceCloseup(pane, { before: $('wideBanner'), room: $('nova'), log: (k, d) => console.log(k, d) });
+for (const v of [C.video, pip.video]){ v.src = Q.get('face') || 'face.mp4'; v.loop = true; v.muted = true; v.currentTime = +(Q.get('t') || 0); if (Q.get('play') !== '0') v.play().catch(() => {}); }
+pip.root.dataset.live = '1';
+if (Q.get('listening') === '1') pane.classList.add('listening');
+const freeze = f => document.getAnimations().forEach(a => { a.pause(); a.currentTime = f * CLOSEUP.ms; });
+window.H = { C, pip, CLOSEUP,
+  async out(f){ const p = C.stepOut(pip.root.querySelector('.pip-tile')); pane.dataset.stage = 'game'; if (f != null){ freeze(f); return; } await p; pip.show(true); C.reset(); },
+  async in(f){ pip.show(false); const p = C.stepIn(pip.root.querySelector('.pip-tile')); if (f != null){ freeze(f); return; } await p; pane.dataset.stage = 'wide'; C.reset(); },
+  ready: () => C.state.roomDrawn && !!C.state.glow && C.video.readyState >= 2 };
+</script></body></html>

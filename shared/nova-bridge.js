@@ -106,9 +106,9 @@ const state = { room: false, ws: false, face: false, voice: false, wide: false }
 export function bridgeState() { return { ...state }; }
 
 // ── public API ──────────────────────────────────────────────────────────────
-export async function attachNova({ onVideo, onFace, onWide, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false } = {}) {
+export async function attachNova({ onVideo, onFace, onWide, onIntro, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false } = {}) {
   echoGuard = !!eg; micMeter = !!mm;
-  await joinLiveKit(onVideo, onFace, onWide);
+  await joinLiveKit(onVideo, onFace, onWide, onIntro);
   connectWS(intro);
   try { await startMic(micStream); } catch (e) { mic.error = String(e && e.message || e); console.warn('[BRIDGE] mic blocked', e && e.message); }
   if (micMeter && !micTimer) micTimer = setInterval(micTick, 250);
@@ -231,7 +231,7 @@ export function onHerAudio({ playing, ended } = {}) {
 }
 
 // ── internals (faithful to beta/freeze.html Live) ────────────────────────────
-async function joinLiveKit(onVideo, onFace, onWide) {
+async function joinLiveKit(onVideo, onFace, onWide, onIntro) {
   try {
     const LK = window.LivekitClient || window.LiveKitClient;
     if (!LK) { console.warn('[BRIDGE] LiveKit client not loaded'); return; }
@@ -257,6 +257,10 @@ async function joinLiveKit(onVideo, onFace, onWide) {
         // Only pages that pass onFace take her voice from here (a freeze4 pod has no nova-avatar participant).
         const wideTrack = pub && pub.trackName === 'nova-wide-video';   // NOVA-FINAL: her Ditto body, not the SoulX face
         if (track.kind === 'video' && wideTrack) { if (onWide) { state.wide = true; onWide(new MediaStream([track.mediaStreamTrack])); } return; }
+        // 2026-12-03 INTRO C: her close-up track (tools/pod/nova_face.py intro_track - the SoulX face at 25 pictures a second,
+        // published only while a page that asked for the intro face is on). Only a page that passes onIntro takes it; for
+        // every other page it is not a face at all (it must never replace the game's tile stream).
+        if (track.kind === 'video' && pub && pub.trackName === 'nova-intro-video') { if (onIntro) { state.intro = true; onIntro(new MediaStream([track.mediaStreamTrack])); } return; }
         if (track.kind === 'video' && onFace) { state.face = true; onFace(new MediaStream([track.mediaStreamTrack])); }
         if (track.kind === 'audio' && onFace) { state.voice = true; routeHerAudio(track); }
         return;
@@ -268,6 +272,7 @@ async function joinLiveKit(onVideo, onFace, onWide) {
     if (LK.RoomEvent.TrackUnsubscribed) room.on(LK.RoomEvent.TrackUnsubscribed, (track, pub, p) => {
       if (p.identity === FACE_ID && track.kind === 'video') {
         if (pub && pub.trackName === 'nova-wide-video') { state.wide = false; if (onWide) onWide(null); }
+        else if (pub && pub.trackName === 'nova-intro-video') { state.intro = false; if (onIntro) onIntro(null); }
         else { state.face = false; if (onFace) onFace(null); }
       }
     });

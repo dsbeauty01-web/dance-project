@@ -176,6 +176,7 @@ import { createNovaEvents } from './lib/events.js';
 import { createLocalBrain } from './lib/brain-local.js';
 import { runDoctor } from './lib/doctor.js';
 import { attachNova, routeVoice, note, onHerAudio, bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace } from '../shared/nova-bridge.js';
+import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
 import { catchName } from './lib/name-catch.js';
 import { holdMicFor, setBarge, herCurtain, herVoiceState } from '../shared/nova-bridge.js';
 import { setLead, leadHello, leadStep, leadSay, leadAnswer, leadGen, leadDrop, novaFact } from '../shared/nova-bridge.js';
@@ -327,35 +328,26 @@ const face = pip.panel;
    The page only asks the pod for that face (introFace -> pod/rt_lk.py -> nova_face.py /face_mode) and shows the stream:
    no lips, no detection, no lights are made here. The big window is the page's "talk picture" (TALKV), so the ready
    reveal, the warm gate, the stall watchdog and the red banner (createFacePanel) run on it exactly as on the Ditto body.
-   At the game start she "steps back": the window flies to the corner tile's place while her whole body is uncovered in
-   the room, with the entrance's own sparkles and chime (faceStep, below).
-   [CLI-FILL] window = a square, min(88 % of her half's width, 70 % of its height), centred at 46 % of the height, corners
-   28 px, gold outline: no spec gives a closeup size; it keeps the caption line and the top bar clear on 16:9 and on a
-   stacked phone. QUESTION for the founder (he judges A vs B by eye). */
+   2026-12-03 job 1b (Refael: the first cut "is a window over a blurred room and reads like a video call"): the big picture is
+   now her CLOSE-UP in her room - shared/face-closeup.js owns the look and the camera move (no frame, her real room wall in
+   soft focus behind her, feathered edges, one light, the step back / step in as one eased move). Every size and time is
+   cited there. The picture itself is her close-up track `nova-intro-video` (25 pictures a second; tools/pod/nova_face.py
+   intro_track), which the pod publishes only for a page that asks - the game's tile shows the same stream on this page. */
 const INTROFACE = FLAG('introface');
-let BIGF = null;
+let BIGF = null, CLOSE = null;
 if (INTROFACE){
-  const st = document.createElement('style'); st.textContent = `
-#novaFaceBig{position:absolute;left:50%;top:46%;width:min(88%,70vh);aspect-ratio:1/1;transform:translate(-50%,-50%);z-index:4;border-radius:28px;overflow:hidden;
-  background:#2a1a4a;outline:4px solid rgba(255,226,140,.85);box-shadow:0 0 44px 6px rgba(255,214,90,.35),0 14px 40px rgba(0,0,0,.45);visibility:hidden;
-  transform-origin:50% 50%;transition:transform .7s cubic-bezier(.45,0,.25,1),border-radius .7s,scale .3s ease-out,filter .3s ease-out}
-#novaFaceBig video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#novaPane[data-stage=wide] #novaFaceBig,#novaFaceBig.step{visibility:visible}
-#novaPane[data-live-wide="0"] #novaFaceBig{visibility:hidden}
-#novaPane.listening[data-stage=wide] #novaFaceBig{scale:1.03;filter:brightness(1.05) saturate(1.05)}
-#novaPane.arrive #novaFaceBig{animation:f4arrive 1300ms ease-out}
-#novaPane #novaWide{display:none}`;
-  document.head.appendChild(st);
-  BIGF = document.createElement('div'); BIGF.id = 'novaFaceBig'; BIGF.innerHTML = '<video playsinline muted autoplay></video>';
-  $('novaPane').insertBefore(BIGF, $('wideBanner'));
+  const st = document.createElement('style'); st.textContent = '#novaPane #novaWide{display:none}'; document.head.appendChild(st);
+  CLOSE = mountFaceCloseup($('novaPane'), { before: $('wideBanner'), room: $('nova'), log: (k, d) => log(k, d) });
+  BIGF = CLOSE.face;
 }
-const TALKV = INTROFACE ? BIGF.firstChild : $('novaWide');                     // the picture she TALKS on in the intro and the ending
+const TALKV = INTROFACE ? CLOSE.video : $('novaWide');                     // the picture she TALKS on in the intro and the ending
 /* her WIDE talking body (Ditto) — same watchdog/red-banner engine as the face, on her pane */
 const wide = createFacePanel({ root: $('novaPane'), video: TALKV, badge: $('wideBadge'), banner: $('wideBanner'), lang, log: (k, d) => log('wide-' + k, d),
   missingTag: INTROFACE ? 'SoulX' : 'Ditto', missingText: lang === 'he' ? 'הגוף החי של נובה (דיטו) לא משודר' : "Nova's live talking body is not streaming",
   onHealth: live => { $('novaPane').dataset.liveWide = live ? '1' : '0'; if (!live) rec.event('wide_missing', {}, performance.now() / 1000); } });
 window.freeze4Wide = wide;
 let dual = false;                                                             // the pod runs FACE_RENDERER=dual (a wide track exists)
+let tileS = null, closeS = null;                                              // INTRO C: the game tile's own stream / her close-up stream
 /* the stage: 'wide' = intro/ending (she talks on her body in her room, Ditto lips) · 'game' = her clips + the PiP face.
    It follows the voice routing exactly (routeVoice is the phase machine's one switch): engine = wide, air/mute = game. */
 function stage(st){ if (!dual) { pip.show(true); return; }
@@ -415,36 +407,28 @@ async function matchCut(from, to){
   pane.dataset.stage = 'wide'; pip.show(false); ambFor('wide'); v.style.transition = 'none'; v.style.transform = 'none'; v.style.clipPath = '';
   log('matchcut', 'wide: cut after ' + Math.round(performance.now() - t0) + ' ms, wide fps ' + wideFps());
 }
-/* INTRO A/B (flag introface) · THE STEP BACK. To the game: her room clip is uncovered at once (her whole body, in the
-   room), the entrance's sparkles and chime play, and her big talking window flies to the corner tile's own place and size
-   - then the tile takes over (the same live stream, so the face never changes). To the ending: the reverse, the tile grows
-   into the window. The stream is one and the same in both stages, so there is nothing to wait for and no second face.
-   [CLI-FILL] 700 ms = the tile's own grow time class (shared/face-pip.js .5 s) + a beat; no spec gives a camera move. QUESTION */
-const STEP = { ms: 700 };
-function stepTo(){                                                            // the transform that lays the big window over the corner tile
-  const tile = pip.root.querySelector('.pip-tile'), pane = $('novaPane'); if (!tile || !BIGF) return '';
-  const r = tile.getBoundingClientRect(), p = pane.getBoundingClientRect();                                  // the tile is laid out even while hidden
-  const bw = BIGF.offsetWidth || 1, cx = p.left + BIGF.offsetLeft, cy = p.top + BIGF.offsetTop;                 // left/top = the window's centre (translate -50 %)
-  return `translate(-50%,-50%) translate(${(r.left + r.width / 2 - cx).toFixed(1)}px,${(r.top + r.height / 2 - cy).toFixed(1)}px) scale(${(r.width / bw).toFixed(4)})`;
-}
+/* INTRO C (flag introface) · THE STEP BACK / STEP IN - one move (shared/face-closeup.js stepOut / stepIn: her close-up
+   travels to the corner tile's own place and size while the close-up wall dissolves into the whole room where her body
+   stands; one curve, CLOSEUP.ms). The entrance's sparkles and chime start with it. The tile shows the same live stream, so
+   the face never changes and there is nothing to wait for. Then the tile takes over (to the game) / the close-up stays (to
+   the ending). */
+const STEP = { ms: CLOSEUP.ms };
 function magicBurst(){ const fx = $('magicFx'); if (!fx) return; fx.innerHTML = magicSparks(); fx.classList.add('go'); magicChime();
   setTimeout(() => { fx.classList.remove('go'); fx.innerHTML = ''; }, 1300); }
 async function faceStep(from, to){
-  const tok = ++cutTok, pane = $('novaPane');
+  const tok = ++cutTok, pane = $('novaPane'), tile = pip.root.querySelector('.pip-tile');
   if (to === 'game'){
-    if (FLAG('noblink')){ await sleep(0); if (tok !== cutTok) return; const ms = await clipReady(); if (tok !== cutTok) return; holdOff(); log('noblink', 'game clip ready after ' + ms + ' ms (her talking window stayed on meanwhile)'); }
-    BIGF.classList.add('step'); pane.dataset.stage = 'game'; ambFor('game'); magicBurst();
-    BIGF.style.transform = stepTo(); log('introface', 'step back: her body is uncovered, the window flies to the tile');
-    await sleep(STEP.ms); if (tok !== cutTok) return;
-    pip.show(true); BIGF.classList.remove('step'); BIGF.style.transition = 'none'; BIGF.style.transform = ''; void BIGF.offsetWidth; BIGF.style.transition = '';
-    log('introface', 'step back done ' + STEP.ms + ' ms');
+    if (FLAG('noblink')){ await sleep(0); if (tok !== cutTok) return; const ms = await clipReady(); if (tok !== cutTok) return; holdOff(); log('noblink', 'game clip ready after ' + ms + ' ms (her close-up stayed on meanwhile)'); }
+    const moved = CLOSE.stepOut(tile, { ms: STEP.ms }); pane.dataset.stage = 'game'; ambFor('game'); magicBurst();
+    log('introface', 'step back: her close-up travels to the tile, the room opens on her whole body');
+    await moved; if (tok !== cutTok) return;
+    pip.show(true); CLOSE.reset(); log('introface', 'step back done ' + STEP.ms + ' ms');
     return;
   }
   if (FLAG('noblink')){ const ms = await clipReady(); if (tok !== cutTok) return; holdOff(); log('noblink', 'ending clip ready after ' + ms + ' ms'); }
-  BIGF.style.transition = 'none'; BIGF.style.transform = stepTo(); BIGF.classList.add('step'); void BIGF.offsetWidth; BIGF.style.transition = '';
-  pip.show(false); BIGF.style.transform = ''; magicBurst(); log('introface', 'step in: the tile grows into her talking window');
-  await sleep(STEP.ms); if (tok !== cutTok) return;
-  pane.dataset.stage = 'wide'; ambFor('wide'); BIGF.classList.remove('step'); log('introface', 'step in done, face fps ' + wideFps());
+  const moved = CLOSE.stepIn(tile, { ms: STEP.ms }); pip.show(false); magicBurst(); log('introface', 'step in: the tile grows into her close-up, the room closes in');
+  await moved; if (tok !== cutTok) return;
+  pane.dataset.stage = 'wide'; ambFor('wide'); CLOSE.reset(); log('introface', 'step in done, face fps ' + wideFps());
 }
 /* every NEW picture of her wide live body (requestVideoFrameCallback) — used by the match cut and the warm gate */
 const wideTimes = [];
@@ -1513,7 +1497,9 @@ async function begin(){
   if (FLAG('lead')) herCurtain(true);                     // READY REVEAL: not one sample of her voice can be heard behind the curtain
   log('attach', 'start');
   if (HEARF) micChip();
-  try { await attachNova({ intro: 'freeze4', echoGuard: true, onFace: s => { face.attach(s); if (INTROFACE){ dual = dual || !!s; wide.attach(s); } }, onWide: s => { if (INTROFACE) return; dual = dual || !!s; wide.attach(s); },
+  try { await attachNova({ intro: 'freeze4', echoGuard: true, onFace: s => { tileS = s; if (!closeS) face.attach(s); }, onWide: s => { if (INTROFACE) return; dual = dual || !!s; wide.attach(s); },
+                           /* INTRO C: her close-up track (25 pictures a second) feeds the close-up AND this page's tile - one stream, so the step is seamless */
+                           ...(INTROFACE ? { onIntro: s => { closeS = s; dual = dual || !!s; wide.attach(s); face.attach(s || tileS); log('introface', s ? 'close-up track arrived' : 'close-up track gone'); } } : {}),
                            ...(HEARF ? { micStream, micMeter: true } : {}) }); } catch (e) { log('attach-error', String(e?.message || e)); }
   if (HEARF){ pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight); LOG.filter(e => e.kind !== 'fps').forEach(e => pageLog(e.kind, e.detail)); log('mic', 'start ' + JSON.stringify(micState())); }
   dropPerm();                                             // the game's own camera + mic are open now; the permission streams go

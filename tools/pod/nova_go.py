@@ -83,7 +83,7 @@ def kill_pod(why):
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
-        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|C|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False

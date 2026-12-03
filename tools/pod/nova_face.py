@@ -297,6 +297,7 @@ def pending_take(n, now=None):
                 got.append(a[:need]); pending[0] = [a[need:], t]; need = 0
         if not pending: have_speech.clear()
         if got and not need: VS["mid"] = True         # a full take: we are inside her line (until a padded take ends it)
+        VS["took"] = n - need                         # INTRO C: how much of this take is real voice (the rest is padding)
         if got and need:                              # a padded take: the end of her line — or a hole if more follows
             S["voice_pads"] += 1; VS["pad_at"] = now; VS["mid"] = False
     if not got: return None, None
@@ -414,8 +415,10 @@ def render_loop(R):
         if WIDE_PREP and mode == "wide":                    # NOVA-GO2: the publisher's per-frame resize+convert, done here
             rgba = [cv2.cvtColor(cv2.resize(f, (WIDE_W, WIDE_H), interpolation=cv2.INTER_AREA) if f.shape[1] != WIDE_W else f,
                                  cv2.COLOR_BGR2RGBA).tobytes() for f in frames]
+        # INTRO C (2026-12-03 job 1d): a padded SoulX piece = `vn` pictures of her voice, then silence to the end of the 0.96 s
+        vn = -(-VS.get("took", n_s) // STEP) if (speech and mode == "pip" and VS.get("took", n_s) < n_s) else None
         with lock:
-            ready.append({"frames": frames, "audio": pub_audio, "speech": speech, "t_arr": t_arr, "mode": mode, "n": n_f, "rgba": rgba})
+            ready.append({"frames": frames, "audio": pub_audio, "speech": speech, "t_arr": t_arr, "mode": mode, "n": n_f, "rgba": rgba, "vn": vn})
         S["chunks"] += 1
 
 
@@ -470,6 +473,46 @@ class _RecWriter:
     def wait(self, t=None): return self.p.wait(t)
 
 
+# INTRO C (2026-12-03 job 1a) · WHY SHE APPEARED 5.5 s LATER ON THE SOULX FACE. The page's warm gate wants 22 pictures a
+# second; the SoulX stream showed a flat 19-20 in the browser (15 of 15 runs, pods 7od0u7lx724bgf / 3hz6rxz24xvttj), so the
+# gate always ran to its 8 s cap. Cause (face.log of both pods, line 103): "video_encoding not set: Assignment not allowed to
+# message field" - `vo.video_encoding = ...` is refused by the SDK's message class, so the 25 pictures / 3 Mbit asked for
+# `nova-face-video` were NEVER applied and the SDK chose its own default for a 512x512 camera track, with simulcast on.
+# The Ditto track hit the same refusal but is 720x1280 (a bigger default) and has FACE_WIDE_SMOOTH (one layer, keep the rate).
+# Fix without touching the default game: `nova-face-video` stays exactly as it was. A page that asks for the intro face
+# (/face_mode ...&intro=) gets a second SoulX track `nova-intro-video`, published on that ask and removed when that page
+# leaves: 25 pictures a second and FACE_INTRO_BITRATE really set (CopyFrom), one layer, keep the frame rate (the same three
+# settings FACE_WIDE_SMOOTH gave the Ditto track), each picture stamped on the publish clock (as FACE_WIDE_TS). A page
+# that never asks never sees this track. FACE_INTRO_BITRATE 3000000 = the value the code above always meant to set.
+INTRO_TS = E("FACE_INTRO_TS", "1") == "1"
+PIP_TAIL_KEEP = int(E("FACE_PIP_TAIL_KEEP", "3"))     # [CLI-FILL] 3 pictures (0.12 s) of the silent tail are kept: her mouth closes before the next piece
+async def intro_track(on):
+    from livekit import rtc
+    room = S.get("_room")
+    if room is None or S.get("_ibusy"): return
+    S["_ibusy"] = True
+    try:
+        if on and S.get("_isrc") is None:
+            src = rtc.VideoSource(512, 512); tr = rtc.LocalVideoTrack.create_video_track("nova-intro-video", src)
+            o = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_CAMERA)
+            o.video_encoding.CopyFrom(rtc.VideoEncoding(max_framerate=FPS, max_bitrate=int(E("FACE_INTRO_BITRATE", "3000000"))))
+            o.simulcast = False
+            try: o.degradation_preference = rtc.TrackPublishOptions.DESCRIPTOR.fields_by_name["degradation_preference"].enum_type.values_by_name["DEGRADATION_PREFERENCE_MAINTAIN_FRAMERATE"].number
+            except Exception as e: log("intro degradation_preference not set:", e)
+            try: o.stream = "nova-face"
+            except Exception: pass
+            pub = await room.local_participant.publish_track(tr, o)
+            S["_itr"] = (tr, getattr(pub, "sid", None)); S["_isrc"] = src; S["intro_tracks"] = S.get("intro_tracks", 0) + 1
+            log("intro track published: nova-intro-video 512x512,", FPS, "fps,", o.video_encoding.max_bitrate, "bps, one layer, ts", INTRO_TS)
+        elif not on and S.get("_isrc") is not None:
+            S["_isrc"] = None; tr, sid = S.get("_itr") or (None, None); S["_itr"] = None
+            if sid:
+                await room.local_participant.unpublish_track(sid); log("intro track removed")
+    except Exception as e:
+        S["error"] = "intro track: " + repr(e)[:300]; log("INTRO TRACK ERROR", e)       # no silent fallback: GET / shows it, the page's picture gate says so in red
+    finally: S["_ibusy"] = False
+
+
 def _speech_ready():
     with lock: return bool(ready) and bool(ready[0]["speech"]) and ready[0]["mode"] == "pip"
 
@@ -522,6 +565,8 @@ async def publisher():
         await room.local_participant.publish_track(wtr, wo)
     await room.local_participant.publish_track(atr, ao)
     S["room"] = True; log("LiveKit: published as", IDENT, "in room", ROOM, "(+ wide)" if wsrc else "")
+    S["_room"] = room; S["_isrc"] = None; S["_itr"] = None        # INTRO C: her close-up track is published only when a page asks (intro_track)
+    if S.get("pip_sess"): await intro_track(True)                 # a reconnect in the middle of an intro-face session
 
     rec = S.setdefault("_rec", {})                    # recorders open lazily per face; POST /finish closes them (same dict)
 
@@ -565,12 +610,22 @@ async def publisher():
         for k in range(len(ch["frames"])):
             if S.get("pip_fast") and mode == "pip" and k >= 2 and not ch["speech"] and _speech_ready():
                 S["pip_fast_cuts"] = S.get("pip_fast_cuts", 0) + 1; break      # INTRO A/B introfast: her words are ready - leave the idle piece now
+            if S.get("pip_fast") and mode == "pip" and ch.get("vn") is not None and k >= ch["vn"] + PIP_TAIL_KEEP and _speech_ready():
+                # INTRO C (job 1d) · THE HOLE IN HER SENTENCE. Pods 7od0u7lx724bgf / 3hz6rxz24xvttj (voice_hole_log): a first
+                # piece of 0.30 / 0.68 s of voice (her opener word), the rest of the sentence 298 / 351 ms later. A SoulX piece
+                # is always 0.96 s, so that first piece was padded with 0.28-0.66 s of silence and the rest waited behind
+                # it = a hole in the middle of her sentence. Fast start: when the next piece of her words is ready, the
+                # silent tail of a padded piece is left (after PIP_TAIL_KEEP pictures, so her mouth closes), like the idle piece.
+                S["pip_tail_cuts"] = S.get("pip_tail_cuts", 0) + 1; S.setdefault("pip_tail_log", []).append([ch["vn"], k]); del S["pip_tail_log"][:-40]; break
             dt = t0 + i / FPS - loop.time()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
             elif PUB_STEADY and dt < -PUB_STEADY_S:                # NOVA-AUDIT: behind by > 2 frames -> re-anchor, never burst
                 t0 = loop.time() - i / FPS; S["pub_reanchors"] += 1
             if dt < -0.02: S["pub_late_frames"] += 1; S["pub_max_lag_ms"] = max(S["pub_max_lag_ms"], round(-dt * 1000))
+            _pm = S.setdefault("pub_by_face", {}).setdefault(mode, {"frames": 0, "late": 0, "max_lag_ms": 0, "span_s": 0.0})   # read-only: the same lag numbers per face
+            _pm["frames"] += 1; _pm["span_s"] = round(_pm["span_s"] + 1 / FPS + max(0.0, -dt if dt < -PUB_STEADY_S else 0.0), 3)
+            if dt < -0.02: _pm["late"] += 1; _pm["max_lag_ms"] = max(_pm["max_lag_ms"], round(-dt * 1000))
             f = ch["frames"][k]; last[mode] = f
             if mode == "pip" and vdelay:
                 vq.append(f)
@@ -585,9 +640,16 @@ async def publisher():
                     else: wsrc.capture_frame(vf)
                     S["wide_frames"] += 1
                 else:
-                    rgba = np.dstack([f[:, :, ::-1], np.full(f.shape[:2], 255, np.uint8)])
-                    vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba.tobytes()))
+                    rgba = np.dstack([f[:, :, ::-1], np.full(f.shape[:2], 255, np.uint8)]).tobytes()
+                    vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba))
                     S["frames"] += 1
+                    _is = S.get("_isrc")
+                    if _is is not None and S.get("pip_sess"):          # INTRO C: the same picture on her close-up track (25 a second)
+                        try:
+                            if INTRO_TS: _is.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba), timestamp_us=int((t0 + i / FPS) * 1_000_000))
+                            else: _is.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba))
+                            S["intro_frames"] = S.get("intro_frames", 0) + 1
+                        except Exception as e: S["error"] = "intro track: " + repr(e)[:200]
             seg = pcm[k * STEP:(k + 1) * STEP]
             if mode == "wide" or S.get("pip_intro"):            # NOVA-LIVE2 one-clock trace: t6 first voiced frame on air (INTRO A/B: also the SoulX face in the intro)
                 if seg.any() and np.max(np.abs(seg)) > 30:
@@ -677,7 +739,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
-            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "render_ms_max": round(r[-1], 1) if r else None,
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
@@ -707,7 +769,11 @@ async def face_mode(req):
     # word used to wait for the idle piece on air to end (0 to 0.96 s), or for a whole held piece after an underrun. Fast:
     # the publisher leaves an IDLE piece the moment a speech piece is ready, and an underrun holds 4 frames, not 24.
     # [CLI-FILL] cut not before the 2nd frame of the idle piece; hold 4 frames = the wide face's own underrun step. Not judged by eye yet.
-    S["pip_fast"] = bool(S["pip_intro"] and req.query.get("fast") == "1")
+    S["pip_fast"] = bool(S.get("pip_intro") and req.query.get("fast") == "1")
+    # INTRO C: an intro-face page is on (it always sends intro=1 or intro=0 with m=pip) -> her close-up track exists and is fed;
+    # m=wide (that page left, or a default page) -> it is removed. A default page never sends intro=, so nothing changes for it.
+    if m == "pip" and "intro" in req.query: S["pip_sess"] = True; await intro_track(True)
+    elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; await intro_track(False)
     if m != S["mode"]:
         with lock:                                   # chunks of the old face not yet published are dropped (≤ 1 chunk)
             for c in list(ready):

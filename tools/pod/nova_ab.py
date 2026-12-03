@@ -157,19 +157,20 @@ def intro_run(p, tag, arm, scen):
 
 
 def full_run(p, arm):
-    """the unchanged proof (intro -> the whole game -> the ending). Arm B: the same proof with &introface=1; its files are renamed B-..."""
+    """the unchanged proof (intro -> the whole game -> the ending). Arm B: the same proof with &introface=1, arm C: with
+    &introface=1&introfast=1; their files are renamed B-... / C-..."""
     keep = P.PAGE_EXTRA; m = {"arm": arm, "rtlk0": fsize("rtlk.log"), "face0": fsize("face.log"), "face_before": face_stats(), "t_wall0": time.time()}
-    if arm == "B": P.PAGE_EXTRA = keep + "&introface=1"
+    if arm in ("B", "C"): P.PAGE_EXTRA = keep + "&introface=1" + ("&introfast=1" if arm == "C" else "")
     try: P.run_A(p)
     except Exception as e: m["error"] = repr(e)[:300]; print("full", arm, "FAILED", m["error"], flush=True)
     P.PAGE_EXTRA = keep; time.sleep(2.5)
     m.update({"rtlk1": fsize("rtlk.log"), "face1": fsize("face.log"), "face_after": face_stats()})
     try: m["finish"] = json.loads(urllib.request.urlopen(urllib.request.Request(F.FACE + f"/finish?tag=full{arm}", method="POST"), timeout=120).read())
     except Exception as e: m["finish"] = {"error": str(e)[:80]}
-    if arm == "B":
+    if arm in ("B", "C"):
         for f in sorted(os.listdir(OUT)):
             if f.startswith("A-") or f in ("nova-final-run.mp4", "nova-final-run.mp4.ffmpeg.log"):
-                shutil.move(os.path.join(OUT, f), os.path.join(OUT, ("B-" + f[2:]) if f.startswith("A-") else f.replace("nova-final-run", "nova-final-run-B")))
+                shutil.move(os.path.join(OUT, f), os.path.join(OUT, (arm + "-" + f[2:]) if f.startswith("A-") else f.replace("nova-final-run", "nova-final-run-" + arm)))
     return m
 
 
