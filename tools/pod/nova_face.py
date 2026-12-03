@@ -237,14 +237,27 @@ VS = {"mid": False, "last_in": 0.0, "pad_at": None}
 #    K/N of a piece after the shared 0.96 s grid, so no two children ask the GPU for a piece in the same instant.
 #    [CLI-FILL] K/N = the even spread the capacity test measured; no spec gives a schedule.
 #    How: the publisher takes a piece only on its own slot (the render thread starts the next piece the moment one is
-#    taken, so "takes on the slot" = "draws on the slot"). When her clock has moved off the slot (introfast leaves an idle
-#    piece early; a stall) the publisher holds her last IDLE picture for the few pictures up to the slot - only when the
-#    piece before was silence and the next one is silence too, never inside or right after her words (no frozen open mouth).
+#    taken, so "takes on the slot" = "draws on the slot"). Every IDLE piece (silence) is made to END on the slot: its
+#    pictures are sent until the slot comes and the rest are dropped (pod 3qcvqrqfacjz72: the publish loop runs late on
+#    about a third of the pictures while the same process draws, and without this her clock slid off the slot piece by
+#    piece), and when the slot is less than SLOT_MIN_S away (right after her words, or after introfast left an idle piece
+#    early) the piece runs on to the slot after it, holding its last idle picture for the gap (at most SLOT_MIN_S).
+#    A piece of her WORDS is never cut and never held. [CLI-FILL] SLOT_MIN_S 0.52 s = 13 pictures: longer than one draw
+#    alone (p95 0.40 s on that pod), so the next piece is ready when this one ends.
 #  FACE_SOLO=1: a SoulX-only pod (no Ditto server, FACE_RENDERER=flashhead). GET /face_mode keeps the intro bookkeeping
 #    (page flags introface / introfast) that only the dual server had; there is no wide body to switch to.
 SLOT_N = int(E("FACE_SLOT_N", "0") or 0); SLOT_K = int(E("FACE_SLOT_K", "0") or 0); SOLO = E("FACE_SOLO", "0") == "1"
 PIECE_S = CHUNK / FPS
-if SLOT_N: S.update({"slot_holds": 0, "slot_hold_frames": 0, "slot_off_ms": collections.deque(maxlen=600), "render_ms_tail": collections.deque(maxlen=600)})
+SLOT_MIN_S = float(E("FACE_SLOT_MIN_MS", "520")) / 1000
+#  FACE_PIP_TAIL_IDLE_MS (default 0 = off, unchanged): in the intro the take of the next 0.96 s waits for a FULL piece until
+#    FACE_PIP_RESERVE_MS (450) before the publisher needs it. The last piece of a line is never full, so it was always
+#    drawn that late - fine for one child on a fast machine (draw 0.3 s), too late when several children share the GPU
+#    (pod 3qcvqrqfacjz72, 3 faces talking: draw p50 0.50-0.56 s, max 0.83 s -> 22-29 holds of 0.16 s in 7 lines, all
+#    "after speech"). On: when no voice has arrived for this long the line is over and its tail is drawn at once.
+#    [CLI-FILL] the multi boot sets 400 ms: her voice reaches the face server several times faster than real time
+#    (docs/NOVA-INTRO-AB-2026-12-03.md), so 0.4 s without a new piece means the line has ended, not a pause inside it.
+TAIL_IDLE_MS = float(E("FACE_PIP_TAIL_IDLE_MS", "0") or 0)
+if SLOT_N: S.update({"slot_holds": 0, "slot_hold_frames": 0, "slot_cuts": 0, "slot_cut_frames": 0, "slot_off_ms": collections.deque(maxlen=600), "render_ms_tail": collections.deque(maxlen=600)})
 def slot_frames(now=None):
     """(whole pictures, seconds) from now to this child's next slot; 0 pictures = on the slot (within half a picture)"""
     now = time.time() if now is None else now
@@ -384,6 +397,7 @@ def render_loop(R):
                 with lock: have = sum(len(a) for a, _ in pending)
                 if have >= n_s: break
                 if _first and (time.time() - VS["last_in"]) * 1000 >= START_IDLE_MS: break
+                if TAIL_IDLE_MS and not _first and (time.time() - VS["last_in"]) * 1000 >= TAIL_IDLE_MS: break   # NOVA-MULTI: her line has stopped arriving - this is its tail, draw it now
                 time.sleep(0.005)
         audio, t_arr = pending_take(n_s)
         speech = audio is not None
@@ -559,20 +573,21 @@ async def publisher():
     closed, last_speech = {"pip": None, "wide": None}, {"pip": False, "wide": False}
     S.setdefault("underrun_log", [])
     while True:
-        ch = None
-        if SLOT_N and DUAL is None:                     # NOVA-MULTI: take a piece only on this child's slot (see SLOT_N above)
-            _sf, _sd = slot_frames()
-            if last["pip"] is None:                     # the very first piece: start the clock on the slot
-                if 0.02 < _sd < PIECE_S - 0.02: await asyncio.sleep(_sd); t0 = loop.time() - i / FPS
-            elif _sf and not last_speech["pip"] and not VS["mid"] and not have_speech.is_set():
-                with lock: _idle_next = bool(ready) and not ready[0]["speech"]
-                if _idle_next:                          # silence before, silence next: hold her idle picture up to the slot
-                    S["slot_holds"] += 1; S["slot_hold_frames"] += _sf
-                    ch = {"frames": [last["pip"]] * _sf, "audio": np.zeros(_sf * STEP, np.float32), "speech": False, "t_arr": None, "mode": "pip", "n": _sf, "held": True, "slot": True}
-        if ch is None:
-            with lock:
-                ch = ready.popleft() if ready else None
+        slot_dl = None
+        if SLOT_N and DUAL is None and last["pip"] is None:   # NOVA-MULTI: the very first piece starts the clock on this child's slot
+            _sd = slot_frames()[1]
+            if 0.02 < _sd < PIECE_S - 0.02: await asyncio.sleep(_sd); t0 = loop.time() - i / FPS
+        with lock:
+            ch = ready.popleft() if ready else None
         PUB["due"] = time.time() + (len(ch["frames"]) if ch else 4) / FPS
+        if SLOT_N and DUAL is None and ch is not None and not ch["speech"] and last["pip"] is not None:
+            _sd = slot_frames()[1]                      # NOVA-MULTI: this idle piece ends on the slot (see SLOT_N above)
+            if _sd < SLOT_MIN_S: _sd += PIECE_S
+            slot_dl = time.time() + _sd; PUB["due"] = slot_dl
+            _extra = int(round(_sd * FPS)) - len(ch["frames"])
+            if _extra > 0:                              # the slot after next: her last idle picture is held for the gap
+                S["slot_holds"] += 1; S["slot_hold_frames"] += _extra
+                ch = dict(ch, frames=list(ch["frames"]) + [ch["frames"][-1]] * _extra, audio=np.concatenate([ch["audio"], np.zeros(_extra * STEP, np.float32)]))
         if ch is None:                                  # renderer late: hold the last frame, silence — never a black frame
             S["underruns"] += 1
             m = S["mode"] if DUAL else "pip"; n = (1 if S.get("bursting") else 4) if m == "wide" else (4 if S.get("pip_fast") else CHUNK)
@@ -598,6 +613,8 @@ async def publisher():
         for k in range(len(ch["frames"])):
             if S.get("pip_fast") and mode == "pip" and k >= 2 and not ch["speech"] and _speech_ready():
                 S["pip_fast_cuts"] = S.get("pip_fast_cuts", 0) + 1; break      # INTRO A/B introfast: her words are ready - leave the idle piece now
+            if slot_dl is not None and k >= 2 and time.time() >= slot_dl - 0.02:
+                S["slot_cuts"] += 1; S["slot_cut_frames"] += len(ch["frames"]) - k; break   # NOVA-MULTI: the slot is here - the idle pictures not shown yet are dropped
             dt = t0 + i / FPS - loop.time()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
@@ -716,7 +733,7 @@ def stats():
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
             "rec_dropped": S["rec_dropped"], "rec_thread": REC_THREAD, "pub_steady": PUB_STEADY,
             "voice_prebuf_ms": PREBUF_MS, "start_full": START_FULL, "wait_ms": WAIT_MS, "lead_frames": LEAD_FRAMES, "voice_pads": S["voice_pads"], "voice_holes": S["voice_holes"], "voice_prebuf_waits": S["voice_prebuf_waits"], "voice_lines": S["voice_lines"], "voice_holes_midline": S["voice_holes_midline"], "voice_hole_log": S["voice_hole_log"][-10:], "underrun_log": S.get("underrun_log", [])[-40:], "drive_gate": DRIVE_GATE, "gate_chunks": S.get("gate_chunks", 0), "gate_frac_mean": round(S.get("gate_frac_sum", 0) / max(1, S.get("gate_chunks", 0)), 3),
-            **({"slot": {"n": SLOT_N, "k": SLOT_K, "holds": S["slot_holds"], "hold_frames": S["slot_hold_frames"], "render_start_off_ms": list(S["slot_off_ms"]), "render_ms_tail": list(S["render_ms_tail"])}, "solo": SOLO} if SLOT_N else {})}
+            **({"slot": {"n": SLOT_N, "k": SLOT_K, "holds": S["slot_holds"], "hold_frames": S["slot_hold_frames"], "cuts": S["slot_cuts"], "cut_frames": S["slot_cut_frames"], "min_s": SLOT_MIN_S, "render_start_off_ms": list(S["slot_off_ms"]), "render_ms_tail": list(S["render_ms_tail"])}, "solo": SOLO} if SLOT_N else {})}
 
 
 async def health(req):

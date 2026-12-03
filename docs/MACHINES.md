@@ -38,3 +38,4 @@ longer while its files are pulled, which is in the cost. Another agent's pods ra
 Total for this work: about 1.47 USD (cap 6.00; the account balance fell 15.48 -> 13.00 = 2.47 USD over the same time,
 the rest is the other agent's pods and the volume's storage). All four pods were deleted by id and confirmed gone.
 
+| 2026-12-03 10:47 | 3qcvqrqfacjz72 | boot (watchdog 60 min) nproc=48  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |

@@ -55,7 +55,10 @@ def face_up(k):
     if k in FACES and FACES[k].poll() is None: return 0.0
     env = dict(os.environ)
     env.update({"FACE_RENDERER": E("MULTI_FACE_RENDERER", "flashhead"), "FACE_SOLO": "1", "FACE_SLOT_N": str(N), "FACE_SLOT_K": str(k - 1), "FACE_PORT": str(FP0 + k),
-                "LK_ROOM": f"{ROOM}-s{k}", "FACE_OUT": os.path.join(OUT, f"face_s{k}"), "FACE_RECORD": "1", "FACE_TEST_HOOKS": "1"})
+                "LK_ROOM": f"{ROOM}-s{k}", "FACE_OUT": os.path.join(OUT, f"face_s{k}"), "FACE_RECORD": "1", "FACE_TEST_HOOKS": "1",
+                # several children on one GPU: a draw takes 0.5-0.8 s, not 0.3 (pod 3qcvqrqfacjz72) - see tools/pod/nova_face.py
+                # FACE_PIP_TAIL_IDLE_MS. [CLI-FILL] reserve 700 ms: between the draw p50 (563) and p95 (775) at 3 children.
+                "FACE_PIP_TAIL_IDLE_MS": E("FACE_PIP_TAIL_IDLE_MS", "400"), "FACE_PIP_RESERVE_MS": E("FACE_PIP_RESERVE_MS", "700")})
     t = time.time(); before = gpu()
     FACES[k] = subprocess.Popen([PY, "-u", os.path.join(HERE, "nova_face.py")], env=env, stdout=open(os.path.join(OUT, f"face_s{k}.log"), "ab"), stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
