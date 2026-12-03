@@ -222,7 +222,8 @@ export function novaFact(move) { if (move) send({ type: 'nova-fact', move }); } 
 // (pod/rt_lk.py "intro-face" -> nova_face.py /face_mode?m=pip&intro=1). A page that never calls this gets today's faces.
 // fast (page flag `introfast`, default off): the face server shortens the SoulX face's wait for her first word (see
 // tools/pod/nova_face.py pip_fast).
-export function introFace(on = true, fast = false) { send({ type: 'intro-face', on: !!on, fast: !!fast }); }
+// gameFast (page flag `lines`, default off; 2026-12-03 job 2): the same fast start for the tile's short game lines.
+export function introFace(on = true, fast = false, gameFast = false) { send({ type: 'intro-face', on: !!on, fast: !!fast, game_fast: !!gameFast }); }
 export function liveIntro(what, why = '') { send({ type: what === 'greet' ? 'v2v-greet' : 'v2v-armed', why }); }
 
 export function onHerAudio({ playing, ended } = {}) {

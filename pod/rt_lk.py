@@ -239,6 +239,7 @@ LIVE2_FACE_DELAY_S = float(os.environ.get("NOVA_LIVE2_FACE_DELAY_S", "2.0"))  # 
 LIVE2_SAYAGAIN_MIN_S = float(os.environ.get("NOVA_LIVE2_SAYAGAIN_MIN_S", "0.8"))   # [CLI-FILL]
 LIVE2_SAYAGAIN_EVERY_S = float(os.environ.get("NOVA_LIVE2_SAYAGAIN_EVERY_S", "10"))  # [CLI-FILL] Refael's brief: max once per 10 s
 LIVE2_SAYAGAIN = ({"en": "Hm? Say that again?", "he": "הממ? אפשר שוב?"})
+GAME_FAST_LAT_S = float(os.environ.get("NOVA_GAME_FAST_LAT_S", "0.8"))
 if LIVE2 and "NOVA_HEAR_PIP_LAT_S" not in os.environ: HEAR_PIP_LAT_S = 1.2   # measured 1.16 s (see HEAR_OWED_S note)
 LIVE2_LONG_S = float(os.environ.get("NOVA_LIVE2_LONG_S", "1.8"))
 # NOVA 2026-11-29 TWO EARS (Refael's play on pod irhhnbsiteic1e: in a silent room the caption showed "Totally.", "However," and
@@ -1208,7 +1209,7 @@ async def relay(request):
     sgate = {"on": False, "mode": "hard", "credit": 0}
     # 2026-12-03 INTRO A/B (page flag `introface`, default off): this page asked for the SoulX face in the intro and the
     # ending too. Per connection; a page that never asks gets today's faces (gate off = Ditto wide, gate on = SoulX PiP).
-    iface = {"on": False, "fast": ""}
+    iface = {"on": False, "fast": "", "gfast": False}
     # 2026-11-29 FREEZE DIRECTOR (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md package C): the page's SPEAK WINDOW on
     # the music clock ({"type":"game_window","open":bool,"until_s":s}). known = the page runs the director (music2); then in
     # the game: ONE line per window (the child's answer first, if he spoke to her), nothing outside it, and a line whose
@@ -2575,7 +2576,7 @@ async def relay(request):
                     elif t == "intro-face":
                         # INTRO A/B: the page's flag `introface` - her intro/ending talk on the SoulX face. Asked again every
                         # 1.5 s until its picture flows, so this is idempotent. Outside the game the face is switched now.
-                        _first = not iface["on"]; iface["on"] = bool(m.get("on")); iface["fast"] = "&fast=1" if m.get("fast") else ""
+                        _first = not iface["on"]; iface["on"] = bool(m.get("on")); iface["fast"] = "&fast=1" if m.get("fast") else ""; iface["gfast"] = bool(m.get("game_fast"))
                         if FACE_DUAL and iface["on"] and not sgate["on"]:
                             try:
                                 async with http.get(ENGINE + "/face_mode?m=pip&intro=1" + iface["fast"], timeout=aiohttp.ClientTimeout(total=3)) as _r:
@@ -2851,7 +2852,7 @@ async def relay(request):
                             await hear_game_reply("after the hold")
                         if FACE_DUAL:
                             _fm = "pip" if sgate["on"] else "wide"
-                            if iface["on"]: _fm = "pip&intro=" + ("0" if sgate["on"] else "1" + iface["fast"])     # INTRO A/B: SoulX talks outside the game too
+                            if iface["on"]: _fm = "pip&intro=" + (("0" + ("&fast=1" if iface["gfast"] else "")) if sgate["on"] else "1" + iface["fast"])   # job 2: fast start for game lines when the page asked     # INTRO A/B: SoulX talks outside the game too
                             try:
                                 async with http.get(ENGINE + "/face_mode?m=" + _fm, timeout=aiohttp.ClientTimeout(total=3)) as _r:
                                     print("[FACE-DUAL] face_mode", _fm, "->", _r.status, flush=True)
@@ -3246,11 +3247,18 @@ async def relay(request):
                             audio_buf.clear()
                         elif sgate["on"]:
                             # AIR MODE: her line goes to the PAGE, never the engine (no lips)
+                            # GAME LINES (2026-12-03 job 2): with the fast start the tile puts a line on air 0.39-0.59 s after it gets
+                            # it (24 lines, pods ben1sbfdorv0ov / p46bxkedctf8u9; today's start: 0.44-1.34 s) -> 0.8 s to the child's
+                            # ear instead of 1.2 [CLI-FILL: 0.59 + the browser's 0.2]. Only for a page that asked (flag `lines`).
+                            _lat = GAME_FAST_LAT_S if iface["gfast"] else HEAR_PIP_LAT_S
                             _late = (gwin["known"] and sgate["mode"] == "air" and audio_buf and gwin["by"] > 0
-                                     and time.time() + HEAR_PIP_LAT_S + len(audio_buf) / 48000.0 > gwin["by"])
+                                     and time.time() + _lat + len(audio_buf) / 48000.0 > gwin["by"])
+                            if gwin["known"] and sgate["mode"] == "air" and audio_buf and gwin["by"] > 0:
+                                print("[DIRECTOR] line ready: %.2f s of voice, %.2f s before its window closes, face %.1f s -> %s | %s" % (
+                                    len(audio_buf) / 48000.0, gwin["by"] - time.time(), _lat, "LATE" if _late else "in time", resp.get("buf", "")[:50]), flush=True)
                             if _late:
                                 print("[DIRECTOR] late line dropped (would end %.2f s after its window): %s" % (
-                                    time.time() + HEAR_PIP_LAT_S + len(audio_buf) / 48000.0 - gwin["by"], resp.get("buf", "")[:50]), flush=True)
+                                    time.time() + _lat + len(audio_buf) / 48000.0 - gwin["by"], resp.get("buf", "")[:50]), flush=True)
                                 audio_buf.clear()
                             elif sgate["mode"] == "air" and audio_buf and FACE_SOULX:
                                 # FREEZE4: the air line rides the face engine (voice + side face together)
