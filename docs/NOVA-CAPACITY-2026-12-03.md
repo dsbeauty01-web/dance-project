@@ -18,7 +18,9 @@ SoulX piece = 0.96 s (24 pictures), limit 672 ms. Ditto piece = 0.4 s (10 pictur
 
 ## What was run
 
-- Machine: one RTX 4090 (24 564 MiB), RunPod Secure, EU-RO-1. Pod 1 had 32 CPU threads, pod 2 had 48.
+- Machine: one RTX 4090 (24 564 MiB), RunPod Secure, EU-RO-1. Pod 1: 32 CPU threads, no CPU limit shown. Pod 2: 48
+  threads but a CPU limit of 13.6 cores (its boot line reads `1360000 100000`) - the host type `docs/MACHINES.md` has
+  seen run slow before. So the N=3 and N=4 rows (pod 2) are from the weaker kind of host; they were not repeated on pod 1's kind.
 - Every stream was paced at real time: one piece per piece length, 60 s per row (30 s for the "spread" and "threads" rows
   [CLI-FILL: shorter side runs to stay inside the 1.50 USD cap]).
 - The sound fed was her real voice (`/root/line_en.wav`, her arrival line, looped), not silence.
