@@ -154,6 +154,85 @@ class DittoRenderer:
         return frames, line[:len(audio)]
 
 
+# INTRO C (2026-12-03 job 1) · HER VOICE WAS PLAYED 22-43 % TOO SLOWLY ON THE SOULX FACE. Measured in the browser against
+# what this server published (work/c-1203/stretch.py): a line that is 10.6 s long as published took 13.3-13.8 s to play on
+# the SoulX face (pods 3hz6rxz24xvttj B and C: x1.22-1.28; pod ben1sbfdorv0ov: x1.34-1.43, the picture fell from 25 to 14-19
+# a second while she talked) and 10.9 s on the Ditto body (x1.02). The pauses in her sentence grew and small holes appeared.
+# The publisher below sends picture and voice together, one 40 ms step at a time, on this process's one Python thread of
+# control at a time; the SoulX renderer ran INSIDE this process and held it for up to 152 ms at a time while it drew a
+# TALKING piece (pub_by_face pip: 528 of 5175 steps late), and FACE_PUB_STEADY then moved the clock instead of catching up:
+# every late step was lost time for her voice. Ditto never had this: it draws in its own process (ditto_server.py).
+# FACE_PIP_PROC=1 (default 0 = unchanged): SoulX draws in its OWN process too. Maya's renderer file is imported there
+# unchanged, exactly as before; the pictures come back through shared memory. One renderer, the same GPU memory.
+class ProcRenderer:
+    def __init__(self, kind):
+        import multiprocessing as mp
+        from multiprocessing import shared_memory
+        self.shm = shared_memory.SharedMemory(create=True, size=CHUNK * 512 * 512 * 3)
+        ctx = mp.get_context("spawn"); self.conn, child = ctx.Pipe()
+        self.p = ctx.Process(target=_pip_proc_main, args=(child, self.shm.name, kind, FACE_IMG, E("FACE_RENDERER_DIR", "/opt/maya-ops/lt")), daemon=True)
+        self.p.start(); child.close()
+        if not self.conn.poll(float(E("FACE_PIP_PROC_WAIT_SEC", "900"))): raise RuntimeError("SoulX process: not ready in time")
+        try: m = self.conn.recv()
+        except EOFError: raise RuntimeError("SoulX process: died while loading")
+        if m[0] != "ready": raise RuntimeError("SoulX process: " + str(m[1]))
+        log("SoulX renderer runs in its own process, pid", self.p.pid, "kind", kind)
+        import atexit; atexit.register(self.close)
+
+    def close(self):
+        try:
+            if self.p.is_alive(): self.p.terminate()
+            self.shm.close(); self.shm.unlink()
+        except Exception: pass
+
+    def render(self, audio):
+        self.conn.send_bytes(np.ascontiguousarray(audio, np.float32).tobytes())
+        while not self.conn.poll(1.0):                               # waiting here holds nothing: the publisher runs freely
+            if not self.p.is_alive(): raise RuntimeError("SoulX process died")
+        m = self.conn.recv()
+        if m[0] != "ok": raise RuntimeError("SoulX process: " + str(m[1]))
+        a = np.ndarray(m[1], np.uint8, buffer=self.shm.buf).copy()
+        return [a[i] for i in range(a.shape[0])]
+
+
+def _pip_proc_main(conn, shm_name, kind, face_img, rdir):
+    """the child: load the renderer (Maya's file, unchanged), then draw one piece per request"""
+    try:
+        from multiprocessing import shared_memory
+        shm = shared_memory.SharedMemory(name=shm_name)
+        if kind == "fake": R = FakeRenderer()
+        elif kind == "gilhog": R = _GilHog()
+        else:
+            os.environ.setdefault("SHIM_FACE", face_img); sys.path.insert(0, rdir)
+            from flashhead_renderer import Renderer
+            R = Renderer()
+        conn.send(("ready", None))
+    except Exception as e:
+        conn.send(("error", repr(e)[:300])); return
+    while True:
+        try: b = conn.recv_bytes()
+        except EOFError: return                                      # the face server is gone
+        try:
+            a = np.ascontiguousarray(np.asarray(R.render(np.frombuffer(b, np.float32).copy()), np.uint8))
+            np.ndarray(a.shape, np.uint8, buffer=shm.buf)[:] = a; conn.send(("ok", a.shape))
+        except Exception as e: conn.send(("error", repr(e)[:300]))
+
+
+class _GilHog:
+    """test stand-in only (test/nova_face_intro_test.py): a renderer that holds the interpreter in two long single calls
+    (about 0.1 s each, nothing else in this process can run meanwhile) while it "draws" a piece that has sound in it"""
+    def render(self, audio):
+        if len(audio) and float(np.max(np.abs(audio))) > 1e-4:
+            if not getattr(self, "n", 0):
+                t = time.time(); sum(range(1000000)); self.n = int(1000000 * 0.1 / max(1e-4, time.time() - t))   # one call of about 0.1 s
+            t0 = time.time()
+            for _ in range(2):
+                sum(range(self.n)); time.sleep(0.002)                 # ONE C call: the interpreter is not released inside it
+            time.sleep(max(0.0, 0.29 - (time.time() - t0)))
+        else: time.sleep(0.29)
+        return [np.zeros((512, 512, 3), np.uint8)] * CHUNK
+
+
 class Dual:
     """the two faces, one active. mode 'wide' = Ditto, 'pip' = SoulX."""
     def __init__(self, soulx, ditto):
@@ -168,7 +247,8 @@ def make_renderer():
         d = DittoRenderer()                                       # first: Ditto must be up before SoulX takes the GPU memory
         os.environ.setdefault("SHIM_FACE", FACE_IMG)
         sys.path.insert(0, E("FACE_RENDERER_DIR", "/opt/maya-ops/lt"))
-        if E("FACE_PIP_RENDERER", "flashhead") == "fake": s_ = FakeRenderer()
+        if E("FACE_PIP_PROC", "0") == "1": s_ = ProcRenderer(E("FACE_PIP_RENDERER", "flashhead"))   # INTRO C: SoulX in its own process
+        elif E("FACE_PIP_RENDERER", "flashhead") == "fake": s_ = FakeRenderer()
         else:
             from flashhead_renderer import Renderer
             s_ = Renderer()
@@ -485,6 +565,7 @@ class _RecWriter:
 # settings FACE_WIDE_SMOOTH gave the Ditto track), each picture stamped on the publish clock (as FACE_WIDE_TS). A page
 # that never asks never sees this track. FACE_INTRO_BITRATE 3000000 = the value the code above always meant to set.
 INTRO_TS = E("FACE_INTRO_TS", "1") == "1"
+PIP_CATCHUP = E("FACE_PIP_CATCHUP", "0") == "1"
 PIP_TAIL_KEEP = int(E("FACE_PIP_TAIL_KEEP", "3"))     # [CLI-FILL] 3 pictures (0.12 s) of the silent tail are kept: her mouth closes before the next piece
 async def intro_track(on):
     from livekit import rtc
@@ -620,6 +701,11 @@ async def publisher():
             dt = t0 + i / FPS - loop.time()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
+            elif PIP_CATCHUP and mode == "pip" and S.get("pip_sess"):
+                # INTRO C (FACE_PIP_CATCHUP=1, default 0): a late step is CAUGHT UP (the next steps go out without a wait), never
+                # dropped from the clock - her voice keeps its true speed. Her close-up pictures carry their own time stamps,
+                # so the browser still shows them evenly. Only for a page that asked for the intro face.
+                if dt < -PUB_STEADY_S: S["pip_catchups"] = S.get("pip_catchups", 0) + 1
             elif PUB_STEADY and dt < -PUB_STEADY_S:                # NOVA-AUDIT: behind by > 2 frames -> re-anchor, never burst
                 t0 = loop.time() - i / FPS; S["pub_reanchors"] += 1
             if dt < -0.02: S["pub_late_frames"] += 1; S["pub_max_lag_ms"] = max(S["pub_max_lag_ms"], round(-dt * 1000))
@@ -739,7 +825,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
-            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),

@@ -9,6 +9,8 @@ What it checks (2026-12-03 job 1):
   2. THE HOLE: her opener word (0.30 s) arrives, the rest of the sentence 0.35 s later (the two holes measured on the pods).
      Silence heard between the opener and the rest, on what the publisher sent: before (FACE_PIP_TAIL_KEEP=99 = never cut)
      and after (default).
+  3. HER VOICE TOO SLOW: a renderer that holds the interpreter while it draws a talking piece, inside the face server
+     against in its own process (FACE_PIP_PROC=1) - how long the publisher takes to send a 6 s line.
 Run: python3 -I test/nova_face_intro_test.py"""
 import asyncio, importlib.util, os, sys, time, types, threading
 import numpy as np
@@ -117,6 +119,33 @@ async def scenario(tail_keep):
     return out
 
 
+async def speed(proc, catchup):
+    """job 1 (her voice played too slowly): a renderer that holds the interpreter while it draws a talking piece - inside the
+    face server (as SoulX ran) or in its own process (FACE_PIP_PROC=1). Her 6 s line: how long does the publisher take to send it?"""
+    rec = {"video": {}, "audio": [], "tracks": {}, "log": []}
+    fake_livekit(rec)
+    os.environ.update({"FACE_OUT": "/tmp/nf_intro_test", "FACE_START_FULL": "1", "FACE_WAIT_MS": "120", "FACE_PUB_STEADY": "1", "FACE_PIP_TAIL_KEEP": "3", "FACE_RENDERER": "dual",
+                       "FACE_PIP_PROC": "1" if proc else "0", "FACE_PIP_CATCHUP": "1" if catchup else "0", "FACE_PIP_RENDERER": "gilhog"})
+    if proc:                                                         # the child process imports the face server by its own name
+        sys.path.insert(0, os.path.join(HERE, "..", "tools", "pod")); sys.modules.pop("nova_face", None); m = importlib.import_module("nova_face")
+    else:
+        spec = importlib.util.spec_from_file_location("nova_face_s%d%d" % (proc, catchup), os.path.join(HERE, "..", "tools", "pod", "nova_face.py"))
+        m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    soulx = m.ProcRenderer("gilhog") if proc else m._GilHog()
+    D = m.Dual(soulx, types.SimpleNamespace(reset=lambda: None, samples=6400, chunk=10)); D.mode = "pip"
+    threading.Thread(target=m.render_loop, args=(D,), daemon=True).start()
+    pub = asyncio.ensure_future(m.publisher()); q = lambda **k: types.SimpleNamespace(query=k)
+    await asyncio.sleep(1.5); await m.face_mode(q(m="pip", intro="1", fast="1")); await asyncio.sleep(2.0)
+    n0 = len(rec["audio"]); line = (0.2 * np.sin(np.arange(6 * m.SR) * 0.2)).astype(np.float32); t = time.time()
+    with m.lock: m.voice_arrived(t, len(line)); m.pending.append([line, t])
+    m.have_speech.set(); await asyncio.sleep(10.5)
+    A = rec["audio"][n0:]; on = [k for k, (_, a) in enumerate(A) if np.abs(a).max() > 300]
+    span = A[on[-1]][0] - A[on[0]][0] + 0.04; st = m.stats(); pub.cancel()
+    if proc: soulx.close()
+    return {"published_s": round(len(on) * 0.04, 2), "took_s": round(span, 2), "ratio": round(span / (len(on) * 0.04), 2), "late_steps": st["pub_by_face"].get("pip", {}).get("late"),
+            "max_lag_ms": st["pub_by_face"].get("pip", {}).get("max_lag_ms"), "reanchors": st["pub_reanchors"], "catchups": st["pip_catchups"], "error": st["error"]}
+
+
 def main():
     fail = 0
     before = asyncio.run(scenario(99)); after = asyncio.run(scenario(3))
@@ -135,6 +164,11 @@ def main():
     check(worst_a <= 320 and a["tail_cuts"] >= 1, "after: the longest silence inside her line is %d ms (tail cuts %d)" % (worst_a, a["tail_cuts"]))
     check(abs(a["voiced_ms"] - before["voiced_ms"]) <= 40, "no voice lost by the cut (%d ms vs %d ms)" % (a["voiced_ms"], before["voiced_ms"]))
     check(not a["error"], "no face server error: %r" % a["error"])
+    s_in = asyncio.run(speed(False, False)); s_cu = asyncio.run(speed(False, True)); s_pr = asyncio.run(speed(True, True))
+    for name, r in (("renderer inside the face server (as SoulX ran)", s_in), ("inside + catch-up", s_cu), ("renderer in its own process + catch-up (FACE_PIP_PROC=1 FACE_PIP_CATCHUP=1)", s_pr)): print(name, r)
+    check(s_in["ratio"] >= 1.04 and s_in["reanchors"] >= 3, "the stand-in shows the fault: her 6 s line takes x%.2f as long to send" % s_in["ratio"])
+    check(s_cu["ratio"] <= 1.03, "catch-up alone: x%.2f (true speed on average, the stalls remain: max lag %s ms)" % (s_cu["ratio"], s_cu["max_lag_ms"]))
+    check(s_pr["ratio"] <= 1.02 and (s_pr["max_lag_ms"] or 0) <= 60 and not s_pr["error"], "own process: x%.2f, max lag %s ms, late steps %s" % (s_pr["ratio"], s_pr["max_lag_ms"], s_pr["late_steps"]))
     print("RESULT", "FAIL" if fail else "PASS"); sys.exit(1 if fail else 0)
 
 

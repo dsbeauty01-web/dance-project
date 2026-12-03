@@ -266,6 +266,9 @@ if [ "${NF_CAP_TEST:-0}" = 1 ]; then
   stage "cap: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
 fi
 cd $R/tools/pod
+# NF_FACEFIX=1 (2026-12-03 job 1, default 0 = this boot unchanged): the SoulX face is drawn in its own process and a late
+# publish step is caught up - her voice on the SoulX face plays at its true speed (tools/pod/nova_face.py ProcRenderer).
+[ "${NF_FACEFIX:-0}" = 1 ] && export FACE_PIP_PROC=1 FACE_PIP_CATCHUP=1 && stage "facefix: SoulX in its own process, catch-up on"
 FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
   setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done
