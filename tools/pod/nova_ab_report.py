@@ -84,12 +84,14 @@ def run(tag):
     for k in M["kids"]:
         end = k["t_start_ms"] + k["last_word_s"] * 1000
         nxt = next((x["t_start_ms"] for x in M["kids"] if x["t_start_ms"] > k["t_start_ms"]), game + 15000)
+        kw = (t >= k["t_start_ms"]) & (t <= end)
+        over = bool(kw.sum() and float((v[kw] > 0.01).mean()) > 0.10)      # her live voice was playing while he spoke: he talked into her line
         i = np.where((t > end) & (v > 0.01) & (t < nxt))[0]
-        snd = float(t[i[0]]) if len(i) else None
+        snd = float(t[i[0]]) if (len(i) and not over) else None
         lips = lips_after(t, m, thr, snd - 500) if (snd and thr) else None
         hum = next((h for h in hums if end - 500 < h[0] < (snd or nxt)), None)
         logv = next((x for x in hv if end < x < nxt), None)
-        res["turns"].append({"wav": k["wav"], "step": k["step"], "kid_end_to_first_sound_ms": round(snd - end) if snd else None,
+        res["turns"].append({"wav": k["wav"], "step": k["step"], "over_her": over, "kid_end_to_first_sound_ms": round(snd - end) if snd else None,
                              "kid_end_to_page_her_voice_ms": round(logv - end) if logv else None,
                              "kid_end_to_first_lips_ms": round(lips - end) if lips else None, "lips_minus_voice_ms": round(lips - snd) if (lips and snd) else None,
                              "hum": hum[1] if hum else None, "kid_end_to_hum_ms": round(hum[0] - end) if hum else None})
@@ -134,16 +136,23 @@ def main():
     for r in R:
         if "error" in r: print(f"| {r['tag']} | ERROR {r['error']} | | | | |"); continue
         for x in r["turns"]:
+            if x["over_her"]: print(f"| {r['tag']} | {x['wav']} ({x['step']}) | not counted: he spoke inside a pause of hers, she was still talking | | | - |"); continue
             print(f"| {r['tag']} | {x['wav']} ({x['step']}) | {x['kid_end_to_first_sound_ms']} ms | {x['kid_end_to_first_lips_ms']} ms | {x['lips_minus_voice_ms']} ms | {(x['hum'] or '-') + (' at +%d ms' % x['kid_end_to_hum_ms'] if x['hum'] else '')} |")
     print()
     print("| arm | turns | first sound median (min-max) | first lips median | lips - voice per turn (median) | lips - voice, all her lines (median, n) | late chunks | underruns | voice holes (mid-line) | voice arrives -> on air p50 |\n|---|---|---|---|---|---|---|---|---|---|")
     for arm in ("A", "B", "C"):
         rr = [r for r in R if r.get("arm") == arm and "error" not in r]
-        T = [x for r in rr for x in r["turns"]]; s = [x["kid_end_to_first_sound_ms"] for x in T if x["kid_end_to_first_sound_ms"] is not None]
+        T = [x for r in rr for x in r["turns"] if not x["over_her"]]; s = [x["kid_end_to_first_sound_ms"] for x in T if x["kid_end_to_first_sound_ms"] is not None]
         hl = [y for r in rr for y in r["her_lines"]]; a2p = [y for r in rr for y in r["arrive_to_publish_ms"]]
         late = sum((r["server"].get("wide_chunks_late" if arm == "A" else "pip_chunks_late") or 0) for r in rr)
         print(f"| {arm} | {len(T)} | {med(s)} ms ({min(s) if s else None}-{max(s) if s else None}) | {med([x['kid_end_to_first_lips_ms'] for x in T])} ms | {med([x['lips_minus_voice_ms'] for x in T])} ms | {med(hl)} ms, n={len(hl)} | {late} | "
               f"{sum((r['server'].get('underruns') or 0) for r in rr)} | {sum((r['server'].get('voice_holes') or 0) for r in rr)} ({sum((r['server'].get('voice_holes_midline') or 0) for r in rr)}) | {med(a2p)} ms (n={len(a2p)}) |")
+    print()
+    print("| arm | replies on the pod clock | detector -> her voice reaches the face | -> first voiced picture on air | -> the browser plays her voice | face engine part (reaches face -> on air), median (min-max) |\n|---|---|---|---|---|---|")
+    for arm in ("A", "B", "C"):
+        pc = [y for r in R if r.get("arm") == arm and "error" not in r for y in r["pod_clock_from_detector_ms"] if y["render_voiced"] is not None]
+        eng = [y["pub_voiced"] - y["render_voiced"] for y in pc]
+        print(f"| {arm} | {len(pc)} | {med([y['render_voiced'] for y in pc])} ms | {med([y['pub_voiced'] for y in pc])} ms | {med([y['page_her_voice'] for y in pc])} ms | {med(eng)} ms ({min(eng) if eng else None}-{max(eng) if eng else None}) |")
     print()
     for r in R:
         if "error" in r: continue

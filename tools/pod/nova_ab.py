@@ -25,9 +25,15 @@ PHR = os.environ.get("AB_PHRASES", os.path.join(HERE, "..", "..", "test", "phras
 LANG = "en"
 # the hear rig's own scenarios (test/hear_rig/lead_scenarios.sh "normal"), and a talkative child: three long turns in a row
 SC = {"normal": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:yes_i_love_dancing;LIGHT:hit:3",
-      "talky": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:my_dog_max;LIGHT:open:1.5:i_like_hiphop;LIGHT:hit:6"}
+      "talky": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:my_dog_max;LIGHT:open:1.5:i_like_hiphop;LIGHT:hit:6",
+      # run 1 (pod 7od0u7lx724bgf): with the rig's 0.6-0.7 s the stand-in child spoke inside a PAUSE of her line in 7 of 12
+      # CHAT/LIGHT turns (her pauses were up to 1.76 s) - not a clean "child stops -> she answers" sample. "clean" waits
+      # 1.8 s of her silence [CLI-FILL: just over the longest pause measured]. "hums": four long turns in one intro, for
+      # the listening-sound rule (never two turns in a row).
+      "clean": "NAME:open:1.8:hi_im_shuki;CHAT:open:1.8:yes_i_love_dancing;LIGHT:hit:3",
+      "hums": "NAME:open:1.8:hi_im_shuki;CHAT:open:1.8:my_dog_max;LIGHT:open:1.8:i_like_hiphop;LIGHT:open:1.8:yes_i_love_dancing;LIGHT:open:1.8:my_dog_max;LIGHT:hit:2"}
 PLAN = [x for x in os.environ.get("AB_PLAN", "A:normal,B:normal,C:normal,A:talky,B:talky,C:talky,A:normal,B:normal,C:normal").split(",") if x]
-CAP_S = float(os.environ.get("AB_RUN_CAP_S", "150"))
+CAP_S = float(os.environ.get("AB_RUN_CAP_S", "170"))
 GAME_S = float(os.environ.get("AB_GAME_S", "9"))                         # how far into the game an intro run goes (the step back + the tile)
 
 # per animation frame: her voice level (the bridge's analyser on the sound actually playing) and the mouth motion of
