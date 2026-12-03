@@ -17,7 +17,7 @@ window shows). Late chunks / underruns / voice holes = the face server's own cou
 import json, os, re, sys, glob
 import numpy as np
 
-D = sys.argv[1]
+DIRS = sys.argv[1:]; D = DIRS[0]
 
 
 def load(tag): return json.load(open(os.path.join(D, f"ab-{tag}-page.json")))
@@ -126,12 +126,15 @@ def med(xs):
 
 
 def main():
-    tags = sorted(os.path.basename(p)[3:-10] for p in glob.glob(os.path.join(D, "ab-*-page.json")))
+    global D
     R = []
-    for tg in tags:
-        try: R.append(run(tg))
-        except Exception as e: R.append({"tag": tg, "arm": tg[0], "error": repr(e)[:200]})
-    json.dump(R, open(os.path.join(D, "ab_report.json"), "w"), indent=1)
+    for D in DIRS:                                                     # one or more pods' evidence folders
+        pod = os.path.basename(os.path.normpath(D)).replace("go-", "")[:6]
+        for tg in sorted(os.path.basename(p)[3:-10] for p in glob.glob(os.path.join(D, "ab-*-page.json"))):
+            try: r = run(tg)
+            except Exception as e: r = {"tag": tg, "arm": tg[0], "error": repr(e)[:200]}
+            r["tag"] = tg + "@" + pod; R.append(r)
+    json.dump(R, open(os.path.join(DIRS[0], "ab_report.json"), "w"), indent=1)
     print("| run | child line | child stops -> her first sound | -> first moving lips | lips - voice | listening sound |\n|---|---|---|---|---|---|")
     for r in R:
         if "error" in r: print(f"| {r['tag']} | ERROR {r['error']} | | | | |"); continue

@@ -18,3 +18,23 @@
 | 2026-12-02 11:08 | 6nnlp7fbmipcrp | ? | - | never ready (14 min) |
 | 2026-12-02 11:16 | 3wsrrb1566m3jn | boot (watchdog 60 min) nproc=32  | p95 150.8 ms, late 0/114, underruns 3 | OK |
 | 2026-12-03 08:13 | aljlctowvj7cxt | boot (watchdog 70 min) nproc=32  | see docs/NOVA-CAPACITY-2026-12-03.md | capacity test done |
+| 2026-12-03 08:33 | cqyngh3jyuvmn9 | boot (watchdog 60 min) nproc=48 1360000 100000 | see docs/NOVA-CAPACITY-2026-12-03.md | capacity test done |
+| 2026-12-03 08:55 | 7od0u7lx724bgf | boot (watchdog 75 min) nproc=32  | p95 72.8 ms, late 0/117, underruns 0 | OK (intro A/B done) |
+| 2026-12-03 09:29 | 3hz6rxz24xvttj | boot (watchdog 70 min) nproc=32  | p95 64.5 ms, late 0/121, underruns 0 | OK (intro A/B done) |
+
+## 2026-12-03 speed + cost work (docs/NOVA-SPEED-COST-PLAN-2026-12-03.md) - every pod of that work
+
+RunPod Secure RTX 4090 at 0.89 USD/h. Minutes = the launcher's own count at "closing pod"; the pod lives 1-4 minutes
+longer while its files are pulled, which is in the cost. Another agent's pods ran on the same account during pods 2 and
+4, so the balance drop over those is not this work's alone; their cost is minutes x rate.
+
+| pod | launcher minutes | cost USD | how the cost was read | what it proved |
+|---|---|---|---|---|
+| aljlctowvj7cxt | 20.9 | 0.32 | balance 15.48 -> 15.16, nothing else running | capacity run 1: SoulX N=1,2 (and threads 2-4), Ditto N=1-4 shared and as separate servers |
+| cqyngh3jyuvmn9 | 17.3 | about 0.27 | 18.3 min x 0.89 (balance fell 0.76 with the other agent's pods) | capacity run 2: SoulX N=3 (Ditto loaded) and N=4 (Ditto stopped), same-instant and spread |
+| 7od0u7lx724bgf | 21.1 | 0.42 | balance 14.39 -> 13.97, nothing else running | intro A/B run 1: 9 intro runs + a whole game on A and on B; the default (A) proof passed |
+| 3hz6rxz24xvttj | 27.1 | about 0.46 | 31 min x 0.89 (balance fell 0.95 with the other agent's pods) | intro A/B run 2: 14 intro runs with clean turns + the 4-long-turn listening-sound run + a whole game on A and on B |
+
+Total for this work: about 1.47 USD (cap 6.00; the account balance fell 15.48 -> 13.00 = 2.47 USD over the same time,
+the rest is the other agent's pods and the volume's storage). All four pods were deleted by id and confirmed gone.
+
