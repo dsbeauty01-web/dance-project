@@ -294,10 +294,11 @@ cd $R/tools/pod
 # that never slept (FACE_NOSPIN), and her voice now goes to the SDK's real-time queue a piece at a time, ahead of the
 # pictures (FACE_PIP_AHEAD) - its speed no longer depends on the picture loop. This replaces the catch-up + 120 ms cushion
 # (FACE_PIP_CATCHUP, still in the file, no longer switched on). FACE_AHEAD_VIDEO_LAG_MS: her pictures follow their voice by
-# this much. 40 ms MEASURED (pod oq2sab509aooma, 5 intro runs at 40 / 80 / 120 ms: lips = lag - about 45 ms in the browser;
-# 40 puts her lips level with her voice, a touch early - the side the eye forgives; docs/NOVA-INTRO-AB-2026-12-03.md "finish"). With NF_MULTI the same flags go to every
+# this much. 60 ms MEASURED: 9 intro runs on pods oq2sab509aooma and ar0ctugv5fbpck at 40 / 80 / 120 ms - in the browser her
+# lips came (lag - 70 ms) after her voice, median (from lag - 20 to lag - 180: the browser plays the two tracks on its own
+# buffers). 60 puts the lips about 10 ms before the voice, the side the eye forgives. docs/NOVA-INTRO-AB-2026-12-03.md "finish". With NF_MULTI the same flags go to every
 # seat's face server (tools/pod/nova_multi.py).
-[ "${NF_FACEFIX:-0}" = 1 ] && export FACE_PIP_PROC=1 FACE_NOSPIN=1 FACE_PIP_PREP=1 FACE_PIP_AHEAD=1 FACE_AHEAD_VIDEO_LAG_MS=${FACE_AHEAD_VIDEO_LAG_MS:-40} && stage "facefix: SoulX in its own process, no spinning wait, voice ahead of the pictures (picture lag ${FACE_AHEAD_VIDEO_LAG_MS} ms)"
+[ "${NF_FACEFIX:-0}" = 1 ] && export FACE_PIP_PROC=1 FACE_NOSPIN=1 FACE_PIP_PREP=1 FACE_PIP_AHEAD=1 FACE_AHEAD_VIDEO_LAG_MS=${FACE_AHEAD_VIDEO_LAG_MS:-60} && stage "facefix: SoulX in its own process, no spinning wait, voice ahead of the pictures (picture lag ${FACE_AHEAD_VIDEO_LAG_MS} ms)"
 FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
   setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done

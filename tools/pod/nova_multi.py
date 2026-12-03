@@ -63,7 +63,7 @@ def face_up(k):
     # the intro C fix - its SoulX draws in its OWN process (still one renderer per seat: the same GPU memory), the waiting
     # loop sleeps, and her voice goes out ahead of the pictures. Same values as the one-child boot (tools/pod/nova_final_pod.sh).
     if E("NF_FACEFIX", "0") == "1":
-        env.update({"FACE_PIP_PROC": "1", "FACE_NOSPIN": "1", "FACE_PIP_PREP": "1", "FACE_PIP_AHEAD": "1", "FACE_AHEAD_VIDEO_LAG_MS": E("FACE_AHEAD_VIDEO_LAG_MS", "40")})
+        env.update({"FACE_PIP_PROC": "1", "FACE_NOSPIN": "1", "FACE_PIP_PREP": "1", "FACE_PIP_AHEAD": "1", "FACE_AHEAD_VIDEO_LAG_MS": E("FACE_AHEAD_VIDEO_LAG_MS", "60")})
     t = time.time(); before = gpu()
     FACES[k] = subprocess.Popen([PY, "-u", os.path.join(HERE, "nova_face.py")], env=env, stdout=open(os.path.join(OUT, f"face_s{k}.log"), "ab"), stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, start_new_session=True)
