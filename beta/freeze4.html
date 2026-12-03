@@ -1573,7 +1573,10 @@ async function begin(){
     /* INTRO A/B: the pod draws the SoulX face only when asked (a dual pod starts on the Ditto body) - ask until its picture flows */
     if (INTROFACE && bridgeState().ws && performance.now() - faceAsk > 1500){ faceAsk = performance.now(); introFace(true, FLAG('introfast'), FLAG('introfast') && FLAG('lines')); log('introface', 'asked the pod for her SoulX face in the intro' + (FLAG('introfast') ? ' (introfast)' : '')); }
     if (wide.state.live){ dual = true; faceOk = true; break; }
-    if (face.state.live && !bridgeState().wide){ faceOk = true; break; }
+    /* MERGE 2026-12-03 (intro C on a multi seat, pod fsn83fo0noo1cz): a seat's pod has no Ditto body, so this line took the tile's
+       track as "a face-only pod" 1.4 s before her close-up track arrived and the intro ran without her close-up (attach
+       dual:false). An intro-face page waits for the picture it asked for; if it never comes the red banner says so below. */
+    if (face.state.live && !bridgeState().wide && !INTROFACE){ faceOk = true; break; }
     await sleep(200);
   }
   if (faceOk) log('nova-picture', JSON.stringify({ wide: dual, frames: dual ? wide.state.frames : face.state.frames, hidden: document.body.dataset.gate === 'nova' }));
