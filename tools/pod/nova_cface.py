@@ -38,6 +38,8 @@ def post_wav(a):
 
 
 def load_line():
+    if not os.path.isfile(LINE):                                         # the boot makes it with ffmpeg; no ffmpeg = a broken boot
+        print("cface FAILED: her recorded line is missing:", LINE, flush=True); sys.exit(3)
     with wave.open(LINE) as w: a = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768
     on = np.where(np.abs(a) > 0.02)[0]                                   # from her first sound
     return a[max(0, on[0] - 160):] if len(on) else a
@@ -50,9 +52,20 @@ def main():
         b = F.browser(p); ctx, pg, logs = F.page_of(b)
         html = open(os.path.join(REPO, "test", "closeup_harness.html"), "rb").read()
         pg.route("**/test/closeup_harness.html*", lambda route, req: route.fulfill(status=200, body=html, headers={"Content-Type": "text/html"}))
-        mark = lambda w: (pg.evaluate("w => window.H.mark(w)", w), R["phases"].append([round(time.time() - R["t0"], 2), w]), print(w, flush=True))
+        def mark(w):
+            R["phases"].append([round(time.time() - R["t0"], 2), w]); print(w, flush=True)
+            try: pg.evaluate("w => window.H.mark(w)", w)
+            except Exception as e: print("mark failed:", str(e)[:120], flush=True)
         R["face_before"] = get("/")
-        pg.goto(BASE + "/test/closeup_harness.html?live=1"); time.sleep(4)
+        pg.goto(BASE + "/test/closeup_harness.html?live=1")
+        try: pg.wait_for_function("window.H && window.H.m.marks.some(x => String(x[1]).startsWith('room joined') || String(x[1]).startsWith('LIVE ERROR'))", timeout=20000)
+        except Exception as e: print("the check page did not come up:", str(e)[:120], "| console:", logs[-6:], flush=True)
+        R["page_up"] = pg.evaluate("() => window.H ? window.H.m.marks : null"); print("page:", R["page_up"], flush=True)
+        if not R["page_up"] or any(str(x[1]).startswith("LIVE ERROR") for x in R["page_up"]):
+            F.shot(pg, "cface-page-not-up.png")
+            with open(os.path.join(OUT, "cface-console.log"), "w") as fh: fh.write("\n".join(logs) + "\n")
+            b.close(); print("cface FAILED: the check page did not join the room", flush=True); sys.exit(3)
+        time.sleep(2)
         rec = F.recorder_start(os.path.join(OUT, "cface.mp4")); time.sleep(1)
         # 1a) the game tile's own track, as a default page gets it in the game (no intro=): the "before" in this browser
         R["mode_pip"] = get("/face_mode?m=pip"); mark("face_mode pip (default page, game)"); time.sleep(14)

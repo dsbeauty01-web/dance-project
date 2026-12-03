@@ -131,6 +131,8 @@ def one_machine():
     speed = None
     while time.time() - POD["t0"] < 14 * 60:                                   # 1) READY = the pod measured its own speed
         st = stages()
+        if "google-chrome: command not found" in st:                            # 2026-12-03 pod cmey7h4nbq7wx9: the package install failed (a lock on the
+            machine_row("boot broken (no Chrome installed)", "-"); kill_pod("BROKEN BOOT: Chrome was not installed -- another machine"); return 5   # shared cache): no proof can run
         m = re.search(r"speed: (\{[^\n]*\})", st)
         if m:
             try: speed = json.loads(m.group(1).replace("'", '"'))

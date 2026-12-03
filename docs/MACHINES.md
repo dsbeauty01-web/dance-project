@@ -39,3 +39,4 @@ Total for this work: about 1.47 USD (cap 6.00; the account balance fell 15.48 ->
 the rest is the other agent's pods and the volume's storage). All four pods were deleted by id and confirmed gone.
 
 | 2026-12-03 10:27 | u35nb3jok9ognu | boot (watchdog 50 min) nproc=32  | p95 145.8 ms, late 0/117, underruns 1 | OK (intro C picture check done) |
+| 2026-12-03 10:35 | cmey7h4nbq7wx9 | boot (watchdog 52 min) nproc=32  | p95 106.7 ms, late 0/15, underruns 0 | OK (intro C picture check done) |

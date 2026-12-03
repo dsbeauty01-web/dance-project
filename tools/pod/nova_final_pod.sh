@@ -141,6 +141,10 @@ if [ $AE != 0 ] || ! command -v Xvfb >/dev/null || ! command -v ffmpeg >/dev/nul
 # update), retries downloads, and asks only for what the proof needs.
 if ! command -v Xvfb >/dev/null; then
   mkdir -p /root/apt-off; mv /etc/apt/sources.list.d/* /root/apt-off/ 2>/dev/null
+  # pod cmey7h4nbq7wx9 2026-12-03: all three tries died in seconds on "Could not get lock /nfb/nova-fastboot/debcache/archives"
+  # (the package cache lives on the shared volume; another pod on the account was installing at that moment) -> no Xvfb, no
+  # ffmpeg, no Chrome, the check could not run. The third try now uses this machine's own package cache (mirrors, 60-90 s).
+  rm -f /etc/apt/apt.conf.d/99nova-debcache
   timeout 600 bash -c "rm -f /var/lib/dpkg/lock* /var/lib/apt/lists/lock; dpkg --configure -a; apt-get -o Acquire::Retries=5 update; apt-get -o Acquire::Retries=5 install -y --no-install-recommends xvfb pulseaudio fonts-dejavu-core $NFB_APT" > $OUT/apt3.log 2>&1
   stage "apt try 3 done $? xvfb=$(command -v Xvfb) | $(grep -E '^(E:|W:)' $OUT/apt3.log | head -3 | tr '\n' ' ' | cut -c1-200)"
 fi
