@@ -3,6 +3,7 @@
 
   arm A = today: the intro talk on her live Ditto body            (page default)
   arm B = ?introface=1: the intro talk on the big SoulX face      (page flag introface)
+  arm C = B + &introfast=1: the SoulX face leaves its idle piece the moment her words are ready (experimental)
 
 The real page in the pod's own Chrome, the real brain, the real face server. The child = recorded lines (test/phrases)
 played into the page's microphone by the same stand-in the proof uses (nova_final_proof.KIDMIC), with the hear rig's
@@ -25,7 +26,7 @@ LANG = "en"
 # the hear rig's own scenarios (test/hear_rig/lead_scenarios.sh "normal"), and a talkative child: three long turns in a row
 SC = {"normal": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:yes_i_love_dancing;LIGHT:hit:3",
       "talky": "NAME:open:0.6:hi_im_shuki;CHAT:open:0.7:my_dog_max;LIGHT:open:1.5:i_like_hiphop;LIGHT:hit:6"}
-PLAN = [x for x in os.environ.get("AB_PLAN", "A:normal,B:normal,A:talky,B:talky,A:normal,B:normal").split(",") if x]
+PLAN = [x for x in os.environ.get("AB_PLAN", "A:normal,B:normal,C:normal,A:talky,B:talky,C:talky,A:normal,B:normal,C:normal").split(",") if x]
 CAP_S = float(os.environ.get("AB_RUN_CAP_S", "150"))
 GAME_S = float(os.environ.get("AB_GAME_S", "9"))                         # how far into the game an intro run goes (the step back + the tile)
 
@@ -84,7 +85,7 @@ def intro_run(p, tag, arm, scen):
     if os.environ.get("NF_REC_PROOF") == "1": ctx.add_init_script("window.__SYNTH_MEDIA = 1;")
     ctx.add_init_script(P.KIDMIC); ctx.add_init_script(PROBE)
     url = (f"{BASE}/beta/freeze4?replay={os.environ.get('NF_PROOF_REPLAY', 'own-right-up,frozen-body,dance-hype,still-sway')}&rounds=2&checked=1&facewait=40&lang={LANG}"
-           + P.PAGE_EXTRA + "&shrug=off&rec=0" + ("&introface=1" if arm == "B" else ""))
+           + P.PAGE_EXTRA + "&shrug=off&rec=0" + ("&introface=1" if arm in ("B", "C") else "") + ("&introfast=1" if arm == "C" else ""))
     meta = {"tag": tag, "arm": arm, "scenario": scen, "url": url.replace(BASE, ""), "rtlk0": fsize("rtlk.log"), "face0": fsize("face.log"), "t_wall0": time.time(), "face_before": face_stats()}
     pg.goto(url); time.sleep(3)
     rec = F.recorder_start(os.path.join(OUT, f"ab-{tag}.mp4")); t_rec = time.time(); time.sleep(1.5)

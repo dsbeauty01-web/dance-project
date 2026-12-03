@@ -463,6 +463,10 @@ class _RecWriter:
     def wait(self, t=None): return self.p.wait(t)
 
 
+def _speech_ready():
+    with lock: return bool(ready) and bool(ready[0]["speech"]) and ready[0]["mode"] == "pip"
+
+
 async def publisher():
     from livekit import rtc, api
     import cv2
@@ -531,7 +535,7 @@ async def publisher():
         PUB["due"] = time.time() + (len(ch["frames"]) if ch else 4) / FPS
         if ch is None:                                  # renderer late: hold the last frame, silence — never a black frame
             S["underruns"] += 1
-            m = S["mode"] if DUAL else "pip"; n = (1 if S.get("bursting") else 4) if m == "wide" else CHUNK
+            m = S["mode"] if DUAL else "pip"; n = (1 if S.get("bursting") else 4) if m == "wide" else (4 if S.get("pip_fast") else CHUNK)
             lf = last[m] if last[m] is not None else (S.get("pip_first", np.zeros((512, 512, 3), np.uint8)) if m == "pip" else None)
             _hold = "last"
             if last_speech[m] and closed[m] is not None and E("FACE_UNDERRUN_CLOSED", "0") == "1":
@@ -552,6 +556,8 @@ async def publisher():
             last_speech[mode] = bool(ch["speech"])
             if not ch["speech"]: closed[mode] = ch["frames"][-1]
         for k in range(len(ch["frames"])):
+            if S.get("pip_fast") and mode == "pip" and k >= 2 and not ch["speech"] and _speech_ready():
+                S["pip_fast_cuts"] = S.get("pip_fast_cuts", 0) + 1; break      # INTRO A/B introfast: her words are ready - leave the idle piece now
             dt = t0 + i / FPS - loop.time()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
@@ -664,7 +670,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
-            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "render_ms_max": round(r[-1], 1) if r else None,
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
@@ -690,6 +696,11 @@ async def face_mode(req):
     # INTRO A/B (2026-12-03, page flag `introface`): &intro=1 = the SoulX face is drawing the intro / ending talk (not the
     # game's tile). Bookkeeping only: the speed trace lines and the per-face arrival numbers. No intro= given = as before.
     if "intro" in req.query or m == "wide": S["pip_intro"] = (m == "pip" and req.query.get("intro") == "1")
+    # &fast=1 (page flag `introfast`, default off; only with intro=1): the SoulX face is drawn in 0.96 s pieces, so her first
+    # word used to wait for the idle piece on air to end (0 to 0.96 s), or for a whole held piece after an underrun. Fast:
+    # the publisher leaves an IDLE piece the moment a speech piece is ready, and an underrun holds 4 frames, not 24.
+    # [CLI-FILL] cut not before the 2nd frame of the idle piece; hold 4 frames = the wide face's own underrun step. Not judged by eye yet.
+    S["pip_fast"] = bool(S["pip_intro"] and req.query.get("fast") == "1")
     if m != S["mode"]:
         with lock:                                   # chunks of the old face not yet published are dropped (≤ 1 chunk)
             for c in list(ready):

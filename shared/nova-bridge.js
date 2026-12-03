@@ -220,7 +220,9 @@ export function novaFact(move) { if (move) send({ type: 'nova-fact', move }); } 
 // 2026-12-03 INTRO A/B (page flag `introface`, default off; docs/NOVA-SPEED-COST-PLAN-2026-12-03.md): the page asks the pod to
 // draw the intro and ending TALK with the SoulX face instead of the Ditto body. The brain forwards it to the face server
 // (pod/rt_lk.py "intro-face" -> nova_face.py /face_mode?m=pip&intro=1). A page that never calls this gets today's faces.
-export function introFace(on = true) { send({ type: 'intro-face', on: !!on }); }
+// fast (page flag `introfast`, default off): the face server shortens the SoulX face's wait for her first word (see
+// tools/pod/nova_face.py pip_fast).
+export function introFace(on = true, fast = false) { send({ type: 'intro-face', on: !!on, fast: !!fast }); }
 export function liveIntro(what, why = '') { send({ type: what === 'greet' ? 'v2v-greet' : 'v2v-armed', why }); }
 
 export function onHerAudio({ playing, ended } = {}) {
