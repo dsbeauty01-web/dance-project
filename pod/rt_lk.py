@@ -1206,6 +1206,9 @@ async def relay(request):
     # granted by its nova-say/cue) and her audio is sent to the BROWSER as voice_air -
     # the engine NEVER gets it, so lips never move on the groove body.
     sgate = {"on": False, "mode": "hard", "credit": 0}
+    # 2026-12-03 INTRO A/B (page flag `introface`, default off): this page asked for the SoulX face in the intro and the
+    # ending too. Per connection; a page that never asks gets today's faces (gate off = Ditto wide, gate on = SoulX PiP).
+    iface = {"on": False}
     # 2026-11-29 FREEZE DIRECTOR (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md package C): the page's SPEAK WINDOW on
     # the music clock ({"type":"game_window","open":bool,"until_s":s}). known = the page runs the director (music2); then in
     # the game: ONE line per window (the child's answer first, if he spoke to her), nothing outside it, and a line whose
@@ -2569,6 +2572,17 @@ async def relay(request):
                             except Exception as _e: print("[BARGE] face cut failed", str(_e)[:60], flush=True)
                             speaking["v"] = False; speaking["last_chunk"] = 0.0
                             await ws_client.send_json({"type": "status", "speaking": False, "state": "listening", "barged": True})
+                    elif t == "intro-face":
+                        # INTRO A/B: the page's flag `introface` - her intro/ending talk on the SoulX face. Asked again every
+                        # 1.5 s until its picture flows, so this is idempotent. Outside the game the face is switched now.
+                        _first = not iface["on"]; iface["on"] = bool(m.get("on"))
+                        if FACE_DUAL and iface["on"] and not sgate["on"]:
+                            try:
+                                async with http.get(ENGINE + "/face_mode?m=pip&intro=1", timeout=aiohttp.ClientTimeout(total=3)) as _r:
+                                    if _first: print("[FACE-DUAL] intro-face: SoulX talks in the intro and the ending ->", _r.status, flush=True)
+                            except Exception as _e:
+                                print("[FACE-DUAL] intro-face err", _e, flush=True)
+                        elif _first: print("[FACE-DUAL] intro-face asked, FACE_DUAL=%s gate=%s" % (FACE_DUAL, sgate["on"]), flush=True)
                     elif t == "page_log":
                         if LIVE2 and str(m.get("kind", "")) in ("v2v-kid", "v2v-chat"):
                             try:
@@ -2837,6 +2851,7 @@ async def relay(request):
                             await hear_game_reply("after the hold")
                         if FACE_DUAL:
                             _fm = "pip" if sgate["on"] else "wide"
+                            if iface["on"]: _fm = "pip&intro=" + ("0" if sgate["on"] else "1")     # INTRO A/B: SoulX talks outside the game too
                             try:
                                 async with http.get(ENGINE + "/face_mode?m=" + _fm, timeout=aiohttp.ClientTimeout(total=3)) as _r:
                                     print("[FACE-DUAL] face_mode", _fm, "->", _r.status, flush=True)
@@ -3625,6 +3640,11 @@ async def relay(request):
             await delayed_q.put(None)
             try: await delayed_worker
             except Exception: pass
+        if FACE_DUAL and iface["on"]:           # INTRO A/B: the next page finds the pod as a dual pod starts (the Ditto body)
+            try:
+                async with http.get(ENGINE + "/face_mode?m=wide", timeout=aiohttp.ClientTimeout(total=3)) as _r:
+                    print("[FACE-DUAL] intro-face page left: face_mode wide ->", _r.status, flush=True)
+            except Exception as _e: print("[FACE-DUAL] intro-face restore err", _e, flush=True)
         await http.close()
         try: await ws_client.close()
         except Exception: pass

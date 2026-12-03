@@ -83,7 +83,7 @@ def kill_pod(why):
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
-        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -147,6 +147,13 @@ def one_machine():
     if None in (late, under, p95): say("speed gate: no numbers -- not blocking")
     elif late > LIM_LATE or under > LIM_UNDER or p95 > LIM_P95:
         machine_row("SLOW, thrown away", line); kill_pod("SLOW HOST -- the link is NOT sent"); return 5
+    if os.environ.get("NF_AB") == "1":                                          # INTRO A/B (2026-12-03): the pod plays both arms itself -
+        while time.time() - POD["t0"] < CAP * 60:                               # wait for it, pull the files, close the pod (no link)
+            st = stages()
+            if "ab: done" in st: break
+            time.sleep(15)
+        machine_row("OK (intro A/B " + ("done" if "ab: done" in stages() else "NOT finished") + ")", line)
+        kill_pod("AB TEST ended"); return 0
 
     while time.time() - POD["t0"] < 22 * 60:                                   # 3) the on-pod proof (her own browser plays)
         try:

@@ -38,7 +38,7 @@ export FACE_RENDERER_DIR=$MO
 BR=${NF_BRANCH:-nova-final}
 git clone -q --depth 1 --filter=blob:none --no-checkout -b "$BR" https://github.com/dsbeauty01-web/dance-project /root/repo \
  && cd /root/repo && git sparse-checkout set --no-cone '/beta/*.html' '/beta/*.css' '/beta/*.js' '/beta/lib/' '/beta/freeze2/' '/shared/' \
-      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
+      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
 R=/root/repo; stage "repo $(cd $R && git rev-parse --short HEAD) body $(ls -la $R/tools/pod/assets/nova_talk_wide.mp4 | awk '{print $5}')"
 # NOVA-FASTBOOT (NF_VOLUME_DIR set by the launcher's NF_VOLUME=<id>; unset = the old boot, unchanged): the heavy parts
 # come from Nova's network volume, see tools/pod/nova_fastboot.sh and docs/NOVA-FASTBOOT.md
@@ -275,6 +275,18 @@ stage "speed: $(python3 -c "import json;d=json.load(open('$OUT/speed_face.json')
 
 # 5) W — her real voice through the live face server, wide (Ditto) — the cut for the gold gate
 curl -s -m60 -X POST "http://127.0.0.1:8010/finish?tag=speed" > /dev/null
+# INTRO A/B (2026-12-03, docs/NOVA-SPEED-COST-PLAN-2026-12-03.md Phase 2): NF_AB=1 (default 0 = this boot unchanged) -> INSTEAD of
+#   the W / A / G proofs: tools/pod/nova_ab.py plays the intro on both arms (A = Ditto body, B = ?introface=1 the big SoulX
+#   face) with recorded child lines, then one whole game per arm with the unchanged proof. Results on :8099 (ab-*, B-*, A-*).
+if [ "${NF_AB:-0}" = 1 ]; then
+  export OUT; stage "ab: start"
+  cd $R/tools/pod && timeout ${NF_AB_TIMEOUT:-2400} $PY -u nova_ab.py > $OUT/ab.log 2>&1; stage "ab: exit $? | $(tail -1 $OUT/ab.log | cut -c1-160)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/ab_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/ab_ditto_end.json
+  cd $OUT/face && for f in wide_published_ab*.mp4 face_published_ab*.mp4 wide_published_full*.mp4 face_published_full*.mp4; do [ -s "$f" ] && ffmpeg -loglevel error -y -i "$f" -vf "scale='min(540,iw)':-2" -c:v libx264 -preset veryfast -crf 22 -c:a aac -b:a 96k -movflags +faststart "$OUT/pub-$f"; done
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; ls -la $OUT/*.mp4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "ab: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 [ "${NF_SKIP_W:-0}" = 1 ] && echo skip > /root/skipw
 [ -f /root/skipw ] || python3 - <<'PYW' >> $OUT/W.log 2>&1
 import time, wave, urllib.request

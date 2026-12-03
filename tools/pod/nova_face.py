@@ -361,7 +361,7 @@ def render_loop(R):
         audio, t_arr = pending_take(n_s)
         speech = audio is not None
         if speech: PO["take_t"] = time.time()
-        if speech and not S.get("_rin_prev") and mode == "wide":     # NOVA-LIVE2 one-clock trace: t5 first voiced chunk to Ditto
+        if speech and not S.get("_rin_prev") and (mode == "wide" or S.get("pip_intro")):     # NOVA-LIVE2 one-clock trace: t5 first voiced chunk to Ditto (INTRO A/B: or to SoulX when it draws the intro)
             print("[T]", int(time.time() * 1000), "face.render_voiced", "arr_ms=%d" % ((time.time() - t_arr) * 1000 if t_arr else -1), flush=True)
         S["_rin_prev"] = speech
         if not speech: audio = np.zeros(n_s, np.float32)
@@ -395,6 +395,7 @@ def render_loop(R):
         ms = (time.time() - t) * 1000
         (S["wide_ms"] if mode == "wide" else S["render_ms"]).append(ms)
         if mode == "wide" and ms > n_f * 40: S["wide_late"] += 1
+        if mode == "pip" and ms > n_f * 40: S["pip_late"] = S.get("pip_late", 0) + 1      # INTRO A/B: the same "late" rule for the SoulX face (read-only counter)
         if speech:
             S["speech_chunks"] += 1
             if mode == "pip":
@@ -541,6 +542,7 @@ async def publisher():
             ch = {"frames": [lf] * n, "audio": np.zeros(n * STEP, np.float32), "speech": False, "t_arr": None, "mode": m, "n": n, "held": True}
         if ch["speech"] and ch["t_arr"] is not None:
             S["arrive_to_publish_ms"].append(round((time.time() - ch["t_arr"]) * 1000))
+            S.setdefault("a2p_mode", {"wide": [], "pip": [], "pip_intro": []})["pip_intro" if (ch["mode"] == "pip" and S.get("pip_intro")) else ch["mode"]].append(S["arrive_to_publish_ms"][-1])   # INTRO A/B: per face
         pcm = (np.clip(ch["audio"], -1, 1) * 32767).astype(np.int16)
         mode = ch["mode"]
         if mode not in rec and E("FACE_RECORD", "0") == "1":
@@ -574,7 +576,7 @@ async def publisher():
                     vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba.tobytes()))
                     S["frames"] += 1
             seg = pcm[k * STEP:(k + 1) * STEP]
-            if mode == "wide":                                  # NOVA-LIVE2 one-clock trace: t6 first voiced frame on air
+            if mode == "wide" or S.get("pip_intro"):            # NOVA-LIVE2 one-clock trace: t6 first voiced frame on air (INTRO A/B: also the SoulX face in the intro)
                 if seg.any() and np.max(np.abs(seg)) > 30:
                     if S.get("_pub_sil", 99) >= 15: print("[T]", int(time.time() * 1000), "face.pub_voiced", flush=True)
                     S["_pub_sil"] = 0
@@ -662,6 +664,8 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "render_ms_max": round(r[-1], 1) if r else None,
+            "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
             "rec_dropped": S["rec_dropped"], "rec_thread": REC_THREAD, "pub_steady": PUB_STEADY,
@@ -683,6 +687,9 @@ async def face_mode(req):
     m = req.query.get("m", "")
     if m not in ("wide", "pip"): return web.json_response({"code": 1, "msg": "m=wide|pip"}, status=400)
     if DUAL is None: return web.json_response({"code": 1, "msg": "FACE_RENDERER is not dual", "mode": "pip"})
+    # INTRO A/B (2026-12-03, page flag `introface`): &intro=1 = the SoulX face is drawing the intro / ending talk (not the
+    # game's tile). Bookkeeping only: the speed trace lines and the per-face arrival numbers. No intro= given = as before.
+    if "intro" in req.query or m == "wide": S["pip_intro"] = (m == "pip" and req.query.get("intro") == "1")
     if m != S["mode"]:
         with lock:                                   # chunks of the old face not yet published are dropped (≤ 1 chunk)
             for c in list(ready):

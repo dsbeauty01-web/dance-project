@@ -217,6 +217,10 @@ export function novaFact(move) { if (move) send({ type: 'nova-fact', move }); } 
 //                               window 'nova:v2v' { detail: true|false } = the brain's answer (false / no event = a brain
 //                               without the flag: the page falls back to its staged greeting).
 //   liveIntro('armed', why)   — the page has the name (or its safety ran out) and takes the shoulder-light beat.
+// 2026-12-03 INTRO A/B (page flag `introface`, default off; docs/NOVA-SPEED-COST-PLAN-2026-12-03.md): the page asks the pod to
+// draw the intro and ending TALK with the SoulX face instead of the Ditto body. The brain forwards it to the face server
+// (pod/rt_lk.py "intro-face" -> nova_face.py /face_mode?m=pip&intro=1). A page that never calls this gets today's faces.
+export function introFace(on = true) { send({ type: 'intro-face', on: !!on }); }
 export function liveIntro(what, why = '') { send({ type: what === 'greet' ? 'v2v-greet' : 'v2v-armed', why }); }
 
 export function onHerAudio({ playing, ended } = {}) {
