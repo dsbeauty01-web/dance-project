@@ -562,7 +562,7 @@ addEventListener('nova:barged', () => log('barge', 'she stopped - mic open'));
 addEventListener('nova:kid-stopped', e => {
   if (!FLAG('live2') || !react.on) return;
   if (FLAG('lead') && !leadS.shown){ log('react', 'no hum: she is not shown yet'); return; }          // READY REVEAL: no sound of hers behind the curtain
-  if (leadS.on && !FLAG('leadhum')){ log('react', 'no hum: no hum clips in her new voice (the lean-in stays)'); return; }   // skill nova-smart-reactions rule 5: a hum is in HER voice; the clips are marin
+  if (leadS.on && Q.get('leadhum') === '0'){ log('react', 'no hum: ?leadhum=0'); return; }   // 2026-12-03 (Refael: "mm hmm ... not always, maybe once in 2-3 ... a few hmm, mm, ah, randomly"): her hums now exist in HER voice (audio/react/s_*, gpt-realtime-2 shimmer 1.05, the LEAD_CORE young-girl line), so the lead intro hums again. ?leadhum=0 = off.
   const dur = +e.detail || 0, now = performance.now(), why = [];
   if ($('novaPane')?.dataset.stage !== 'wide') why.push('not wide');
   if (herV.on) why.push('she is talking');
@@ -571,8 +571,10 @@ addEventListener('nova:kid-stopped', e => {
   if (v2vIntro.awaitingName) why.push('waiting for the name (her answer says it)');
   if (now - smart.last < 8000) why.push('< 8 s since last');
   if (why.length){ smart.prevTurnHummed = false; log('react', 'no hum: ' + why.join(', ')); return; }
-  const set = FLAG('eleven') ? [1, 2, 3].map(i => '../audio/react/k_hum' + i + '.mp3') : react.hums;
-  const src = set[react.n++ % set.length]; smart.last = now; smart.prevTurnHummed = true;
+  const set = FLAG('eleven') ? [1, 2, 3].map(i => '../audio/react/k_hum' + i + '.mp3')
+            : leadS.on ? ['mmhm', 'hmm', 'mmm', 'ah', 'ooh', 'uhhuh'].map(n => '../audio/react/s_' + n + '.mp3') : react.hums;
+  let pick = Math.floor(Math.random() * set.length); if (set[pick] === smart.lastSrc) pick = (pick + 1) % set.length;   // random, never the same sound twice running (skill rule 4)
+  const src = set[pick]; smart.lastSrc = src; react.n++; smart.last = now; smart.prevTurnHummed = true;
   try { const a = new Audio(src); a.volume = 0.8; holdMicFor(1000); a.play().then(() => log('react', 'hum ' + src.split('/').pop() + ' after ' + dur + ' s')).catch(err => log('react', 'hum failed: ' + err)); }
   catch (err) { log('react', 'hum failed: ' + err); }
 });
