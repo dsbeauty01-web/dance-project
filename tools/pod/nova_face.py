@@ -230,6 +230,26 @@ BURST_MAX = int(E("FACE_BURST_MAX", "4"))
 SILENT = 1e-5
 BURST_IDLE_F = int(E("FACE_BURST_IDLE_FRAMES", "15"))   # 0.6 s of silence on the output = between lines [CLI-FILL]
 VS = {"mid": False, "last_in": 0.0, "pad_at": None}
+# NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md): several children on ONE GPU = one face process per child
+# (docs/NOVA-CAPACITY-2026-12-03.md: 3 separate SoulX processes whose pieces are spread over the 0.96 s piece PASS, p95 339 ms;
+# 3 threads on one renderer do not, p95 870 ms). All default OFF = this file as it was.
+#  FACE_SLOT_N=<N> FACE_SLOT_K=<0..N-1>: THE SCHEDULER. Every process reads the same wall clock; child K's piece starts
+#    K/N of a piece after the shared 0.96 s grid, so no two children ask the GPU for a piece in the same instant.
+#    [CLI-FILL] K/N = the even spread the capacity test measured; no spec gives a schedule.
+#    How: the publisher takes a piece only on its own slot (the render thread starts the next piece the moment one is
+#    taken, so "takes on the slot" = "draws on the slot"). When her clock has moved off the slot (introfast leaves an idle
+#    piece early; a stall) the publisher holds her last IDLE picture for the few pictures up to the slot - only when the
+#    piece before was silence and the next one is silence too, never inside or right after her words (no frozen open mouth).
+#  FACE_SOLO=1: a SoulX-only pod (no Ditto server, FACE_RENDERER=flashhead). GET /face_mode keeps the intro bookkeeping
+#    (page flags introface / introfast) that only the dual server had; there is no wide body to switch to.
+SLOT_N = int(E("FACE_SLOT_N", "0") or 0); SLOT_K = int(E("FACE_SLOT_K", "0") or 0); SOLO = E("FACE_SOLO", "0") == "1"
+PIECE_S = CHUNK / FPS
+if SLOT_N: S.update({"slot_holds": 0, "slot_hold_frames": 0, "slot_off_ms": collections.deque(maxlen=600), "render_ms_tail": collections.deque(maxlen=600)})
+def slot_frames(now=None):
+    """(whole pictures, seconds) from now to this child's next slot; 0 pictures = on the slot (within half a picture)"""
+    now = time.time() if now is None else now
+    d = (SLOT_K * PIECE_S / SLOT_N - now) % PIECE_S
+    return int(round(d * FPS)) % CHUNK, d
 S.update({"voice_pads": 0, "voice_holes": 0, "voice_prebuf_waits": 0, "voice_lines": [], "voice_hole_log": [], "voice_holes_midline": 0})
 
 
@@ -373,6 +393,7 @@ def render_loop(R):
         S["_rin_prev"] = speech
         if not speech: audio = np.zeros(n_s, np.float32)
         t = time.time()
+        if SLOT_N: S["slot_off_ms"].append(round(((t - SLOT_K * PIECE_S / SLOT_N) % PIECE_S) * 1000))   # NOVA-MULTI: ms after her slot this draw started
         try:
             out = r.render(audio)
         except Exception as e:
@@ -401,6 +422,7 @@ def render_loop(R):
             if S["cut"] <= 0: print("[T]", int(time.time() * 1000), "face.cut_done", flush=True)
         ms = (time.time() - t) * 1000
         (S["wide_ms"] if mode == "wide" else S["render_ms"]).append(ms)
+        if SLOT_N: S["render_ms_tail"].append(round(ms))
         if mode == "wide" and ms > n_f * 40: S["wide_late"] += 1
         if mode == "pip" and ms > n_f * 40: S["pip_late"] = S.get("pip_late", 0) + 1      # INTRO A/B: the same "late" rule for the SoulX face (read-only counter)
         if speech:
@@ -537,8 +559,19 @@ async def publisher():
     closed, last_speech = {"pip": None, "wide": None}, {"pip": False, "wide": False}
     S.setdefault("underrun_log", [])
     while True:
-        with lock:
-            ch = ready.popleft() if ready else None
+        ch = None
+        if SLOT_N and DUAL is None:                     # NOVA-MULTI: take a piece only on this child's slot (see SLOT_N above)
+            _sf, _sd = slot_frames()
+            if last["pip"] is None:                     # the very first piece: start the clock on the slot
+                if 0.02 < _sd < PIECE_S - 0.02: await asyncio.sleep(_sd); t0 = loop.time() - i / FPS
+            elif _sf and not last_speech["pip"] and not VS["mid"] and not have_speech.is_set():
+                with lock: _idle_next = bool(ready) and not ready[0]["speech"]
+                if _idle_next:                          # silence before, silence next: hold her idle picture up to the slot
+                    S["slot_holds"] += 1; S["slot_hold_frames"] += _sf
+                    ch = {"frames": [last["pip"]] * _sf, "audio": np.zeros(_sf * STEP, np.float32), "speech": False, "t_arr": None, "mode": "pip", "n": _sf, "held": True, "slot": True}
+        if ch is None:
+            with lock:
+                ch = ready.popleft() if ready else None
         PUB["due"] = time.time() + (len(ch["frames"]) if ch else 4) / FPS
         if ch is None:                                  # renderer late: hold the last frame, silence — never a black frame
             S["underruns"] += 1
@@ -682,7 +715,8 @@ def stats():
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
             "rec_dropped": S["rec_dropped"], "rec_thread": REC_THREAD, "pub_steady": PUB_STEADY,
-            "voice_prebuf_ms": PREBUF_MS, "start_full": START_FULL, "wait_ms": WAIT_MS, "lead_frames": LEAD_FRAMES, "voice_pads": S["voice_pads"], "voice_holes": S["voice_holes"], "voice_prebuf_waits": S["voice_prebuf_waits"], "voice_lines": S["voice_lines"], "voice_holes_midline": S["voice_holes_midline"], "voice_hole_log": S["voice_hole_log"][-10:], "underrun_log": S.get("underrun_log", [])[-40:], "drive_gate": DRIVE_GATE, "gate_chunks": S.get("gate_chunks", 0), "gate_frac_mean": round(S.get("gate_frac_sum", 0) / max(1, S.get("gate_chunks", 0)), 3)}
+            "voice_prebuf_ms": PREBUF_MS, "start_full": START_FULL, "wait_ms": WAIT_MS, "lead_frames": LEAD_FRAMES, "voice_pads": S["voice_pads"], "voice_holes": S["voice_holes"], "voice_prebuf_waits": S["voice_prebuf_waits"], "voice_lines": S["voice_lines"], "voice_holes_midline": S["voice_holes_midline"], "voice_hole_log": S["voice_hole_log"][-10:], "underrun_log": S.get("underrun_log", [])[-40:], "drive_gate": DRIVE_GATE, "gate_chunks": S.get("gate_chunks", 0), "gate_frac_mean": round(S.get("gate_frac_sum", 0) / max(1, S.get("gate_chunks", 0)), 3),
+            **({"slot": {"n": SLOT_N, "k": SLOT_K, "holds": S["slot_holds"], "hold_frames": S["slot_hold_frames"], "render_start_off_ms": list(S["slot_off_ms"]), "render_ms_tail": list(S["render_ms_tail"])}, "solo": SOLO} if SLOT_N else {})}
 
 
 async def health(req):
@@ -699,6 +733,12 @@ async def face_mode(req):
     """NOVA-FINAL: which face talks. wide = Ditto body (intro/ending), pip = SoulX face (game). Pending voice is kept."""
     m = req.query.get("m", "")
     if m not in ("wide", "pip"): return web.json_response({"code": 1, "msg": "m=wide|pip"}, status=400)
+    if DUAL is None and SOLO:
+        # NOVA-MULTI: a SoulX-only pod. The one face draws the intro, the game tile and the ending; only the intro
+        # bookkeeping changes (the same two lines as the dual server below). m=wide = the page left: bookkeeping off.
+        if "intro" in req.query or m == "wide": S["pip_intro"] = (m == "pip" and req.query.get("intro") == "1")
+        S["pip_fast"] = bool(S.get("pip_intro") and req.query.get("fast") == "1")
+        return web.json_response({"code": 0, "mode": "pip", "solo": True, "intro": bool(S.get("pip_intro")), "fast": S["pip_fast"]})
     if DUAL is None: return web.json_response({"code": 1, "msg": "FACE_RENDERER is not dual", "mode": "pip"})
     # INTRO A/B (2026-12-03, page flag `introface`): &intro=1 = the SoulX face is drawing the intro / ending talk (not the
     # game's tile). Bookkeeping only: the speed trace lines and the per-face arrival numbers. No intro= given = as before.

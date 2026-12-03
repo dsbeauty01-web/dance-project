@@ -44,6 +44,10 @@ NEED = ("RUNPOD_API_KEY", "OPENAI_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "L
 UA = {"User-Agent": "nova-final/1.0"}             # the RunPod proxy answers 403 to Python's default User-Agent
 POD = {"id": None, "t0": 0.0, "note": "", "unconfirmed": []}
 DOCS = os.path.join(HERE, "..", "..", "docs", "MACHINES.md")
+# NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md): NF_MULTI=<N> = one pod, N children. The pod plays its own proof
+# (tools/pod/nova_multi.py: N simulated children at once); this launcher waits for it, pulls the files and closes the pod.
+# NF_MULTI_STAY=1: after the proof the N seats stay up for real players - one link, `s=auto` gives each child a free seat.
+MULTI = int(os.environ.get("NF_MULTI", "0") or 0)
 
 
 def say(*a): print(*a, flush=True)
@@ -83,7 +87,7 @@ def kill_pod(why):
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
-        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
+        files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + (["multi.log", "multi_runs.json", "boot.log", "load.txt"] + sorted(set(re.findall(r'((?:m-[0-9A-Za-z_.-]+|rtlk_s\d|face_s\d)\.(?:png|json|log|mp4))', idx))) if MULTI else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -128,6 +132,30 @@ def one_machine():
             time.sleep(15)
         machine_row("capacity test " + ("done" if "cap: done" in stages() else "NOT finished"), "see docs/NOVA-CAPACITY-2026-12-03.md")
         kill_pod("CAP TEST ended"); return 0
+    if MULTI:                                                                   # NOVA-MULTI: a SoulX-only pod has no Ditto speed line -
+        seen = False                                                            # ready = the pod's multi proof started (16 min, slow image boots included)
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "multi: start" in st and not seen: seen = True; say("MULTI started", f"after {(time.time() - POD['t0']) / 60:.1f} min")
+            if "multi: done" in st: break
+            if not seen and time.time() - POD["t0"] > float(os.environ.get("NF_MULTI_READY_MIN", "16")) * 60:
+                machine_row("never ready (16 min)", "-"); kill_pod("FAILED before the multi proof (16 min)"); return 3
+            time.sleep(15)
+        st = stages(); done = "multi: done" in st
+        machine_row(f"multi {MULTI} children: proof " + ("done" if done else "NOT finished"), "see docs/NOVA-MULTI-2026-12-03.md")
+        if done and os.environ.get("NF_MULTI_STAY") == "1" and "multi: staying up" in st:
+            lang = os.environ.get("NF_PROOF_LANG", "en")
+            say("HOST LINK (one link for every child; each gets a free seat, a full pod says so on the page):\n" + base(8765) + f"/beta/freeze4?lang={lang}&s=auto")
+            seen_t, size = time.time(), -1
+            while time.time() - POD["t0"] < CAP * 60:                           # cap / nobody on any seat for NF_IDLE_MIN
+                time.sleep(30); n = 0
+                for k in range(1, MULTI + 1):
+                    try: n += int(get(base() + f"/rtlk_s{k}.log", 15, head=True).get("Content-Length") or 0)
+                    except Exception: pass
+                if n != size: size, seen_t = n, time.time()
+                if time.time() - seen_t > IDLE * 60: kill_pod(f"LIVE ENDED: nobody for {IDLE:.0f} min"); return 0
+            kill_pod(f"LIVE ENDED: cap {CAP:.0f} min"); return 0
+        kill_pod("MULTI proof ended"); return 0 if done else 3
     speed = None
     while time.time() - POD["t0"] < 14 * 60:                                   # 1) READY = the pod measured its own speed
         st = stages()
@@ -196,7 +224,10 @@ def main():
         urllib.request.urlopen(r, timeout=30).read()
     except urllib.error.HTTPError as e:
         body = e.read().decode("utf-8", "replace")
-        if "insufficient_quota" in body or "credit" in body: say("REFUSED: the OpenAI account has no credit -- top up first"); sys.exit(2)
+        if "insufficient_quota" in body or "credit" in body:
+            # NOVA-MULTI: MULTI_ENGINE_ONLY=1 is the one run that needs no voice (the face engines alone) - said, never silent
+            if not (MULTI and os.environ.get("MULTI_ENGINE_ONLY") == "1"): say("REFUSED: the OpenAI account has no credit -- top up first"); sys.exit(2)
+            say(">> NOTE the OpenAI account has no credit: this is an ENGINE-ONLY run (no child, no voice)")
         say("openai check:", e.code, "(not blocking)")
     except Exception as e: say("openai check:", str(e)[:80], "(not blocking)")
     os.environ["NF_WATCH_MIN"] = str(int(CAP + 30))                             # the pod's own stop: after the launcher's

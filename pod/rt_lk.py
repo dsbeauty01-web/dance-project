@@ -3660,6 +3660,52 @@ async def token(request):
 async def health(request):
     return web.json_response({"ok": True, "voice": VOICE, "room": LK_ROOM})
 
+# ── NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md) · several children on ONE pod. Default OFF (NOVA_MULTI_N unset):
+# no new route, port 8765, this file as it was. ON: this process is ONE child's brain (one OpenAI voice session, one LiveKit
+# room LK_ROOM, one face server ENGINE_URL) and there are NOVA_MULTI_N of them, child k on port NOVA_MULTI_PORT0 + k - 1.
+#   GET /session   this child's seat: {"s", "port", "busy" (a page's /rt socket is open), "face" (its face server answers)}
+#   GET /sessions  every seat of the pod, asked of the sibling brains on 127.0.0.1: {"n", "me", "sessions": [{... "state":
+#                  "free" | "busy" | "down"}]} - the page (shared/nova-session.js, `?s=1..N` or `?s=auto`) reads it. No
+#                  accounts, no queue: a full pod or a seat that is down is SAID (the page's red banner), never guessed.
+MULTI_N = int(os.environ.get("NOVA_MULTI_N", "0") or 0)
+MULTI_S = int(os.environ.get("NOVA_SESSION", "1") or 1)
+MULTI_PORT0 = int(os.environ.get("NOVA_MULTI_PORT0", "8765") or 8765)
+PORT = int(os.environ.get("NOVA_PORT", "8765") or 8765)
+RT_OPEN = {"n": 0, "served": 0}
+
+async def relay_counted(request):
+    RT_OPEN["n"] += 1; RT_OPEN["served"] += 1
+    print("[MULTI] seat %d taken (open sockets %d)" % (MULTI_S, RT_OPEN["n"]), flush=True)
+    try: return await relay(request)
+    finally:
+        RT_OPEN["n"] -= 1
+        print("[MULTI] seat %d left (open sockets %d)" % (MULTI_S, RT_OPEN["n"]), flush=True)
+
+async def _seat(http):
+    face = False
+    try:
+        async with http.get(ENGINE + "/", timeout=aiohttp.ClientTimeout(total=1.5)) as r: face = r.status == 200
+    except Exception: pass
+    busy = RT_OPEN["n"] > 0
+    return {"s": MULTI_S, "port": PORT, "busy": busy, "face": face, "room": LK_ROOM, "served": RT_OPEN["served"],
+            "state": "down" if not face else "busy" if busy else "free"}
+
+async def session_one(request):
+    async with aiohttp.ClientSession() as http: return web.json_response(await _seat(http), headers={"Cache-Control": "no-store"})
+
+async def sessions_all(request):
+    async def other(http, k):
+        port = MULTI_PORT0 + k - 1
+        try:
+            async with http.get("http://127.0.0.1:%d/session" % port, timeout=aiohttp.ClientTimeout(total=2.5)) as r:
+                d = await r.json()
+                if r.status == 200 and d.get("s") == k: return d
+        except Exception: pass
+        return {"s": k, "port": port, "busy": False, "face": False, "state": "down"}
+    async with aiohttp.ClientSession() as http:
+        out = await asyncio.gather(*[(_seat(http) if k == MULTI_S else other(http, k)) for k in range(1, MULTI_N + 1)])
+    return web.json_response({"n": MULTI_N, "me": MULTI_S, "sessions": list(out)}, headers={"Cache-Control": "no-store"})
+
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nova</title>
@@ -4185,7 +4231,10 @@ app.router.add_get("/avatar_check", avatar_check)
 app.router.add_post("/pulse", pulse_post)
 app.router.add_get("/token", token)
 app.router.add_get("/health", health)
-app.router.add_get("/rt", relay)
+if MULTI_N > 0:                                   # NOVA-MULTI: the seat is "busy" while a page's socket is open
+    app.router.add_get("/rt", relay_counted); app.router.add_get("/session", session_one); app.router.add_get("/sessions", sessions_all)
+else:
+    app.router.add_get("/rt", relay)
 app.router.add_get("/set_avatar", set_avatar_proxy)
 app.router.add_get("/{name:nova-session-rec\\.js|nova-ending\\.js|pod-registry\\.js|nova-joined-small\\.mp4}", page_asset)
 # game assets (song + pose clips) live on the volume next to the pages
@@ -4240,4 +4289,4 @@ if os.environ.get("NOVA_TEST_CLIPS", "0") == "1":
         print(f"[FREEZE4] /test/clips not mounted: {_e}", flush=True)
 
 if __name__ == "__main__":
-    web.run_app(app, host="0.0.0.0", port=8765, print=None)
+    web.run_app(app, host="0.0.0.0", port=PORT, print=None)

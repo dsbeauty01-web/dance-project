@@ -35,6 +35,11 @@ NF_IMAGE = os.environ.get("NF_IMAGE", "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-de
 REG = os.environ.get("FREEZE4_REGISTRY", "ghcr-2026-10-30")
 FLOOR = float(os.environ.get("NF_FLOOR", "5.0"))   # Refael 2026-11-23: "fuck the rule, go to work" at $4.76 -> NF_FLOOR=2 for that run; default unchanged
 REST = "https://rest.runpod.io/v1"
+# NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md): NF_MULTI=<N> = one pod, N children (default 0 = unchanged): the pod
+# gets NF_MULTI and N-1 more http ports (8766.. = the brains of children 2..N). [CLI-FILL] N <= 3: what one RTX 4090 passed
+# with Ditto's memory free or not (docs/NOVA-CAPACITY-2026-12-03.md); 4 fits only with no room to spare.
+NF_MULTI = int(os.environ.get("NF_MULTI", "0") or 0)
+if not 0 <= NF_MULTI <= 3: raise SystemExit("REFUSED: NF_MULTI must be 0..3 (docs/NOVA-CAPACITY-2026-12-03.md)")
 
 
 def keys():
@@ -134,14 +139,14 @@ def create(commit):
     bal, rate = balance()
     print("balance", bal, "spend/h now", rate)
     if bal is None or float(bal) < FLOOR: raise SystemExit(f"REFUSED: balance {bal} < ${FLOOR}")
-    if any(p.get("name") == NAME for p in pods()): raise SystemExit("REFUSED: a pod named nova-final already exists")
+    if any(p.get("name") == NAME for p in pods()): raise SystemExit(f"REFUSED: a pod named {NAME} already exists")
     url = f"https://raw.githubusercontent.com/dsbeauty01-web/dance-project/{commit}/tools/pod/nova_final_pod.sh"
     vol = pick_volume() if NF_VOLUME else None
     body = {
         # field set mirrors maya-lt maya_launch/providers/runpod.py create() (the body Maya's lives boot with)
         "name": NAME, "imageName": IMAGE, "computeType": "GPU", "gpuTypeIds": ["NVIDIA GeForce RTX 4090"], "gpuCount": 1,
         "gpuTypePriority": "custom", "cloudType": "SECURE", "containerDiskInGb": 60, "volumeInGb": 0, "volumeMountPath": "/workspace",
-        "ports": ["8099/http", "8765/http"], "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
+        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)],   # NOVA-MULTI: one brain port per child "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
         "dockerEntrypoint": ["/bin/bash", "-c"],
         "dockerStartCmd": [f"mkdir -p /root/out; curl -fsSL {url} -o /root/f4.sh >> /root/out/fetch.log 2>&1; "
                            f"NF_BRANCH={os.environ.get('NF_BRANCH', 'nova-final')} bash /root/f4.sh; sleep infinity"],
@@ -150,7 +155,7 @@ def create(commit):
                 **({"DITTO_PRIME": os.environ["DITTO_PRIME"]} if os.environ.get("DITTO_PRIME") else {}),
                 **({"NF_LIVE2": "1", "ELEVENLABS_API_KEY": K.get("ELEVENLABS_API_KEY", "")} if os.environ.get("NF_LIVE2") == "1" else {}),
                 **({"NF_LEAD": "1"} if os.environ.get("NF_LEAD") == "1" else {}),   # NOVA-LEAD: she leads, native voice (needs NF_LIVE2=1)
-                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "CAP_ENGINES", "CAP_NS", "CAP_NMAX", "CAP_KILL_DITTO_AT", "CAP_THREADS", "AB_PLAN", "AB_FULL") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
+                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "NF_MULTI", "NF_MULTI_FAST", "NF_MULTI_STAY", "NF_MULTI_TIMEOUT", "MULTI_PLAN", "MULTI_STAGGER_S", "MULTI_SCEN", "MULTI_FALLBACK", "MULTI_REC", "MULTI_ROUTER", "MULTI_ENGINE_ONLY", "MULTI_ENGINE_S", "CAP_ENGINES", "CAP_NS", "CAP_NMAX", "CAP_KILL_DITTO_AT", "CAP_THREADS", "AB_PLAN", "AB_FULL") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
     }
     if vol:
         body.pop("containerRegistryAuthId")

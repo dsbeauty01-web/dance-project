@@ -185,6 +185,7 @@ import { createShoulderBeat, LINES as SHOULDER_LINES, HE_NEUTRAL } from './lib/s
 import { createMusic, FREEZE_TIMELINE } from '../shared/music-engine.js';
 import { gameWindow, sayBy } from '../shared/nova-bridge.js';
 import { createFrostWindow } from '../shared/frost-window.js';
+import { pickSession, sessionWords } from '../shared/nova-session.js';
 
 const $ = id => document.getElementById(id);
 const lang = getLang(); applyLang(lang);
@@ -231,6 +232,26 @@ function refuse(reasons, { help = '', retry = false } = {}){ const b = $('banner
   const s = document.createElement('small'); s.textContent = help || TXT.op; b.appendChild(s);
   if (retry){ const again = document.createElement('button'); again.className = 'big'; again.textContent = TXT.retry; again.onclick = () => location.reload(); b.appendChild(again); }
   b.classList.remove('hidden'); caption(''); log('refused', reasons.join(' | ')); }
+
+/* ── 2026-12-03 NOVA-MULTI — `?s=1..N` / `?s=auto`, default OFF (docs/NOVA-MULTI-2026-12-03.md). One pod, several children:
+   each child has their own seat (brain port + LiveKit room + live face). With `?s=` the page asks the pod which seat is
+   free (shared/nova-session.js -> pod/rt_lk.py GET /sessions) and moves to that seat's address; everything after that is
+   today's page on its own origin. No `?s=` = nothing here runs. NO SILENT FALLBACK: a full pod, a taken seat or a missing
+   seat is the red banner - in friendly words for the child, with the real reason for the operator underneath. */
+const SEAT_Q = Q.get('s');
+async function seatGate(){
+  if (!SEAT_Q) return true;
+  const r = await pickSession(SEAT_Q);
+  if (r.ok && r.redirect){ log('seat', 'moving to seat ' + r.s + ': ' + r.redirect); location.replace(r.redirect); return false; }
+  if (r.ok){ log('seat', 'on seat ' + r.s + ' of ' + r.n); window.freeze4Seat = r; return true; }
+  const W = sessionWords(lang, r.why), b = $('banner'); b.innerHTML = '';
+  W.lines.forEach((t, i) => { const d = document.createElement('div'); d.textContent = (i ? '' : '⛔ ') + t; b.appendChild(d); });
+  const sm = document.createElement('small'); sm.textContent = W.op + r.detail; b.appendChild(sm);
+  const again = document.createElement('button'); again.className = 'big'; again.textContent = W.retry; again.onclick = () => location.reload(); b.appendChild(again);
+  b.classList.remove('hidden'); b.dataset.seat = r.why; caption(''); log('seat-refused', r.why + ' | ' + r.detail); window.freeze4Seat = r;
+  return false;
+}
+if (!(await seatGate())) await new Promise(() => {});          // the banner (or the move to the seat's address) is the page now
 
 const tune = (await (await fetch('freeze2/script.json')).json()).tune;
 const fast = Q.get('fast') === '1';
@@ -1462,6 +1483,7 @@ async function begin(){
   if (FLAG('rec')) await recStart();          // first thing in the tap: the browser's one "share this tab" question
   /* NOVA-GO4 flag `hear`: still inside the tap - her voice's audio and the microphone's are unlocked by this gesture */
   const HEARF = FLAG('hear'); if (HEARF) log('audio-unlock', JSON.stringify(primeAudio()));
+  if (SEAT_Q && !(await seatGate())) return;  // NOVA-MULTI: the seat may have been taken between the page load and this tap
 
   /* 1 · PERMISSION FIRST — camera and microphone, before anything of Nova. A refusal is said in red, with which one and how
      to allow it, and nothing continues (no silent fallback: the old path went on with a black pane / a deaf Nova). */
