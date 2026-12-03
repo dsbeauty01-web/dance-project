@@ -254,6 +254,8 @@ def make_renderer():
             s_ = Renderer()
         return Dual(s_, d)
     os.environ.setdefault("SHIM_FACE", FACE_IMG)                  # flashhead_renderer reads SHIM_FACE
+    if E("FACE_PIP_PROC", "0") == "1":                            # MERGE 2026-12-03: NF_MULTI + NF_FACEFIX - a seat's SoulX also draws in its own
+        return ProcRenderer(E("FACE_PIP_RENDERER", "flashhead"))  # process (one renderer per seat, as before: the GPU memory is the same)
     sys.path.insert(0, E("FACE_RENDERER_DIR", "/opt/maya-ops/lt"))
     from flashhead_renderer import Renderer                       # Maya's file, unchanged
     return Renderer()
@@ -442,7 +444,8 @@ def render_loop(R):
             if n == 0 or (DUAL and S["mode"] != mode): break
             if mode == "wide" and (S.get("cut_req") or S.get("cut", 0) > 0): break       # NOVA_BARGE: cut now
             if BURST and mode == "wide" and n < BURST_MAX and S.get("out_sil", 999) >= BURST_IDLE_F and hasattr(r, "burst_ok") and r.burst_ok(): break   # NOVA-LIVE2 BURST
-            have_speech.wait(0.01)
+            if NOSPIN: KICK.wait(0.01); KICK.clear()            # INTRO C FINISH: sleep until something changed (see FACE_NOSPIN)
+            else: have_speech.wait(0.01)
         if DUAL and S["mode"] != mode: continue
         # only between lines: her previous line has been silent on the OUTPUT for >= BURST_IDLE_F frames (Zara: never skip a
         # frame that belongs to a line - a pause inside her sentence keeps its length)
@@ -533,6 +536,8 @@ def render_loop(R):
                                  cv2.COLOR_BGR2RGBA).tobytes() for f in frames]
         # INTRO C (2026-12-03 job 1d): a padded SoulX piece = `vn` pictures of her voice, then silence to the end of the 0.96 s
         vn = -(-VS.get("took", n_s) // STEP) if (speech and mode == "pip" and VS.get("took", n_s) < n_s) else None
+        if PIP_PREP and mode == "pip":                      # INTRO C FINISH: the publish loop only sends (cv2 lets go of the interpreter while it converts)
+            rgba = [cv2.cvtColor(f, cv2.COLOR_BGR2RGBA).tobytes() for f in frames]
         with lock:
             ready.append({"frames": frames, "audio": pub_audio, "speech": speech, "t_arr": t_arr, "mode": mode, "n": n_f, "rgba": rgba, "vn": vn})
         S["chunks"] += 1
@@ -605,6 +610,39 @@ PIP_CATCHUP = E("FACE_PIP_CATCHUP", "0") == "1"
 INTRO_ONLY = E("FACE_INTRO_ONLY", "1") == "1"
 PIP_CUSHION_F = int(E("FACE_PIP_CUSHION_FRAMES", "3"))      # [CLI-FILL] 3 steps = 120 ms: under the 125 ms a viewer notices; 85 % of the late steps measured were shorter
 PIP_TAIL_KEEP = int(E("FACE_PIP_TAIL_KEEP", "3"))     # [CLI-FILL] 3 pictures (0.12 s) of the silent tail are kept: her mouth closes before the next piece
+# INTRO C FINISH (2026-12-03 job 1 of the finishing pass) · THE REAL CAUSE OF THE SLOW PUBLISH WHILE SHE TALKS.
+# Measured (pod f0usr7fjoz9ucy pub_prof, her live brain): one publish step cost 3.6 ms (picture) + 1.2 ms (voice) while she was
+# quiet and 10.4 ms + 7.8 ms while she talked, with 159 + 146 single hand-overs over 40 ms in 3035 steps. Reproduced offline with
+# the real SDK library (livekit 1.3.0, no room; /home/claude/work/fin-1203/spin.py): the same publish step next to ONE Python
+# thread that never sleeps costs 22 ms + 19 ms instead of 2.1 ms + 0.7 ms. That thread exists here: render_loop waits for
+# the publisher with `have_speech.wait(0.01)`, and while her voice is queued (it arrives 3-15 times faster than real time, so
+# for most of every line) that event is SET, the wait returns at once and the loop spins. Every hand-over to the SDK lets go
+# of the interpreter and must win it back from the spinning thread (5 ms a time). Moving SoulX to its own process (the
+# first fix) removed the drawing from this process but not this loop.
+#  FACE_NOSPIN=1 (default 0 = unchanged): the render loop sleeps on its own event (KICK: the publisher took a piece / voice
+#    arrived / the face changed) instead of spinning. Nothing else about what is drawn or when changes.
+#  FACE_PIP_PREP=1 (default 0): the SoulX picture is converted for the SDK in the render thread (as FACE_WIDE_PREP does for
+#    the Ditto body), not in the 25-a-second publish loop.
+#  FACE_PIP_AHEAD=1 (default 0; only for a page that asked for the intro face): HER VOICE NO LONGER DEPENDS ON THE PICTURE
+#    LOOP. The voice of a piece of her words is handed to the SDK's own real-time queue in ONE go when the piece goes on air
+#    (and the next piece's voice as soon as it is drawn), so it plays at true speed whatever this loop does; each picture is
+#    sent at the moment its 40 ms of voice plays. A late picture is sent at once (catch-up); one that is more than
+#    AHEAD_DROP_MS late is not sent (the last one holds). Silence is still handed over step by step, so the fast start (leave
+#    the idle piece / the silent tail when her words are ready) works as before. No voice cushion: her first sound is not
+#    delayed (the 120 ms cushion of FACE_PIP_CATCHUP is not used with this).
+#    [CLI-FILL] AHEAD_LEAD_MS 20: a step's silence is handed over 20 ms before the queue runs dry = half a step, more than
+#      the loop's usual wake-up error (oversleep 0.7-1.2 ms mean, pub_prof). AHEAD_DROP_MS 120 = 3 pictures (the 125 ms a
+#      viewer notices, cited above). AHEAD_QUEUE_MS 3000: room for the piece on air + the next one (2 x 0.96 s).
+#    FACE_AHEAD_VIDEO_LAG_MS: her pictures are sent this long after their voice starts to play (0 = together). MEASURED on
+#      the pod, see docs/NOVA-INTRO-AB-2026-12-03.md "finish"; POST /tune?vlag=<ms> (FACE_TEST_HOOKS only) changes it live.
+NOSPIN = E("FACE_NOSPIN", "0") == "1"
+PIP_PREP = E("FACE_PIP_PREP", "0") == "1"
+PIP_AHEAD = E("FACE_PIP_AHEAD", "0") == "1"
+AHEAD_LEAD_S = float(E("FACE_AHEAD_LEAD_MS", "20")) / 1000
+AHEAD_DROP_S = float(E("FACE_AHEAD_DROP_MS", "120")) / 1000
+AHEAD_QUEUE_MS = int(E("FACE_AHEAD_QUEUE_MS", "3000"))
+S["ahead_vlag_ms"] = float(E("FACE_AHEAD_VIDEO_LAG_MS", "0"))
+KICK = threading.Event()
 async def intro_track(on):
     from livekit import rtc
     room = S.get("_room")
@@ -644,7 +682,7 @@ async def publisher():
     room = rtc.Room()
     await room.connect(E("LIVEKIT_URL"), tok)
     vsrc = rtc.VideoSource(512, 512)
-    asrc = rtc.AudioSource(SR, 1)
+    asrc = rtc.AudioSource(SR, 1, queue_size_ms=AHEAD_QUEUE_MS) if PIP_AHEAD else rtc.AudioSource(SR, 1)   # INTRO C FINISH: room for two pieces of her voice
     vtr = rtc.LocalVideoTrack.create_video_track("nova-face-video", vsrc)
     atr = rtc.LocalAudioTrack.create_audio_track("nova-face-voice", asrc)
     vo = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_CAMERA)
@@ -700,6 +738,55 @@ async def publisher():
     # underrun right after speech the publisher used to hold the last frame = a talking mouth frozen over silence.
     closed, last_speech = {"pip": None, "wide": None}, {"pip": False, "wide": False}
     S.setdefault("underrun_log", [])
+    # INTRO C FINISH (FACE_PIP_AHEAD, see the flag's note): A["end"] = the moment (loop clock) the voice already handed to the
+    # SDK's queue will have played out. A step's "slot" = the moment its own 40 ms of voice starts to play.
+    A = {"end": 0.0, "on": False, "voiced": False, "pics": collections.deque()}
+    S.update({"ahead": PIP_AHEAD, "ahead_pieces": 0, "ahead_prefetched": 0, "ahead_gaps": 0, "ahead_gap_ms": 0, "ahead_pic_late": 0, "ahead_pic_dropped": 0, "ahead_pic_max_late_ms": 0, "ahead_steps": 0})
+
+    async def ahead_voice(c, wait):
+        """the voice of one piece of her words goes to the SDK's real-time queue in one go; c["slot0"] = when it starts to play"""
+        nv_ = min(c["vn"] if c.get("vn") is not None else len(c["frames"]), len(c["frames"]))
+        if wait:
+            w_ = A["end"] - AHEAD_LEAD_S - loop.time()
+            if w_ > 0: await asyncio.sleep(w_)
+        now_ = loop.time()
+        if A["voiced"] and now_ > A["end"] + 0.005:            # the queue ran dry between two pieces of ONE line: a gap she did not mean
+            S["ahead_gaps"] += 1; S["ahead_gap_ms"] += round((now_ - A["end"]) * 1000)
+        c["slot0"] = max(now_, A["end"]); A["end"] = c["slot0"] + nv_ / FPS; c["nv"] = nv_; c["apushed"] = True
+        S["ahead_pieces"] += 1
+        if nv_:
+            b_ = (np.clip(c["audio"][:nv_ * STEP], -1, 1) * 32767).astype(np.int16)
+            await asrc.capture_frame(rtc.AudioFrame(b_.tobytes(), SR, 1, len(b_)))
+
+    def ahead_flush():
+        """send, in order, every waiting picture whose moment has come; one that is too late is not sent (the last one holds)"""
+        now_ = loop.time()
+        while A["pics"] and A["pics"][0][0] <= now_ + 0.001:
+            tv_, f_, rgba_, slot_, sp_ = A["pics"].popleft(); late_ = now_ - tv_; _t = time.perf_counter()
+            _pm = S.setdefault("pub_by_face", {}).setdefault("pip", {"frames": 0, "late": 0, "max_lag_ms": 0, "span_s": 0.0})
+            _pm["frames"] += 1; _pm["span_s"] = round(_pm["span_s"] + 1 / FPS, 3)
+            if late_ > 0.02:
+                S["ahead_pic_late"] += 1; S["ahead_pic_max_late_ms"] = max(S["ahead_pic_max_late_ms"], round(late_ * 1000)); S["pub_late_frames"] += 1
+                S["pub_max_lag_ms"] = max(S["pub_max_lag_ms"], round(late_ * 1000)); _pm["late"] += 1; _pm["max_lag_ms"] = max(_pm["max_lag_ms"], round(late_ * 1000))
+            if late_ > AHEAD_DROP_S: S["ahead_pic_dropped"] += 1
+            elif time.time() >= S["paused_until"]: ahead_picture(f_, rgba_, slot_)
+            _pk = S.setdefault("pub_prof", {}).setdefault("pip" + ("_talk" if sp_ else "_quiet"), {"n": 0}); _v = (time.perf_counter() - _t) * 1000
+            _pk["video_sum"] = round(_pk.get("video_sum", 0.0) + _v, 1); _pk["video_max"] = round(max(_pk.get("video_max", 0.0), _v), 1); _pk["late_sum"] = round(_pk.get("late_sum", 0.0) + max(0.0, late_) * 1000, 1)
+            if _v > 40: _pk["video_over40"] = _pk.get("video_over40", 0) + 1
+
+    def ahead_picture(f_, rgba_, slot_):
+        """one SoulX picture, stamped with the moment its voice plays (the same hand-over as the step-by-step path below)"""
+        if rgba_ is None: rgba_ = np.dstack([f_[:, :, ::-1], np.full(f_.shape[:2], 255, np.uint8)]).tobytes()
+        _is = S.get("_isrc")
+        if not (_is is not None and S.get("pip_sess") and INTRO_ONLY): vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba_))
+        S["frames"] += 1
+        if _is is not None and S.get("pip_sess"):
+            try:
+                if INTRO_TS: _is.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba_), timestamp_us=int(slot_ * 1_000_000))
+                else: _is.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba_))
+                S["intro_frames"] = S.get("intro_frames", 0) + 1
+            except Exception as e: S["error"] = "intro track: " + repr(e)[:200]
+
     while True:
         slot_dl = None
         if SLOT_N and DUAL is None and last["pip"] is None:   # NOVA-MULTI: the very first piece starts the clock on this child's slot
@@ -707,6 +794,7 @@ async def publisher():
             if 0.02 < _sd < PIECE_S - 0.02: await asyncio.sleep(_sd); t0 = loop.time() - i / FPS
         with lock:
             ch = ready.popleft() if ready else None
+        KICK.set()
         PUB["due"] = time.time() + (len(ch["frames"]) if ch else 4) / FPS
         if SLOT_N and DUAL is None and ch is not None and not ch["speech"] and last["pip"] is not None:
             _sd = slot_frames()[1]                      # NOVA-MULTI: this idle piece ends on the slot (see SLOT_N above)
@@ -738,6 +826,15 @@ async def publisher():
         if not ch.get("held"):                          # NOVA-LIVE2 GOLD FIX bookkeeping (see `closed` above)
             last_speech[mode] = bool(ch["speech"])
             if not ch["speech"]: closed[mode] = ch["frames"][-1]
+        ah = PIP_AHEAD and mode == "pip" and bool(S.get("pip_sess"))          # INTRO C FINISH: this piece goes out voice-first
+        if ah != A["on"]:
+            if ah: A["end"] = max(A["end"], loop.time()); A["voiced"] = False   # coming from the step-by-step path: its queue is about empty
+            else: t0 = max(loop.time(), A["end"] - 1 / FPS) - i / FPS; vq.clear()   # back to the step-by-step path: its clock starts where the queued voice ends
+            A["on"] = ah
+        nv = 0
+        if ah and ch["speech"]:
+            if not ch.get("apushed"): await ahead_voice(ch, True)
+            nv = ch["nv"]
         for k in range(len(ch["frames"])):
             if S.get("pip_fast") and mode == "pip" and k >= 2 and not ch["speech"] and _speech_ready():
                 S["pip_fast_cuts"] = S.get("pip_fast_cuts", 0) + 1; break      # INTRO A/B introfast: her words are ready - leave the idle piece now
@@ -750,6 +847,49 @@ async def publisher():
                 S["pip_tail_cuts"] = S.get("pip_tail_cuts", 0) + 1; S.setdefault("pip_tail_log", []).append([ch["vn"], k]); del S["pip_tail_log"][:-40]; break
             if slot_dl is not None and k >= 2 and time.time() >= slot_dl - 0.02:
                 S["slot_cuts"] += 1; S["slot_cut_frames"] += len(ch["frames"]) - k; break   # NOVA-MULTI: the slot is here - the idle pictures not shown yet are dropped
+            if ah:
+                # ── INTRO C FINISH · one step, voice first (FACE_PIP_AHEAD). Her words (k < nv) are already in the SDK's queue;
+                #    silence is handed over here, AHEAD_LEAD_S before the queue runs dry. The step's picture is sent at the
+                #    moment its own 40 ms of voice plays (+ the measured lag), by its own timer: it never holds the voice back.
+                seg = pcm[k * STEP:(k + 1) * STEP]; _aud = 0.0; _vl = S["ahead_vlag_ms"] / 1000
+                if k < nv:
+                    slot = ch["slot0"] + k / FPS; _w = slot + min(0.0, _vl) - loop.time()
+                    if _w > 0: await asyncio.sleep(_w)
+                else:
+                    _w = A["end"] - AHEAD_LEAD_S - loop.time()
+                    if _w > 0: await asyncio.sleep(_w)
+                    _now = loop.time(); slot = max(_now, A["end"]); A["end"] = slot + 1 / FPS
+                    _p1 = time.perf_counter()
+                    await asrc.capture_frame(rtc.AudioFrame(seg.tobytes(), SR, 1, len(seg))); _aud = time.perf_counter() - _p1
+                _vo = bool(seg.any()) and int(np.max(np.abs(seg))) > 30
+                A["voiced"] = k < nv
+                if ch["speech"] and ch.get("vn") is None:          # a full piece of her words: the NEXT piece's voice follows it gap-free
+                    with lock: _nx = ready[0] if ready else None    # the moment that piece is drawn (it waits in `ready`, about 0.6 s early)
+                    if _nx is not None and _nx["speech"] and _nx["mode"] == "pip" and not _nx.get("apushed"):
+                        _p1 = time.perf_counter(); await ahead_voice(_nx, False); _aud += time.perf_counter() - _p1; S["ahead_prefetched"] += 1
+                f = ch["frames"][k]; last[mode] = f; _p3 = time.perf_counter()
+                A["pics"].append((slot + _vl, f, ch["rgba"][k] if (ch.get("rgba") and k < len(ch["rgba"])) else None, slot, ch["speech"]))
+                if slot + _vl > loop.time() + 0.001: loop.call_at(slot + _vl, ahead_flush)
+                else: ahead_flush()
+                _p4 = time.perf_counter(); S["ahead_steps"] += 1
+                if S.get("pip_intro"):                              # the same one-clock trace line as the step-by-step path
+                    if _vo:
+                        if S.get("_pub_sil", 99) >= 15: print("[T]", int(time.time() * 1000), "face.pub_voiced", flush=True)
+                        S["_pub_sil"] = 0
+                    else: S["_pub_sil"] = S.get("_pub_sil", 99) + 1
+                po_frame(_vo)
+                rv = rec.get(mode)
+                if rv:
+                    if REC_THREAD: rv[0].put(f.tobytes(), seg.tobytes())
+                    else:
+                        try: rv[0].stdin.write(f.tobytes()); rv[1].writeframes(seg.tobytes())
+                        except Exception: pass
+                _p5 = time.perf_counter(); _pk = S.setdefault("pub_prof", {}).setdefault(mode + ("_talk" if ch["speech"] else "_quiet"), {"n": 0})
+                _pk["n"] += 1
+                for _nm, _v in (("step", _p4 - _p3), ("audio", _aud), ("rec", _p5 - _p4)):
+                    _v *= 1000; _pk[_nm + "_sum"] = round(_pk.get(_nm + "_sum", 0.0) + _v, 1); _pk[_nm + "_max"] = round(max(_pk.get(_nm + "_max", 0.0), _v), 1)
+                    if _v > 40: _pk[_nm + "_over40"] = _pk.get(_nm + "_over40", 0) + 1
+                i += 1; continue
             dt = t0 + i / FPS - loop.time(); _pa = time.perf_counter()
             if dt > 0: await asyncio.sleep(dt)
             elif dt < -0.5: t0 = loop.time() - i / FPS             # we fell far behind (stall): re-anchor the clock
@@ -814,6 +954,7 @@ async def publisher():
                     else: asrc.clear_queue()                               # the page left: the Ditto body's voice has no cushion
                 except Exception as e: log("voice cushion:", e)
             _pc = time.perf_counter()
+            if PIP_AHEAD: A["end"] = max(loop.time(), A["end"]) + len(seg) / SR      # bookkeeping only: when the voice handed over so far has played
             await asrc.capture_frame(rtc.AudioFrame(seg.tobytes(), SR, 1, len(seg)))
             _pd = time.perf_counter()
             rv = rec.get(mode)
@@ -858,7 +999,7 @@ async def humanaudio(req):
         if not pending: S["lines"] += 1
         voice_arrived(t, len(a))
         pending.append([a, t])
-    have_speech.set()
+    have_speech.set(); KICK.set()
     return web.json_response({"code": 0, "data": len(a)})
 
 
@@ -875,7 +1016,7 @@ async def interrupt(req):
     try: body = await req.json()
     except Exception: body = {}
     if body.get("cut") and E("FACE_CUT", "0") == "1":
-        S["cut_req"] = True; VS["mid"] = False
+        S["cut_req"] = True; VS["mid"] = False; KICK.set()
         print("[T]", int(time.time() * 1000), "face.cut_req", flush=True)
     return web.json_response({"code": 0})
 
@@ -904,6 +1045,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
+            "nospin": NOSPIN, "pip_prep": PIP_PREP, "ahead": {k: S.get(k) for k in ("ahead", "ahead_vlag_ms", "ahead_pieces", "ahead_prefetched", "ahead_gaps", "ahead_gap_ms", "ahead_steps", "ahead_pic_late", "ahead_pic_dropped", "ahead_pic_max_late_ms")},
             "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pub_prof": S.get("pub_prof", {}), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_catch_caps": S.get("pip_catch_caps", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
@@ -923,6 +1065,13 @@ async def pause(req):
     return web.json_response({"code": 0, "paused_s": s})
 
 
+async def tune(req):
+    """proof pods only (FACE_TEST_HOOKS): POST /tune?vlag=<ms> = how long her pictures follow their voice (FACE_PIP_AHEAD)"""
+    if E("FACE_TEST_HOOKS", "0") != "1": return web.Response(status=404)
+    if "vlag" in req.query: S["ahead_vlag_ms"] = max(-200.0, min(400.0, float(req.query["vlag"])))
+    return web.json_response({"code": 0, "ahead_vlag_ms": S["ahead_vlag_ms"]})
+
+
 async def face_mode(req):
     """NOVA-FINAL: which face talks. wide = Ditto body (intro/ending), pip = SoulX face (game). Pending voice is kept."""
     m = req.query.get("m", "")
@@ -932,7 +1081,15 @@ async def face_mode(req):
         # bookkeeping changes (the same two lines as the dual server below). m=wide = the page left: bookkeeping off.
         if "intro" in req.query or m == "wide": S["pip_intro"] = (m == "pip" and req.query.get("intro") == "1")
         S["pip_fast"] = bool(S.get("pip_intro") and req.query.get("fast") == "1")
-        return web.json_response({"code": 0, "mode": "pip", "solo": True, "intro": bool(S.get("pip_intro")), "fast": S["pip_fast"]})
+        # MERGE 2026-12-03 (nova-multi + intro C, never run together before): the multi branch left here, so a seat's page
+        # never got her close-up track `nova-intro-video` (the intro C page shows its big picture ONLY from that track) and
+        # the game lines' fast start was not passed on. The same three steps as the dual server below, nothing else:
+        if m == "pip" and req.query.get("intro") == "0" and req.query.get("fast") == "1": S["pip_fast"] = True
+        if m == "pip" and "intro" in req.query:
+            if not S.get("pip_sess") and PIP_CATCHUP: S["cushion_req"] = PIP_CUSHION_F
+            S["pip_sess"] = True; await intro_track(True)
+        elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; S["cushion_req"] = -1 if PIP_CATCHUP else 0; await intro_track(False)
+        return web.json_response({"code": 0, "mode": "pip", "solo": True, "intro": bool(S.get("pip_intro")), "fast": S["pip_fast"], "sess": bool(S.get("pip_sess"))})
     if DUAL is None: return web.json_response({"code": 1, "msg": "FACE_RENDERER is not dual", "mode": "pip"})
     # INTRO A/B (2026-12-03, page flag `introface`): &intro=1 = the SoulX face is drawing the intro / ending talk (not the
     # game's tile). Bookkeeping only: the speed trace lines and the per-face arrival numbers. No intro= given = as before.
@@ -951,13 +1108,13 @@ async def face_mode(req):
     if m == "pip" and "intro" in req.query:
         if not S.get("pip_sess") and PIP_CATCHUP: S["cushion_req"] = PIP_CUSHION_F            # the publisher lays the voice cushion
         S["pip_sess"] = True; await intro_track(True)
-    elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; S["cushion_req"] = -1; await intro_track(False)
+    elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; S["cushion_req"] = -1 if (PIP_CATCHUP or not PIP_AHEAD) else 0; await intro_track(False)
     if m != S["mode"]:
         with lock:                                   # chunks of the old face not yet published are dropped (≤ 1 chunk)
             for c in list(ready):
-                if c["mode"] != m: ready.remove(c)
+                if c["mode"] != m and not c.get("apushed"): ready.remove(c)     # (apushed: only with FACE_PIP_AHEAD - its voice is already on its way)
         if m == "wide": DUAL.r["wide"].reset()       # a fresh delay line (silence) — the old one belonged to before the game
-        S["mode"] = m; S["mode_switches"].append([round(time.time() - S["t_start"], 2), m]); log("face mode ->", m)
+        S["mode"] = m; S["mode_switches"].append([round(time.time() - S["t_start"], 2), m]); log("face mode ->", m); KICK.set()
     return web.json_response({"code": 0, "mode": S["mode"]})
 
 
@@ -991,6 +1148,7 @@ async def main():
     app.router.add_get("/played_out", played_out)
     app.router.add_get("/", health)
     app.router.add_post("/pause", pause)
+    app.router.add_post("/tune", tune)
     app.router.add_post("/finish", finish)
     app.router.add_get("/face_mode", face_mode)
     runner = web.AppRunner(app); await runner.setup()
