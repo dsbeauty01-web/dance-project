@@ -33,6 +33,7 @@ def fake_livekit(rec):
     class ASrc:
         def __init__(self, sr, ch): pass
         async def capture_frame(self, f): rec["audio"].append((time.time(), np.frombuffer(f.data, np.int16).copy()))
+        def clear_queue(self): pass
     class Track:
         @staticmethod
         def create_video_track(name, src): src.name = name; return types.SimpleNamespace(name=name)

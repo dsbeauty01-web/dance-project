@@ -567,6 +567,7 @@ class _RecWriter:
 INTRO_TS = E("FACE_INTRO_TS", "1") == "1"
 PIP_CATCHUP = E("FACE_PIP_CATCHUP", "0") == "1"
 INTRO_ONLY = E("FACE_INTRO_ONLY", "1") == "1"
+PIP_CUSHION_F = int(E("FACE_PIP_CUSHION_FRAMES", "3"))      # [CLI-FILL] 3 steps = 120 ms: under the 125 ms a viewer notices; 85 % of the late steps measured were shorter
 PIP_TAIL_KEEP = int(E("FACE_PIP_TAIL_KEEP", "3"))     # [CLI-FILL] 3 pictures (0.12 s) of the silent tail are kept: her mouth closes before the next piece
 async def intro_track(on):
     from livekit import rtc
@@ -707,6 +708,11 @@ async def publisher():
                 # dropped from the clock - her voice keeps its true speed. Her close-up pictures carry their own time stamps,
                 # so the browser still shows them evenly. Only for a page that asked for the intro face.
                 if dt < -PUB_STEADY_S: S["pip_catchups"] = S.get("pip_catchups", 0) + 1
+                # ...but only PIP_CUSHION_F steps' worth. Pod i0cxd03genskzn / f0usr7fjoz9ucy: with no limit her voice ended up
+                # 320-420 ms BEHIND her lips (it was 40-120 ms): the voice that is caught up waits in the sender's queue, the
+                # pictures do not. So the voice keeps a fixed cushion of PIP_CUSHION_F steps (laid down when the page asks),
+                # her pictures are held back by the same PIP_CUSHION_F steps, and a stall longer than the cushion is not caught up.
+                if dt < -PIP_CUSHION_F / FPS: t0 = loop.time() - i / FPS - PIP_CUSHION_F / FPS; S["pip_catch_caps"] = S.get("pip_catch_caps", 0) + 1
             elif PUB_STEADY and dt < -PUB_STEADY_S:                # NOVA-AUDIT: behind by > 2 frames -> re-anchor, never burst
                 t0 = loop.time() - i / FPS; S["pub_reanchors"] += 1
             _pb = time.perf_counter()
@@ -715,9 +721,12 @@ async def publisher():
             _pm["frames"] += 1; _pm["span_s"] = round(_pm["span_s"] + 1 / FPS + max(0.0, -dt if dt < -PUB_STEADY_S else 0.0), 3)
             if dt < -0.02: _pm["late"] += 1; _pm["max_lag_ms"] = max(_pm["max_lag_ms"], round(-dt * 1000))
             f = ch["frames"][k]; last[mode] = f
-            if mode == "pip" and vdelay:
+            _vd = vdelay or (PIP_CUSHION_F if (PIP_CATCHUP and S.get("pip_sess")) else 0)
+            if mode == "pip" and _vd:
                 vq.append(f)
-                f = vq.popleft() if len(vq) > vdelay else vq[0]
+                while len(vq) > _vd + 1: vq.popleft()
+                f = vq[0]
+            elif vq: vq.clear()
             if time.time() >= S["paused_until"]:
                 if mode == "wide":
                     if ch.get("rgba") and k < len(ch["rgba"]): vf = rtc.VideoFrame(WIDE_W, WIDE_H, rtc.VideoBufferType.RGBA, ch["rgba"][k])
@@ -748,6 +757,12 @@ async def publisher():
                     S["_pub_sil"] = 0
                 else: S["_pub_sil"] = S.get("_pub_sil", 99) + 1
             po_frame(bool(seg.any()) and int(np.max(np.abs(seg))) > 30)
+            if S.get("cushion_req"):
+                _cq, S["cushion_req"] = S["cushion_req"], 0
+                try:
+                    if _cq > 0: await asrc.capture_frame(rtc.AudioFrame(bytes(2 * STEP * _cq), SR, 1, STEP * _cq))
+                    else: asrc.clear_queue()                               # the page left: the Ditto body's voice has no cushion
+                except Exception as e: log("voice cushion:", e)
             _pc = time.perf_counter()
             await asrc.capture_frame(rtc.AudioFrame(seg.tobytes(), SR, 1, len(seg)))
             _pd = time.perf_counter()
@@ -839,7 +854,7 @@ def stats():
             "mode": S["mode"], "mode_switches": S["mode_switches"], "wide_frames_published": S["wide_frames"],
             "wide_render_ms_p50": q(sorted(S["wide_ms"]), .5), "wide_render_ms_p95": q(sorted(S["wide_ms"]), .95),
             "wide_chunks_late": S["wide_late"], "wide_chunks": len(S["wide_ms"]),
-            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pub_prof": S.get("pub_prof", {}), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
+            "pip_chunks_late": S.get("pip_late", 0), "pip_intro": bool(S.get("pip_intro")), "pip_fast": bool(S.get("pip_fast")), "pip_fast_cuts": S.get("pip_fast_cuts", 0), "pub_prof": S.get("pub_prof", {}), "pip_proc": E("FACE_PIP_PROC", "0") == "1", "pip_catchup": PIP_CATCHUP, "pip_catchups": S.get("pip_catchups", 0), "pip_catch_caps": S.get("pip_catch_caps", 0), "pip_tail_cuts": S.get("pip_tail_cuts", 0), "pip_tail_log": S.get("pip_tail_log", []), "pip_sess": bool(S.get("pip_sess")), "intro_track": S.get("_isrc") is not None, "intro_tracks": S.get("intro_tracks", 0), "intro_frames": S.get("intro_frames", 0), "pub_by_face": S.get("pub_by_face", {}), "render_ms_max": round(r[-1], 1) if r else None,
             "arrive_to_publish_by_face": {k: {"n": len(v), "p50": q(sorted(v), .5), "p95": q(sorted(v), .95), "all": v[-80:]} for k, v in S.get("a2p_mode", {}).items()},
             "pub_late_frames": S["pub_late_frames"], "pub_max_lag_ms": S["pub_max_lag_ms"], "pub_reanchors": S["pub_reanchors"],
             "burst": BURST, "burst_dropped": S.get("burst_dropped", 0), "burst_chunks": S.get("burst_chunks", 0),
@@ -876,8 +891,10 @@ async def face_mode(req):
     if m == "pip" and req.query.get("intro") == "0" and req.query.get("fast") == "1": S["pip_fast"] = True
     # INTRO C: an intro-face page is on (it always sends intro=1 or intro=0 with m=pip) -> her close-up track exists and is fed;
     # m=wide (that page left, or a default page) -> it is removed. A default page never sends intro=, so nothing changes for it.
-    if m == "pip" and "intro" in req.query: S["pip_sess"] = True; await intro_track(True)
-    elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; await intro_track(False)
+    if m == "pip" and "intro" in req.query:
+        if not S.get("pip_sess") and PIP_CATCHUP: S["cushion_req"] = PIP_CUSHION_F            # the publisher lays the voice cushion
+        S["pip_sess"] = True; await intro_track(True)
+    elif m == "wide" and S.get("pip_sess"): S["pip_sess"] = False; S["cushion_req"] = -1; await intro_track(False)
     if m != S["mode"]:
         with lock:                                   # chunks of the old face not yet published are dropped (≤ 1 chunk)
             for c in list(ready):
