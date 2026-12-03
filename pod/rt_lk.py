@@ -300,6 +300,39 @@ ROOM_SHORT_S = float(os.environ.get("NOVA_ROOM_SHORT_S", "0.4"))
 #   2026-08-28) predates the live mic gain (2026-09-15, quiet rooms measured 8-16 % of full scale), so a moderate raise is
 #   tried, only when the floor says the room is loud. [CLI-FILL] the value: chosen on the rig cafe, QUESTION for a real cafe.
 ROOM_VAD_LOUD = float(os.environ.get("NOVA_ROOM_VAD_LOUD", "0.5"))
+# 2026-12-03 ROOM GATE (job 3; part of the loud-room mode, NOVA_ROOM_GATE=0 = off). Rig cafe, 7 runs before this (2026-11-30
+#   and 2026-12-03): the game was reached in 1; the babble kept the voice detector open for 12-45 s, his name sat inside one
+#   endless "turn" and came back as "I live in the city of New York". Measured on the rig's cafe bed in the microphone's own
+#   85 ms pieces: the room is -43.7 dBFS at its 20th percentile (= the floor this mode already measures), -33.2 at its 95th,
+#   -28.8 at its loudest; the child's words are -15 .. -26. So in a LOUD room only, a piece of microphone is passed on when
+#   it is ROOM_GATE_DB over the room's own level (or within ROOM_GATE_HANG_S after one, or one piece before one - the stream is
+#   held back one piece for that), and is sent as silence otherwise: the detector hears his words, then quiet, and closes
+#   the turn; both ears get his words with the room only under them. A quiet room is never gated.
+#   The room is not steady (the same bed measured -47.9 over its first 8 s), so the gate follows the room's MEDIAN level over
+#   the last 10 s (his words are well under half of any 10 s): on the bed the median is -39.1, the 95th percentile 5.9 dB
+#   over it, the loudest piece 10.3 over it; his words are 13-24 dB over it.
+#   [CLI-FILL] 10 dB over the median, hang 0.3 s. QUESTION for a real cafe.
+ROOM_GATE = os.environ.get("NOVA_ROOM_GATE", "1") == "1"
+ROOM_GATE_DB = float(os.environ.get("NOVA_ROOM_GATE_DB", "10"))
+ROOM_GATE_HANG_S = float(os.environ.get("NOVA_ROOM_GATE_HANG_S", "0.3"))
+def room_gate_step(g, raw, floor_db, now):
+    """one microphone piece in, the piece to send out (one piece later). g = the gate's state dict. Returns (bytes, passed)."""
+    n = len(raw) // 2
+    if n:
+        a = __import__("array").array("h"); a.frombytes(raw[:n * 2]); r = math.sqrt(sum(v * v for v in a[::4]) / max(1, len(a[::4])))
+    else: r = 0.0
+    db = 20 * math.log10(max(r, 1) / 32768.0)
+    h = g.setdefault("hist", []); h.append(db)
+    if len(h) > 118: del h[0]                                   # the last 10 s of pieces
+    med = sorted(h)[len(h) // 2] if len(h) >= 12 else floor_db + 4.6   # the room NOW (its median; before 1 s of pieces: the floor + the bed's own median-over-floor)
+    over = db >= med + ROOM_GATE_DB
+    if over: g["open_until"] = now + ROOM_GATE_HANG_S
+    prev, prev_open = g.get("prev"), g.get("prev_open", False)
+    g["prev"] = raw; g["prev_open"] = over or now < g.get("open_until", 0.0)
+    if prev is None: return b"", False
+    ok = prev_open or over                                    # the piece before a word is passed too (its first sound)
+    g["n"] = g.get("n", 0) + 1; g["passed"] = g.get("passed", 0) + (1 if ok else 0)
+    return (prev if ok else bytes(len(prev))), ok
 LIVE2_OWE_TTL_S = float(os.environ.get("NOVA_LIVE2_OWE_TTL_S", "6.0"))   # [CLI-FILL] a kept answer older than this is not said (the moment has passed)
 LIVE2_OWE_GEN_S = float(os.environ.get("NOVA_LIVE2_OWE_GEN_S", "2.5"))   # [CLI-FILL] how long a release waits for the kept answer to finish generating
 # NOVA_TTS=eleven (2026-11-25, Refael: "we have ElevenLabs, find the best voice for her"): the brain answers in TEXT and
@@ -942,7 +975,8 @@ async def relay(request):
                           # anti-echo while letting the kid answer right after her line
     mic_stats = {"n": 0, "bytes": 0}
     micgain = {"env": 0.0, "g": 1.0, "n": 0}   # live mic gain envelope — see the audio handler
-    room = {"rms": [], "secs": 0.0, "floor_db": None, "loud": False, "fixed": False}   # ROOM: the room's level before her greeting
+    room = {"rms": [], "secs": 0.0, "floor_db": None, "loud": False, "fixed": False}
+    rgate = {}                                                                # ROOM GATE state (loud room only)   # ROOM: the room's level before her greeting
     # HEBREW MODE (?lang=he, MACHINE-CERTIFY 2026-08-30): flips transcription language,
     # the garble filter's alphabet, the yes-words and the greet. EN behavior is untouched.
     _hebrew = (request.query.get("lang") or "en").strip().lower().startswith("he")
@@ -2438,6 +2472,11 @@ async def relay(request):
                                     _r = int(math.sqrt(sum(v * v for v in _a[::4]) / max(1, len(_a[::4]))))
                                 room["rms"].append(_r); room["secs"] += len(_raw) / 48000.0
                                 if len(room["rms"]) > 600: del room["rms"][:300]
+                            if ROOM and ROOM_GATE and room["fixed"] and room["loud"] and not sgate["on"]:      # ROOM GATE (on the raw mic, before the gain): the intro and the ending of a loud room
+                                _raw, _gp = room_gate_step(rgate, _raw, room["floor_db"], time.time())
+                                _b64 = base64.b64encode(_raw).decode()
+                                if rgate.get("n", 0) % 120 == 1: print("[ROOM] gate: %d of %d pieces passed" % (rgate.get("passed", 0), rgate.get("n", 0)), flush=True)
+                                if not _raw: continue
                             _p = _audioop.max(_raw, 2) if _audioop else 0
                             if _p:
                                 # slow-decaying peak envelope: tracks the room, ignores one loud thump
