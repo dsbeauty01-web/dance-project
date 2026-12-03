@@ -12,6 +12,9 @@ Per child session (m-<run>-s<seat>-page.json):
   pictures per second              published by the pod (counter / seconds) and shown by the browser (the video element's counter)
   lips vs voice                    best-fit shift between the browser's voice level and the SoulX mouth-box motion, intro only
                                    (+ = lips after the voice), with the fit's strength
+  voice speed                      (merge 2026-12-03) each of her lines over 1 s: its length heard in the browser / its length as
+                                   the seat's face server published it (m-pub-s<seat>-face_published_<tag>.mp4, needs ffmpeg);
+                                   lines = voiced runs separated by 1.5 s of silence; given only when both sides have the same lines
 Per run: GPU memory / GPU busy / CPU load from the pod's load.txt (one line every 2 s) between the run's start and end.
 """
 import json, os, re, sys, glob
@@ -44,6 +47,29 @@ def xcorr(t, v, m, t0, t1, bin_ms=20, span=1000):
     return lag, round(best, 2)
 
 
+def vlines(tt, on, gap_ms=1500):
+    idx = np.where(on)[0]; out = []
+    if not len(idx): return out
+    s = idx[0]
+    for i in range(1, len(idx)):
+        if tt[idx[i]] - tt[idx[i - 1]] > gap_ms: out.append((tt[s], tt[idx[i - 1]])); s = idx[i]
+    out.append((tt[s], tt[idx[-1]])); return [(a, b) for a, b in out if b - a > 300]
+
+
+def voice_speed(t, v, mp4):
+    """her lines' length in the browser / as published; None when the published file is missing or the lines do not pair up"""
+    import subprocess
+    if not os.path.exists(mp4): return None
+    a = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", mp4, "-ac", "1", "-ar", "16000", "-f", "s16le", "-"], capture_output=True).stdout
+    x = np.frombuffer(a, np.int16).astype(np.float32) / 32768; n = len(x) // 640
+    if not n or not len(t): return None
+    lv = np.array([np.sqrt((x[i * 640:(i + 1) * 640] ** 2).mean()) for i in range(n)])
+    B = [(b - a) / 1000 for a, b in vlines(t, v > 0.01)]; Pb = [(b - a) / 1000 for a, b in vlines(np.arange(n) * 40.0, lv > 0.01)]
+    if len(B) != len(Pb): return {"lines_browser": len(B), "lines_published": len(Pb)}
+    r = [b / p for b, p in zip(B, Pb) if p > 1.0]
+    return {"n": len(r), "median": round(float(np.median(r)), 3), "min": round(float(min(r)), 3), "max": round(float(max(r)), 3)} if r else None
+
+
 def tlines(path, lo, hi):
     out = []
     try:
@@ -74,6 +100,7 @@ def child(path):
         snd = float(t[i[0]]) if (len(i) and not over) else None
         r["turns"].append({"wav": k["wav"], "step": k["step"], "over_her": over, "first_sound_ms": round(snd - end) if snd else None})
     r["lips"] = xcorr(t, v, m, shown, game) if len(t) else None
+    r["voice_speed"] = voice_speed(t, v, os.path.join(D, "m-pub-s%s-face_published_%s.mp4" % (M["seat"], "".join(c for c in M["tag"] if c.isalnum()))))
     ft, fn = np.array(P.get("ft") or [], float), np.array(P.get("fn") or [], float)
     def fps(a, b):
         s = (ft >= a) & (ft <= b)
@@ -128,12 +155,12 @@ def main():
         lw = load_window(run["t0"], run["t1"]); out["runs"].append({"name": run["name"], "n": run["n"], "stagger_s": run.get("stagger_s"), "load": lw, "children": kids})
         print(f"\n## run {run['name']}: {run['n']} child(ren) at once (Play taps {run.get('stagger_s')} s apart)\n")
         print(f"GPU/CPU during the run: {lw}\n")
-        print("| seat | reached the goodbye | clean turns | child stops -> her first sound, median (min-max) | late pieces | underruns | holes mid-sentence | draw ms p50 / p95 / max | draws on the slot | pictures/s published | pictures/s in the browser (intro / game) | lips vs voice (shift, fit) | intro s |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+        print("| seat | reached the goodbye | clean turns | child stops -> her first sound, median (min-max) | late pieces | underruns | holes mid-sentence | draw ms p50 / p95 / max | draws on the slot | pictures/s published | pictures/s in the browser (intro / game) | lips vs voice (shift, fit) | voice speed | intro s |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|")
         for k in kids:
             if "error" in k: print(f"| {k['seat']} | ERROR {k['error']} |"); continue
             T = [x["first_sound_ms"] for x in k["turns"] if not x["over_her"] and x["first_sound_ms"] is not None and x["step"] != "GAME"]; s = k["server"]
             print(f"| {k['seat']} | {k['goodbye']} ({k['stop']}) | {len(T)} of {sum(1 for x in k['turns'] if x['step'] != 'GAME')} | {med(T)} ms ({min(T) if T else None}-{max(T) if T else None}) | {s['late']} of {s['pieces']} | {s['underruns']} | {s['holes_midline']} | "
-                  f"{s['draw_p50']} / {s['draw_p95']} / {s['draw_max']} | {s['on_slot_pct']} % | {s['published_fps']} | {k['browser_fps_intro']} / {k['browser_fps_game']} | {k['lips']} | {k['intro_s']} |")
+                  f"{s['draw_p50']} / {s['draw_p95']} / {s['draw_max']} | {s['on_slot_pct']} % | {s['published_fps']} | {k['browser_fps_intro']} / {k['browser_fps_game']} | {k['lips']} | {k.get('voice_speed')} | {k['intro_s']} |")
         allT = [x["first_sound_ms"] for k in kids if "error" not in k for x in k["turns"] if not x["over_her"] and x["first_sound_ms"] is not None and x["step"] != "GAME"]
         print(f"\nall children of this run: {len(allT)} clean turns, child stops -> her first sound median {med(allT)} ms (min {min(allT) if allT else None}, max {max(allT) if allT else None})")
         for k in kids:
