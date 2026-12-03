@@ -353,6 +353,13 @@ def render_loop(R):
                 # NOVA-LIVE2 GOLD FIX: never wait past the moment the publisher needs this chunk (minus a render): waiting longer
                 # starved it and it froze a TALKING frame over silence = an open mouth (pod 6478ffe8j3nln5: 14 open frames).
                 t_w = min(t_w, PUB["due"] - float(E("FACE_RENDER_RESERVE_MS", "170")) / 1000)
+            if not _first and mode == "pip" and S.get("pip_intro") and PUB["due"] > 0:
+                # INTRO A/B (2026-12-03): the SoulX face takes 0.96 s of voice at a time. In the game her lines are short; in
+                # the intro a sentence is several pieces, and a take made the moment the last piece went on air found only
+                # part of the next 0.96 s -> zeros in the middle of her sentence (local run with a stand-in renderer: 3
+                # mid-line holes in 3 lines). Here the take waits for a full piece until the publisher is about to need it.
+                # [CLI-FILL] 450 ms reserve = SoulX render p95 313 ms (pod aljlctowvj7cxt, 1 stream) + margin.
+                t_w = max(t_w, PUB["due"] - float(E("FACE_PIP_RESERVE_MS", "450")) / 1000)
             while time.time() < t_w:
                 with lock: have = sum(len(a) for a, _ in pending)
                 if have >= n_s: break
