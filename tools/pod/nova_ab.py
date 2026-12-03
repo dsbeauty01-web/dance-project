@@ -91,7 +91,7 @@ def intro_run(p, tag, arm, scen):
     if os.environ.get("NF_REC_PROOF") == "1": ctx.add_init_script("window.__SYNTH_MEDIA = 1;")
     ctx.add_init_script(P.KIDMIC); ctx.add_init_script(PROBE)
     url = (f"{BASE}/beta/freeze4?replay={os.environ.get('NF_PROOF_REPLAY', 'own-right-up,frozen-body,dance-hype,still-sway')}&rounds=2&checked=1&facewait=40&lang={LANG}"
-           + P.PAGE_EXTRA + "&shrug=off&rec=0" + ("&introface=1" if arm in ("B", "C") else "") + ("&introfast=1" if arm == "C" else ""))
+           + P.PAGE_EXTRA + "&shrug=off&rec=0" + ("&introface=1" if arm in ("B", "C") else "") + ("&introfast=1" + os.environ.get("AB_C_EXTRA", "") if arm == "C" else ""))
     meta = {"tag": tag, "arm": arm, "scenario": scen, "url": url.replace(BASE, ""), "rtlk0": fsize("rtlk.log"), "face0": fsize("face.log"), "t_wall0": time.time(), "face_before": face_stats()}
     pg.goto(url); time.sleep(3)
     rec = F.recorder_start(os.path.join(OUT, f"ab-{tag}.mp4")); t_rec = time.time(); time.sleep(1.5)
@@ -160,7 +160,7 @@ def full_run(p, arm):
     """the unchanged proof (intro -> the whole game -> the ending). Arm B: the same proof with &introface=1, arm C: with
     &introface=1&introfast=1; their files are renamed B-... / C-..."""
     keep = P.PAGE_EXTRA; m = {"arm": arm, "rtlk0": fsize("rtlk.log"), "face0": fsize("face.log"), "face_before": face_stats(), "t_wall0": time.time()}
-    if arm in ("B", "C"): P.PAGE_EXTRA = keep + "&introface=1" + ("&introfast=1" if arm == "C" else "")
+    if arm in ("B", "C"): P.PAGE_EXTRA = keep + "&introface=1" + ("&introfast=1" + os.environ.get("AB_C_EXTRA", "") if arm == "C" else "")
     try: P.run_A(p)
     except Exception as e: m["error"] = repr(e)[:300]; print("full", arm, "FAILED", m["error"], flush=True)
     P.PAGE_EXTRA = keep; time.sleep(2.5)

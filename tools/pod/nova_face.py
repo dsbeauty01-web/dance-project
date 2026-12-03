@@ -566,6 +566,7 @@ class _RecWriter:
 # that never asks never sees this track. FACE_INTRO_BITRATE 3000000 = the value the code above always meant to set.
 INTRO_TS = E("FACE_INTRO_TS", "1") == "1"
 PIP_CATCHUP = E("FACE_PIP_CATCHUP", "0") == "1"
+INTRO_ONLY = E("FACE_INTRO_ONLY", "1") == "1"
 PIP_TAIL_KEEP = int(E("FACE_PIP_TAIL_KEEP", "3"))     # [CLI-FILL] 3 pictures (0.12 s) of the silent tail are kept: her mouth closes before the next piece
 async def intro_track(on):
     from livekit import rtc
@@ -728,9 +729,12 @@ async def publisher():
                     S["wide_frames"] += 1
                 else:
                     rgba = np.dstack([f[:, :, ::-1], np.full(f.shape[:2], 255, np.uint8)]).tobytes()
-                    vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba))
-                    S["frames"] += 1
                     _is = S.get("_isrc")
+                    # INTRO C: a page that asked for the intro face shows her close-up track in the tile too, so the game's
+                    # own track is not fed for it (one picture hand-over per step instead of two: the hand-over took 10 ms a
+                    # step while she talked, pod i0cxd03genskzn pub_prof). A default page: exactly as before.
+                    if not (_is is not None and S.get("pip_sess") and INTRO_ONLY): vsrc.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba))
+                    S["frames"] += 1
                     if _is is not None and S.get("pip_sess"):          # INTRO C: the same picture on her close-up track (25 a second)
                         try:
                             if INTRO_TS: _is.capture_frame(rtc.VideoFrame(512, 512, rtc.VideoBufferType.RGBA, rgba), timestamp_us=int((t0 + i / FPS) * 1_000_000))
