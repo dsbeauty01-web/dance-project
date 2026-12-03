@@ -164,3 +164,70 @@ brain and face server of both A/B pods were commits `ec7cfab` and `aad4890`, and
 
 The launcher prints the A link. B is the same link with `&introface=1`; C with `&introface=1&introfast=1`.
 
+
+---
+
+# Intro C made commercial-grade (2026-12-03, second pass)
+
+Founder's choice: C (`&introface=1&introfast=1`). Everything below is still behind flags; the default page is untouched.
+Evidence: `/home/claude/work/c-1203/` (`go-<pod>/`, `look/`, `cut/`, `rig/`, tools `stretch.py lag.py summ.py gamelines.py cutscan.py`).
+Screenshots looked at: `docs/nova-intro-c-1203/sheet-C-live.jpg` (live pod), `sheet-step-harness.jpg`, `strip-cut.png`.
+
+## a. Why she appeared late, and a bigger fault found on the way
+
+| what | before | after | how measured |
+|---|---|---|---|
+| pictures a second the browser gets on her SoulX picture | 19-20 flat (the track's 25 fps / 3 Mbit were never applied: the SDK refuses the assignment, `face.log` line 103; receiver saw 360-512 px, about 0.3 Mbit) | 25, 512 px, about 2.3 Mbit on the new close-up track `nova-intro-video` | pods ben1sbfdorv0ov, p46bxkedctf8u9, i0cxd03genskzn: the receiver's own numbers, same browser, same minute, both tracks |
+| the page's warm gate (22 a second, 3 checks) on a light test page | never opens (8 s cap) | opens after 2.5-3.5 s (3 pods) | the gate's own rule replayed on the picture times |
+| she appears after Play, on the full game page in the pod's Chrome | 17.2-18.4 s | **17.3-18.1 s - NOT improved there** | pod f0usr7fjoz9ucy, 4 C runs. On that pod the Ditto body (A) was also capped (16.7 s): the pod's Chrome, with the game page and the screen recorder, presented 16-21 pictures a second of ANY stream |
+| her voice on the SoulX face, speed against what was published | **x1.22-1.28 too slow** (old B/C pods), x1.34-1.43 (ben1sbfdorv0ov); Ditto x1.02 | x1.01 with her live brain (f0usr7fjoz9ucy, 2 runs), x1.04-1.08 (2 pods) | `stretch.py`: each line's length in the browser / as published |
+| lips against voice in the browser | lips 40-120 ms early | first fix: lips 320-420 ms EARLY (bad). With the 120 ms cushion: -20 .. +40 ms (pod b30vuxvwq5ladw) | `lag.py` |
+
+- The slow voice was not in the A/B doc above ("slightly longer pauses" was this). Cause, proven in part: the SoulX renderer ran
+  inside the face server and held its publish loop while she talked; the loop then moved its clock instead of catching up.
+  Fix `NF_FACEFIX=1` (pod flag, default off): SoulX draws in its own process (Maya's file imported unchanged), late steps are
+  caught up within a 120 ms voice cushion, her pictures are held back the same 120 ms.
+- **Still open, honestly:** (1) with the cushion on a slower machine (b30vuxvwq5ladw, SoulX draw 342 ms instead of 253-290) her voice
+  was again x1.18 slow; the x1.01 result was measured BEFORE the cushion (when the lips were 340 ms early). Speed and lip timing
+  have not been measured good together on one pod. (2) While she talks the browser still shows 15-18 pictures a second (24 quiet):
+  one publish step's picture hand-over takes 10 ms and its voice hand-over 7 ms on average while she talks, with 150 steps over
+  40 ms (`pub_prof`); cause not found. (3) Time to appear on a real phone or laptop: unproven.
+
+## b. The look (shared/face-closeup.js)
+
+No window, no frame, no gold outline: her head and shoulders stand on the bottom edge of her half as a camera close-up, her own
+room's wall (from the game's room clip) in soft focus behind, edges feathered into a glow of the picture's own edge colours,
+no black. Step back / step in: one 650 ms eased move - her face travels to the corner tile while the wall dissolves into the
+whole room where her body stands, with the entrance's sparkles and chime. Seen on the live pod sheet: close-up talking (mouth
+open on a word), listening, mid step-back with sparkles, the tile with "Watching", the ending close-up beside the medal.
+QUESTION for the founder's eye: she is very big (her face is about two thirds of her half's height).
+
+## c. The cut in C
+
+Frame by frame on what the pod published (`cutscan.py`, 23 cuts in C, 28 uncut starts in B): the picture step into her first
+voiced frame is median 3.39 (max 9.58) with the cut and 3.99 (max 11.97) without; head shift at most 1.5 px of 512 in both.
+No extra jump; nothing was softened.
+
+## d. The hole in her sentence
+
+Cause (ours): her opener word arrives first (0.30 / 0.68 s), the rest 298-353 ms later; a SoulX piece is always 0.96 s, so the
+opener was padded with silence and the rest waited behind it. Fix (introfast): the silent tail is left when her next words are
+ready. Offline: 640 ms -> 120 ms. Pods: 3 + 6 + 3 tail cuts logged, the tail cut after 3-6 silent pictures instead of 16.
+
+## Live run with her real brain (pod f0usr7fjoz9ucy, C + `lines=1`, NF_FACEFIX=1)
+
+Child stops -> her first sound 2.3-2.5 s (as before); greeting asked -> her voice 1.36-1.67 s (A on the same pod 2.77);
+greeting -> game 33.0-35.9 s (A 35.2); late pieces 0; one whole game to the goodbye ("goodbye said", ending 31 s).
+
+## [CLI-FILL] added here
+
+Close-up: side min(100 %, 86 % of the height), feather 7 % / 2.4 %, wall region x 70-100 % y 15-52 %, blur 9 px, glow 16 % larger
+blurred 8 %, step 650 ms, lean 1.03 · close-up track 3 Mbit (the value the old code meant to set) · tail keep 3 pictures ·
+voice cushion 3 steps (120 ms) · game fast-start face latency 0.8 s.
+
+## Launch for the founder
+
+    NF_FACEFIX=1 NF_BRANCH=nova-lead-fast NF_PROOF_LANG=en NF_LIVE2=1 NF_LEAD=1 DITTO_PRIME=26 NF_MIN_BALANCE=<floor> NF_IDLE_MIN=<n> \
+      python3 -u nova_go.py <full sha> <cap_min> <tries>
+
+C = the printed link + `&introface=1&introfast=1&lines=1`. Without NF_FACEFIX the pod is exactly as before (C then has the slow voice).

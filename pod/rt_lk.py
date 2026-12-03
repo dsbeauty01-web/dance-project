@@ -311,10 +311,10 @@ ROOM_VAD_LOUD = float(os.environ.get("NOVA_ROOM_VAD_LOUD", "0.5"))
 #   The room is not steady (the same bed measured -47.9 over its first 8 s), so the gate follows the room's MEDIAN level over
 #   the last 10 s (his words are well under half of any 10 s): on the bed the median is -39.1, the 95th percentile 5.9 dB
 #   over it, the loudest piece 10.3 over it; his words are 13-24 dB over it.
-#   [CLI-FILL] 10 dB over the median, hang 0.3 s. QUESTION for a real cafe.
+#   [CLI-FILL] 10 dB over the median; hang 0.7 s (rig: at 0.3 s the 0.57 s pause in "Hi ... I am Shuki" closed the gate and "Hi" alone was taken as his turn in 2 of 4 runs). QUESTION for a real cafe.
 ROOM_GATE = os.environ.get("NOVA_ROOM_GATE", "1") == "1"
 ROOM_GATE_DB = float(os.environ.get("NOVA_ROOM_GATE_DB", "10"))
-ROOM_GATE_HANG_S = float(os.environ.get("NOVA_ROOM_GATE_HANG_S", "0.3"))
+ROOM_GATE_HANG_S = float(os.environ.get("NOVA_ROOM_GATE_HANG_S", "0.7"))
 def room_gate_step(g, raw, floor_db, now):
     """one microphone piece in, the piece to send out (one piece later). g = the gate's state dict. Returns (bytes, passed)."""
     n = len(raw) // 2
@@ -2472,8 +2472,15 @@ async def relay(request):
                                     _r = int(math.sqrt(sum(v * v for v in _a[::4]) / max(1, len(_a[::4]))))
                                 room["rms"].append(_r); room["secs"] += len(_raw) / 48000.0
                                 if len(room["rms"]) > 600: del room["rms"][:300]
-                            if ROOM and ROOM_GATE and room["fixed"] and room["loud"] and not sgate["on"]:      # ROOM GATE (on the raw mic, before the gain): the intro and the ending of a loud room
-                                _raw, _gp = room_gate_step(rgate, _raw, room["floor_db"], time.time())
+                            # ROOM GATE (on the raw mic, before the gain): the intro and the ending of a loud room. It starts
+                            # before her greeting, as soon as 1 s of microphone says the room is loud (rig 2026-12-03: with the
+                            # gate starting at her greeting the detector had already opened on the room and held one 15.8 s
+                            # "turn" - the page counted 12 s of talk and steered away from the chat).
+                            _rl, _rf = room["loud"], room["floor_db"]
+                            if ROOM and ROOM_GATE and not room["fixed"] and room["secs"] >= 1.0 and len(room["rms"]) >= 8:
+                                _rf = 20 * math.log10(max(sorted(room["rms"])[len(room["rms"]) // 5], 1) / 32768.0); _rl = _rf > ROOM_LOUD_DBFS
+                            if ROOM and ROOM_GATE and _rl and not sgate["on"]:
+                                _raw, _gp = room_gate_step(rgate, _raw, _rf, time.time())
                                 _b64 = base64.b64encode(_raw).decode()
                                 if rgate.get("n", 0) % 120 == 1: print("[ROOM] gate: %d of %d pieces passed" % (rgate.get("passed", 0), rgate.get("n", 0)), flush=True)
                                 if not _raw: continue

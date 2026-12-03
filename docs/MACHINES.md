@@ -45,3 +45,21 @@ the rest is the other agent's pods and the volume's storage). All four pods were
 | 2026-12-03 11:12 | 69ir2p13mi6zdt | boot (watchdog 52 min) nproc=48  | p95 341.1 ms, late 5/115, underruns 15 | SLOW, thrown away |
 | 2026-12-03 11:21 | i0cxd03genskzn | boot (watchdog 52 min) nproc=32 1360000 100000 | p95 115.4 ms, late 0/112, underruns 1 | OK (intro C picture check done) |
 | 2026-12-03 11:39 | f0usr7fjoz9ucy | boot (watchdog 60 min) nproc=32  | p95 68.2 ms, late 0/124, underruns 0 | OK (intro A/B done) |
+| 2026-12-03 11:54 | ysibo7ufdrlzby | boot (watchdog 52 min) nproc=128  | p95 4561.6 ms, late 8/12, underruns 248 | SLOW, thrown away |
+| 2026-12-03 12:04 | b30vuxvwq5ladw | boot (watchdog 52 min) nproc=48 1360000 100000 | p95 133.1 ms, late 0/117, underruns 0 | OK (intro C picture check done) |
+
+## 2026-12-03 intro C / game lines / hearing work - every pod (name nova-c-1203), 0.89 USD/h, cost = minutes alive x rate
+
+| pod | minutes alive | cost USD | what it proved |
+|---|---|---|---|
+| u35nb3jok9ognu | 6.2 | 0.09 | nothing: the check page was not in the pod's checkout (my mistake) |
+| cmey7h4nbq7wx9 | 4.3 | 0.06 | nothing: the boot lost Chrome and ffmpeg to a lock on the shared package cache (fixed in the boot script) |
+| ben1sbfdorv0ov | 8.6 | 0.13 | close-up track 25 pictures a second vs 17-20; her voice x1.34-1.43 slow on SoulX (the fault) |
+| p46bxkedctf8u9 | 9.0 | 0.13 | SoulX in its own process: voice x1.08; game lines fast start 0.39-0.50 s |
+| 69ir2p13mi6zdt | 5.5 | 0.08 | slow host, thrown away by the speed gate |
+| i0cxd03genskzn | 9.0 | 0.13 | step timing: hand-over of picture and voice slow while she talks; voice x1.04; lips 320 ms early |
+| f0usr7fjoz9ucy | 15.6 | 0.23 | live brain: 4 C intros + 1 A, a whole C game to the goodbye, 5 of 5 game lines in their window |
+| ysibo7ufdrlzby | 9.8 | 0.15 | slow host, thrown away |
+| b30vuxvwq5ladw | 10.5 | 0.16 | 120 ms cushion: lips -20..+40 ms; voice x1.18 on this slower machine |
+
+Total about 1.16 USD (cap 4.00). All nine deleted by id and confirmed gone on two reads.
