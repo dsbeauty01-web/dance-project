@@ -29,6 +29,11 @@ DL=$OUT/deadline; [ -f "$DL" ] || echo $(( $(date +%s) + WATCH * 60 )) > "$DL"
 stage "boot (watchdog ${WATCH} min) nproc=$(nproc) $(cat /sys/fs/cgroup/cpu.max 2>/dev/null)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STAGES 2>&1
 
+# NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md): NF_MULTI=<N> (default 0 = this boot unchanged) -> ONE pod, N children:
+#   N brains (ports 8765..), N LiveKit rooms (<NF_ROOM>-s<k>), N SoulX face servers (ports 8010.., loaded one after another,
+#   their 0.96 s pieces spread k/N by tools/pod/nova_face.py FACE_SLOT_N/K). A SoulX-ONLY pod: Ditto is NOT started (the
+#   intro is drawn by the SoulX face, page flags introface + introfast). The rest is tools/pod/nova_multi_pod.sh.
+NFM=${NF_MULTI:-0}; case "$NFM" in ''|*[!0-9]*) NFM=0;; esac
 PY=${PY:-/opt/ltenv/bin/python}; [ -x "$PY" ] || PY=python3
 export SOULX_ROOT=${SOULX_ROOT:-/opt/soulxroot}
 MO=/opt/maya-ops/lt; [ -f $MO/flashhead_renderer.py ] || MO=/opt/maya/repo/maya-ops/lt
@@ -109,7 +114,8 @@ export DITTO_FACE_ROBUST=1 DITTO_AMP=${DITTO_AMP:-0.6} DITTO_GRAIN=0 DITTO_MASK=
        DITTO_ON_RMS=0.012 DITTO_FAST_CLOSE=1 DITTO_DEBT_FIX=1 DITTO_FAST_PRIME=1 DITTO_PRIME=${DITTO_PRIME:-35} DITTO_CHUNK=${DITTO_CHUNK:-10} \
        DITTO_TAKE_TIMEOUT=${DITTO_TAKE_TIMEOUT:-0.35} DITTO_VAD=1 DITTO_EYE_HOLD=1 DITTO_THREADS=${DITTO_THREADS:-6} DITTO_STATS_EVERY=25
 mkdir -p $MAYA_LOGS
-if [ -n "$NFB" ]; then nfb_ditto_start; else
+if [ "$NFM" -ge 1 ]; then DPID=""; stage "multi: NF_MULTI=$NFM - a SoulX-only pod, Ditto is NOT started"
+elif [ -n "$NFB" ]; then nfb_ditto_start; else
 ( t=$(date +%s); for i in 1 2; do bash $R/tools/pod/ditto_take8/ditto_up.sh > $OUT/ditto_up.log 2>&1 && break; sleep 5; done
   echo "rc=$? after $(( $(date +%s) - t )) s" >> $OUT/ditto_up.log ) &
 DPID=$!
@@ -193,6 +199,8 @@ NF_GO5=${NF_GO5:-1}
 #   `lead`, brain NOVA_LEAD=1) in her native voice-to-voice voice: page flag `eleven` off and NOVA_TTS unset. Default off.
 [ "${NF_LEAD:-0}" = 1 ] && [ "${NF_LIVE2:-0}" = 1 ] && grep -q 'live2: true' $P/beta/freeze4-flags.js && sed -i 's/ eleven: true,//; s/ };/, lead: true };/' $P/beta/freeze4-flags.js && export NOVA_LEAD=1 && unset NOVA_TTS
 [ "${NF_LEAD:-0}" = 1 ] && stage "lead: NOVA_LEAD=${NOVA_LEAD:-0} tts=${NOVA_TTS:-native} flags $(grep -o 'live2[^}]*' $P/beta/freeze4-flags.js)"
+# NOVA-MULTI: the intro and the ending talk on the SoulX face (this pod has no Ditto body). NF_MULTI_FAST=false = introface only.
+[ "$NFM" -ge 1 ] && sed -i 's/ };/, introface: true, introfast: '"${NF_MULTI_FAST:-true}"' };/' $P/beta/freeze4-flags.js
 stage "page flags: $(cat $P/beta/freeze4-flags.js | cut -c1-230) | NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0}"
 
 # 3) the brain — its own room; the face engine on :8010 (dual)
@@ -200,8 +208,18 @@ cd /workspace
 # NOVA_KID_EVENTS=1 (2026-11-22, this build only; default off in pod/rt_lk.py): the brain tells the page when a heard
 # utterance was not accepted, so the page's live "You: ..." line closes and the intro does not wait for words that never come.
 # NOVA_INTRO_ANSWER=1 (same): in the intro she may answer the child in one short sentence (see pod/rt_lk.py INTRO_NOTE).
-LK_ROOM=${NF_ROOM:-nova-final} ENGINE_URL=http://127.0.0.1:8010 NOVA_FACE_SOULX=1 NOVA_FACE_DUAL=1 NOVA_TEST_CLIPS=1 NOVA_KID_EVENTS=${NOVA_KID_EVENTS:-1} NOVA_INTRO_ANSWER=${NOVA_INTRO_ANSWER:-1} NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0} NOVA_UTT_MAP=${NOVA_UTT_MAP:-0} NOVA_TX_CONF=${NOVA_TX_CONF:-0} NOVA_RT_EFFORT=${NOVA_RT_EFFORT:-} NOVA_TRACE=${NOVA_TRACE:-0} NOVA_LIVE2=${NOVA_LIVE2:-0} NOVA_LEAD=${NOVA_LEAD:-0} NOVA_TTS=${NOVA_TTS:-} NOVA_TX_CONF_MIN=${NOVA_TX_CONF_MIN:--1.6} NOVA_REC=${NOVA_REC:-0} NOVA_REC_DIR=$OUT \
-  setsid nohup $PY -u rt_lk.py > $OUT/rtlk.log 2>&1 < /dev/null &
+# NOVA-MULTI: the same start line as a function. No NFM_* set (the default) = exactly the line it was: room NF_ROOM, engine
+# :8010, log rtlk.log, port 8765. NF_MULTI: called once per child with its own room / engine / port / log.
+brain_up(){
+LK_ROOM=${NFM_ROOM:-${NF_ROOM:-nova-final}} ENGINE_URL=${NFM_ENGINE:-http://127.0.0.1:8010} NOVA_FACE_SOULX=1 NOVA_FACE_DUAL=1 NOVA_TEST_CLIPS=1 NOVA_KID_EVENTS=${NOVA_KID_EVENTS:-1} NOVA_INTRO_ANSWER=${NOVA_INTRO_ANSWER:-1} NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0} NOVA_UTT_MAP=${NOVA_UTT_MAP:-0} NOVA_TX_CONF=${NOVA_TX_CONF:-0} NOVA_RT_EFFORT=${NOVA_RT_EFFORT:-} NOVA_TRACE=${NOVA_TRACE:-0} NOVA_LIVE2=${NOVA_LIVE2:-0} NOVA_LEAD=${NOVA_LEAD:-0} NOVA_TTS=${NOVA_TTS:-} NOVA_TX_CONF_MIN=${NOVA_TX_CONF_MIN:--1.6} NOVA_REC=${NOVA_REC:-0} NOVA_REC_DIR=$OUT \
+  setsid nohup $PY -u rt_lk.py > $OUT/${NFM_LOG:-rtlk.log} 2>&1 < /dev/null &
+}
+if [ "$NFM" -ge 1 ]; then
+  for k in $(seq 1 $NFM); do
+    NFM_ROOM=${NF_ROOM:-nova-multi}-s$k NFM_ENGINE=http://127.0.0.1:$((8009 + k)) NFM_LOG=rtlk_s$k.log \
+      NOVA_MULTI_N=$NFM NOVA_SESSION=$k NOVA_PORT=$((8764 + k)) NOVA_MULTI_PORT0=8765 brain_up
+  done; stage "multi: $NFM brains started (ports 8765..$((8764 + NFM)), rooms ${NF_ROOM:-nova-multi}-s1..s$NFM)"
+else brain_up; fi
 Xvfb :99 -screen 0 1280x720x24 -nolisten tcp >/dev/null 2>&1 &
 export DISPLAY=:99
 pulseaudio -D --exit-idle-time=-1 --system=false --disallow-exit >/dev/null 2>&1 || pulseaudio -D --system --exit-idle-time=-1 --disallow-exit >/dev/null 2>&1
@@ -236,6 +254,11 @@ if [ "${NF_GO4:-1}" = 1 ]; then
 fi
 stage "kid line ($KIDSRC): $(ls -la /root/kid_line.wav 2>/dev/null | awk '{print $5}') bytes"
 
+if [ "$NFM" -ge 1 ]; then     # NOVA-MULTI: no Ditto on this pod - straight to the SoulX weights, then the multi script (it never returns)
+  wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
+  [ -s "$SOULX_ROOT/ACTIVATE.sh" ] && . "$SOULX_ROOT/ACTIVATE.sh"
+  . $R/tools/pod/nova_multi_pod.sh
+fi
 wait $DPID; stage "ditto: $(tail -2 $OUT/ditto_up.log | tr '\n' ' ' | cut -c1-300)"
 curl -s -m5 http://127.0.0.1:8031/health > $OUT/ditto_health_boot.json
 grep -q '"ready": *true' $OUT/ditto_health_boot.json || { stage "FAILED: Ditto not ready ($(cut -c1-200 $OUT/ditto_health_boot.json))"; stage "DONE"; touch $OUT/DONE; sleep infinity; }
