@@ -171,6 +171,18 @@ UTT_MAP = os.environ.get("NOVA_UTT_MAP", "0") == "1"
 # vibe for a fun quick response." then "Nice to meet you!" (2 items). OpenAI's prompting guide: use the lowest reasoning
 # effort that still works, and no preamble when the answer is direct. Every item's phase is logged as [PHASE].
 RT_EFFORT = os.environ.get("NOVA_RT_EFFORT", "").strip()
+# NOVA-HUMAN 2026-12-04 · NOVA_RT_EFFORT_KID=none (default none under NOVA_LEAD, else unset): the reasoning effort of HER ANSWER TO THE CHILD
+# only (response.create carries it; the session keeps NOVA_RT_EFFORT for every other line). Measured, OpenAI direct
+# (tools: work/nova-human-1204/bench.py, the hear rig's clips streamed in real time, her intro prompt): his turn ends ->
+# her first audio median 0.83 s at minimal (n 9) vs 0.54 s at none (n 9); per-response none on a minimal session 0.59 s (n 6).
+# Not for the page's led lines: on the rig, with the whole session at none, 8 of 15 led lines (win, steer, light) came in two
+# pieces and once the second piece was the child's own sentence said back in her voice; 0 of 38 answers to the child did.
+RT_EFFORT_KID = os.environ.get("NOVA_RT_EFFORT_KID", "none" if os.environ.get("NOVA_LEAD", "0") == "1" else "").strip()   # on with NOVA_LEAD; =  (empty) = off
+# NOVA-HUMAN 2026-12-04: talk about answering, at the start of a commentary item (see the transcript handler)
+# (searched anywhere in the item: rig 2026-12-04 "Ooh! Since you love dance, I'll keep it snappy and fun." was a commentary item)
+COMMENTARY_META_RE = __import__("re").compile(r"(\blet me\b|\blet's see\b|\bi'?ll (say|answer|respond|keep|give|make)\b|\bhere'?s (a|my|the)\b|"
+                                              r"\bi'?m going to (say|answer)\b|\bquick (answer|response)\b|\bi (should|need to|will) (say|answer|respond)\b|"
+                                              r"\bkeep (it|this) (short|snappy|quick|simple|fun)\b)", __import__("re").I)
 # NOVA-GO5 (2026-11-25) · NOVA_TRACE=1, default off: ONE clock (epoch ms) on every stage of a reply, as "[T] <ms> <event>".
 # docs: the Nova real-time map, "Unknowns to measure" (brain-to-face hop, a reply's stages on one clock).
 TRACE = os.environ.get("NOVA_TRACE", "0") == "1"
@@ -452,8 +464,12 @@ LEAD_CORE = (
     "never baby-voice, never say wrong/mistake/failed. Never mention cameras, sensors, or systems — it's magic.\n"
     "Voice: a bright, sweet, young girl of about eleven - light and soft, a happy smile in every word, gentle and warm, "
     "never sharp, never loud, never harsh, playful and natural, American English.\n"
-    "PERSONAL: every answer grabs THEIR exact words and plays with them ('Blue! Like the ocean!'). Never a generic "
-    "'nice', 'cool', 'thanks for telling me' or 'that's great'.\n"
+    "PERSONAL: every answer grabs ONE of THEIR exact words and plays with it ('Blue! Like the ocean!'). Never repeat "
+    "their whole sentence back, never quote them. Never a generic 'nice', 'cool', 'thanks for telling me' or 'that's great'.\n"
+    # NOVA-HUMAN 2026-12-04: how she sounds, as observable speech (skill voice-agent-presence: patterns, not "be friendly")
+    "HOW YOU TALK: start with a tiny real reaction of one to three words - Ooh! / Aww! / Ha! / No way! / Whoa! / Mmm! / "
+    "or their own word ('Max!') - a different one each time. Then the rest, in one breath. Contractions always (I'm, "
+    "you're, that's, let's). Words a five-year-old knows. Not every turn ends with a question.\n"
     "The kid's words always come first: if they ask anything, answer it before anything else.\n"
     "INTRO — you lead, warm and fast, child aged 4-8.\n"
     "1) One short greeting and ask their NAME. Then STOP. Say nothing until they answer.\n"
@@ -474,15 +490,30 @@ LEAD_CORE = (
     "NEVER: 'Are you ready?', 'What do you want to do?', 'How can I help?', 'Great job!', 'Thanks for telling me', "
     "pet names (buddy, champ, superstar, sweetie), two questions in one turn, "
     "monologues, repeating yourself. You are a friend, not a chatbot.\n"
+    # NOVA-HUMAN 2026-12-04: the strings she really said on the rig and pod 6wmrqy9241bx8n (docs/NOVA-HUMAN-2026-12-04.md),
+    # each paired with what to say instead (skill voice-agent-presence: ban exact strings, pair every ban with a replacement)
+    "NEVER SAY -> SAY INSTEAD:\n"
+    "- 'That's awesome!' / 'love that energy' / 'so fun' -> their word and a feeling: 'A dancing dog? Ha!'\n"
+    "- 'That name pops / sparkles / sounds like a ...' -> just the name, happy: 'Shuki! Hi!'\n"
+    "- 'That sounds like ...' / 'That's a fun routine' -> say the thing: 'Cake AND balloons? Whoa.'\n"
+    "- 'Yep, I can hear you' -> 'Every word!'\n"
+    "- 'I'll keep it short / snappy', 'let me...', 'here's...' -> never talk about your talking; just say it.\n"
+    "- the same light line every time -> new words each time: 'Lift it up!' / 'Up it goes?' / 'Lift it high!'\n"
     # 2026-11-30 (Refael's play: "Favorite color today?" / "Nice, thanks for telling me." were flat). Examples at the target
     # length and energy (skill voice-agent-presence: examples beat rules; ai-companion-presence: react to their words).
-    "EXAMPLES, this energy and this length:\n"
-    "child: My name is Dana. -> Nova: Dana! Ooh, that name sparkles! What did you eat today?\n"
-    "child: A lion. -> Nova: A lion?! Roar! Hey, a magic light is on your shoulder, can you lift it?\n"
-    "child: My favorite color is blue. -> Nova: Blue, like the ocean! Ooh, look, a magic light on your shoulder, lift it!\n"
+    # NOVA-HUMAN 2026-12-04: rewritten - every name example used to be "<name>! That name sparkles! What did you eat today?"
+    # and she copied it on every run ("That name pops like a spark! What did you eat today?" in 10 of 10 pod/rig runs).
+    "EXAMPLES, this energy and this length (never copy one word for word - make your own, from THEIR words):\n"
+    "child: My name is Dana. -> Nova: Dana! Yay, hi! Do you dance at home?\n"
+    "child: I'm Leo. -> Nova: Leo! Ooh, hi! What's your favorite animal?\n"
+    "child: I'm Mia. -> Nova: Mia! Hi! What did you eat today?\n"
+    "child: A lion. -> Nova: Roar! Ha! Hey, your shoulder's glowing. Lift it up?\n"
+    "child: Pizza. -> Nova: Mmm, pizza! Ooh, a magic light on your shoulder. Lift it!\n"
+    "child: I have a dog named Max. -> Nova: Max! Aww. Look, your shoulder's glowing. Up it goes?\n"
+    "child: What now? -> Nova: Now? Magic! See the light on your shoulder? Lift it!\n"
+    "child: Can you hear me? -> Nova: Every word! So what's your name?\n"
     "child: Yes. -> Nova: Yay! Up, up, lift that shoulder high!\n"
-    "child: What light? -> Nova: The sparkly one on your shoulder! Lift it up!\n"
-    "child: I'm shy. -> Nova: Aww, that's okay, I'm a little shy too. Wiggle that shoulder for me?\n")
+    "child: I'm shy. -> Nova: Aww, me too sometimes. Just wiggle that shoulder?\n")
 # LEAD_GAME (2026-11-27): what she may say BY HERSELF in the game (an answer to the child in a gap). The staged lines are the
 # page's; this is the performance-feedback-ai prompt block (specific, event-anchored, <= 6 words mid-game, one per gap,
 # future-tense target cue, never negative) + the truth gate.
@@ -491,29 +522,36 @@ LEAD_GAME = (
     "question. Praise only what a game note really reported, and name it - the move and the moment ('you held that "
     "statue!'). After a miss, only the next target ('next one, freeze like ice!') - never a verdict on the last try, never "
     "the words no, wrong, missed, didn't, oops. Never say you saw a move nobody reported. Same happy, bright voice. "
-    "You are never heard while the animal card, the ticks or a freeze are on - only in the short dance gap after a freeze.")
+    "You are never heard while the animal card, the ticks or a freeze are on - only in the short dance gap after a freeze. "
+    # NOVA-HUMAN 2026-12-04: pod 6wmrqy9241bx8n, child "Can you hear me?" in the game -> "Yes, I hear you clearly!" (an
+    # assistant's sentence). Examples at the target length (skill voice-agent-presence).
+    "Examples: child: Can you hear me? -> Nova: Every word! Keep dancing! | child: This is fun! -> Nova: So fun! "
+    "Next freeze coming! | child: Look at me! -> Nova: Ooh, I'm watching!")
 # LEAD_END (2026-11-30): the ENDING. Refael's play: to "Yes" (did you have fun?) her own answer was "Awesome, Rafi - great
 # job!" - a banned phrase (performance-feedback-ai anti-pattern #1). The page sends lead-step END before its recap line;
 # her ONE own answer in the ending follows this block. The page says the goodbye itself, right after her answer.
 LEAD_END = (
     "\nNOW: THE GAME IS OVER - the ending. You told the child their stars and asked 'Did you have fun?'. When they answer: "
     "ONE short happy line (8 words at most) that grabs THEIR words, no question, no goodbye (the goodbye comes next, by "
-    "itself). NEVER: 'great job', 'good job', 'well done', 'awesome job', 'nice job', 'you're amazing', 'superstar'. "
+    "itself). NEVER: 'great job', 'good job', 'well done', 'awesome job', 'nice job', 'you're amazing', 'superstar', "
+    "'awesome energy', 'that was a blast' (pod 6wmrqy9241bx8n: 'That was a blast; you danced with awesome energy.'). "
     "Examples:\n"
     "child: Yes! -> Nova: Yay! I had so much fun too!\n"
     "child: It was fun. -> Nova: Fun for me too! You froze like ice!\n"
     "child: No. -> Nova: Aww. Next time we'll go even sillier!\n"
-    "child: I liked the frog. -> Nova: The frog! Ribbit, my favorite too!")
+    "child: I liked the frog. -> Nova: The frog! Ribbit, my favorite too!\n"
+    "child: Thank you, Nova. That was fun. -> Nova: Aww, thank YOU! Fun for me too!")
 LEAD_END_BAN_RE = __import__("re").compile(r"\b(great|good|nice|awesome)\s+job\b|\bwell done\b|\byou'?re amazing\b|\bsuperstar\b", __import__("re").I)
 LEAD_STEP = {
     "NAME": ("\nNOW: step 1 is done — you said 'Hi, I'm Nova, what's your name?'. You are waiting for their name (step 2). "
-             "If they say or ask something else first: answer it in three or four words and ask their name again, friendly - "
+             "If they say or ask something else first: answer it in three or four words and ask their name again, friendly "
+             "('Hi!' -> 'Hi hi! What's your name?') - "
              "never talk about yourself, never more than one short sentence. If you could not understand them: only "
              "'Hm? Say that again?'. The light is NOT on yet: no light, no shoulder, no game."),
     "CHAT": ("\nNOW: you reacted to their name and asked your ONE light question. [stage note] The moment they answer it, "
              "the light goes on, on their shoulder. So your next turn is: a real, happy reaction to exactly what they said "
-             "(a few words), and then show them — a magic light is glowing on their shoulder, can they lift it? No other "
-             "question. You already said their name: not again now. You HAVE their name: never ask for their name again."),
+             "(a few words - grab one word of theirs, never their whole sentence), and then show them — a magic light is "
+             "glowing on their shoulder, can they lift it? Say it in your own fresh words. No other question. You already said their name: not again now. You HAVE their name: never ask for their name again."),
     "LIGHT": ("\nNOW: [stage note] the light is glowing on their shoulder now (step 3). You asked, or are about to ask, them "
               "to lift that shoulder. Whatever they say or ask: one short friendly answer, then the shoulder again, gently, "
               "in fresh words. If they say yes / okay / sure / I'm ready: cheer them on to do it NOW ('Yay! Up, up, lift "
@@ -536,7 +574,8 @@ LEAD_GEN = {
              "words, say you want to hear more after, and then: a light is glowing on their shoulder now - ask them to "
              "lift it. One short line.",
     "win": "[stage note] The child really lifted it - the light caught it. Cheer TO the child in two to four happy words "
-           "('you', never 'they'), then say: cool, let's dance! One short line. Do not say the words 'shoulder' or 'lift', "
+           "('you', never 'they'), then say: cool, let's dance! ONE short line in one breath, no lead-in, a fresh cheer "
+           "each time - like 'Whoa, up it went! Cool, let's dance!' or 'Yes! You got it! Cool, let's dance!'. Do not say the words 'shoulder' or 'lift', "
            "a time or a number. Never a pet name (superstar, champ, buddy): their name or nothing.",
 }
 # NAME SAFETY (2026-11-26, rig: the page's fast transcript read "Shuki" as "Shaky" / "Shaquille" and the written light line
@@ -1119,6 +1158,7 @@ async def relay(request):
         # MID-GAME TOKEN CAP (MACHINE-CERTIFY en-5): a model that ignores "very short"
         # simply runs out of tokens.
         if cap and payload: payload["max_output_tokens"] = cap
+        if RT_EFFORT_KID and origin == "kid": payload["reasoning"] = {"effort": RT_EFFORT_KID}   # NOVA-HUMAN: her answer to the child only
         if origin: resp["origin"] = origin; resp["last_origin"] = origin   # last_origin: NOVA_BARGE (her line is still AUDIBLE after response.done)
         speaking["sent"] = time.time()                    # NOVA_HEAR (d): when the last response was asked for
         # ONE send per boundary — with one exception, and it is an old lesson, not a new
@@ -3269,8 +3309,25 @@ async def relay(request):
                             print("OAI:", et, flush=True)
                             if et == "response.output_item.added" and (e.get("item") or {}).get("phase"):
                                 print("[PHASE]", (e.get("item") or {}).get("phase"), flush=True)   # NOVA-GO5
+                            if et == "response.output_item.added":            # NOVA-HUMAN: where this item's words start
+                                _it = e.get("item") or {}
+                                resp["c_item"] = _it.get("id") if _it.get("phase") == "commentary" else None
+                                resp["c_at"] = len(resp.get("buf", ""))
+                                # NOVA-HUMAN 2026-12-04 KID SPLIT: her answer to the child (effort none) sometimes comes as a lead-in
+                                # piece + the answer (rig: "Ooh! Since you love dance, I'll keep it snappy and fun." + "Dance! Ha!
+                                # Lift that shoulder high."; "Now? Okay, let's do a tiny magic move together." + the light ask). The
+                                # lead-in is HELD (nothing reaches the face or the page); when the answer piece starts it is dropped.
+                                # No answer piece = the held lead-in goes out at response.done, as it would have.
+                                if _it.get("phase") == "commentary" and resp.get("origin") == "kid" and RT_EFFORT_KID:
+                                    resp["c_hold"] = {"id": _it.get("id"), "audio": bytearray(), "txt": ""}; resp["c_item"] = None
+                                elif _it.get("phase") == "final_answer" and resp.get("c_hold"):
+                                    print("[KID-SPLIT] lead-in dropped, the answer follows: %s (%.2f s)" % (resp["c_hold"]["txt"][:60], len(resp["c_hold"]["audio"]) / 48000.0), flush=True)
+                                    tr("kid.split_dropped"); resp["c_hold"] = None
                     if et in ("response.output_audio.delta", "response.audio.delta"):
                         if _tr_first["resp"]: _tr_first["resp"] = False; tr("oai.first_audio")
+                        if resp.get("c_dead") and e.get("item_id") == resp["c_dead"]: continue   # NOVA-HUMAN: a meta preamble is never heard
+                        if resp.get("c_hold") and e.get("item_id") == resp["c_hold"]["id"]:     # NOVA-HUMAN KID SPLIT: held
+                            resp["c_hold"]["audio"].extend(base64.b64decode(e["delta"])); continue
                         if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer's audio, never played here
                             resp["stash"]["audio"].extend(base64.b64decode(e["delta"])); continue
                         # #1 PRE-SYNTHESIS GATE: buffer ALL audio here — nothing reaches the
@@ -3284,6 +3341,8 @@ async def relay(request):
                             data = bytes(audio_buf); audio_buf.clear()
                             for i in range(0, len(data), FLUSH):
                                 speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                    elif et in ("response.output_audio.done", "response.audio.done") and resp.get("c_hold") and e.get("item_id") == resp["c_hold"]["id"]:
+                        pass                                            # NOVA-HUMAN KID SPLIT: the held lead-in waits for response.done
                     elif et in ("response.output_audio.done", "response.audio.done"):
                         # release the whole buffered line to the engine ONLY if the gate cleared it.
                         if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer is complete (owe_try plays it)
@@ -3334,8 +3393,20 @@ async def relay(request):
                             data = bytes(audio_buf); audio_buf.clear()
                             for i in range(0, len(data), FLUSH):
                                 speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                    elif et in ("response.output_audio_transcript.delta", "response.audio_transcript.delta") and resp.get("c_hold") and e.get("item_id") == resp["c_hold"]["id"]:
+                        resp["c_hold"]["txt"] += e.get("delta", "")      # NOVA-HUMAN KID SPLIT: the held lead-in's words
                     elif et in ("response.output_audio_transcript.delta", "response.audio_transcript.delta"):
                         d = e.get("delta", "")
+                        # NOVA-HUMAN 2026-12-04 (reasoning effort none): a reply can come as a "commentary" item (a spoken
+                        # preamble) then the answer. Rig: 4 of 4 were real words ("You did it." / "Whoa, ... party."), but GO5
+                        # heard "Cool, let me lean into your vibe for a fun quick response." at the default effort. A commentary
+                        # item that opens like talk ABOUT answering is dropped by itself (its audio never leaves); the answer
+                        # item after it is untouched.
+                        if resp.get("c_item") and not resp.get("c_dead") and COMMENTARY_META_RE.search((resp.get("buf", "") + d)[resp.get("c_at", 0):]):
+                            resp["c_dead"] = resp["c_item"]; audio_buf.clear()
+                            print("[META-KILL] commentary preamble dropped:", (resp.get("buf", "") + d)[resp.get("c_at", 0):][:60], flush=True)
+                            d = ""
+                        if resp.get("c_dead") and resp.get("c_item") == resp["c_dead"]: continue
                         await ws_client.send_json({"type": "nova_text", "delta": d})
                         # #1 TRUTH-GATE SUPPRESS: the instant a move-claim forms with NO fact in the
                         # last FACT_WINDOW s, cancel the response and replace it with neutral hype.
@@ -3446,6 +3517,8 @@ async def relay(request):
                                 data = bytes(audio_buf); audio_buf.clear()
                                 for i in range(0, len(data), FLUSH):
                                     speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                    elif et in ("response.output_audio_transcript.done", "response.audio_transcript.done") and resp.get("c_hold") and e.get("item_id") == resp["c_hold"]["id"]:
+                        resp["c_hold"]["txt"] = e.get("transcript", "") or resp["c_hold"]["txt"]   # origin stays "kid" for the answer piece
                     elif et in ("response.output_audio_transcript.done", "response.audio_transcript.done"):
                         txt = e.get("transcript", "") or ""
                         # ORIGIN TAG (he-9 forensics): who asked for this line?
@@ -3582,6 +3655,7 @@ async def relay(request):
                     elif et == "conversation.item.input_audio_transcription.delta":
                         await ws_client.send_json({"type": "you_delta", "delta": e.get("delta", "")})
                     elif et == "response.created":
+                        resp["c_hold"] = None; resp["c_item"] = None   # NOVA-HUMAN: a new response starts with no held lead-in
                         tr("oai.response.created"); _tr_first["resp"] = True
                         _air_ok = sgate["on"] and sgate["mode"] == "air" and sgate["credit"] > 0
                         if sgate["on"] and not _air_ok:
@@ -3635,6 +3709,24 @@ async def relay(request):
                                 print("GATE CLOSED: mic discarded (Nova speaking)", flush=True)
                                 await ws_client.send_json({"type": "status", "speaking": True, "state": "thinking"})
                     elif et == "response.done":
+                        if resp.get("c_hold"):
+                            # NOVA-HUMAN KID SPLIT: no answer piece came - the held lead-in WAS her answer: out it goes, as it would have
+                            _h = resp.pop("c_hold"); _txt = _h["txt"]; resp["origin"] = None
+                            _st = (e.get("response") or {}).get("status")
+                            print("[KID-SPLIT] no answer piece (%s) - the held words %s: %s (%.2f s)" % (_st, "go out" if _st == "completed" else "are dropped", _txt[:60], len(_h["audio"]) / 48000.0), flush=True)
+                            if _st != "completed": pass
+                            elif resp.get("stash") is not None:
+                                resp["stash"]["audio"].extend(_h["audio"]); resp["stash"]["her"] = _txt; resp["stash"]["done"] = True
+                            elif not resp["killed"] and not sgate["on"]:
+                                audio_buf.extend(_h["audio"])
+                                if not resp.get("spec_hold") and audio_buf:
+                                    if not speaking.get("spoke"):
+                                        speaking["spoke"] = True
+                                        await ws_client.send_json({"type": "status", "state": "talking"})
+                                    data = bytes(audio_buf); audio_buf.clear()
+                                    for i in range(0, len(data), FLUSH):
+                                        speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                                await ws_client.send_json({"type": "nova_done", "text": _txt})
                         speaking["resp_active"] = False
                         if resp.get("stash") is not None:              # LIVE2_OWE: the kept answer's response is over
                             resp["stash"]["active"] = False; resp["stash"] = None
