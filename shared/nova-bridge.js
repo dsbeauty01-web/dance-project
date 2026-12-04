@@ -66,6 +66,15 @@ const MIC_STALL_MS = 2000, MIC_SILENT_MS = 5000, MIC_MUTED_MS = 2000;
 // sent after she has stayed quiet for the next ECHO_LOOK buffers (~0.18 s later): an onset can no longer slip through.
 // The child's own words are never cut by this - they only arrive ~0.18 s later. [CLI-FILL] 2 buffers; peak 0.01.
 let herWide = null, herWideBuf = null, herLoudAt = 0; const ECHO_LOOK = 2, micFifo = [];
+// NOVA-HUMAN 2026-12-04 fastMic (page flag `fastmic`, default off): the look-ahead above delays EVERY microphone buffer by
+// ECHO_LOOK buffers (2 x 4096 samples at 48 kHz = 170 ms), so the brain's voice detector hears the child's last word 170 ms
+// late and she answers 170 ms late. The look-ahead only guards HER onset. Her voice cannot start while the brain has the mic
+// open: the brain sends speaking:true (micGated) before any of her audio leaves for the face server, and that audio needs
+// >= 0.36 s more to reach this page (docs/NOVA-INTRO-AB-2026-12-03.md, the face engine's own part in C). So while the mic is
+// open AND her own output has been silent for FASTMIC_QUIET_MS, buffers go straight out (the fifo is flushed first, order
+// kept). Any sign of her (gate, playing, a loud buffer, a recent end) = the look-ahead as before.
+// FASTMIC_QUIET_MS 2000 = just over her longest pause inside one line, 1.76 s (same doc, "pauses of 0.3-2 s inside her talk").
+let fastMic = false; const FASTMIC_QUIET_MS = 2000; let fastSent = 0;
 function herLoudNow() {
   if (!herWide) return herOn;
   herWide.getFloatTimeDomainData(herWideBuf); let pk = 0;
@@ -106,8 +115,8 @@ const state = { room: false, ws: false, face: false, voice: false, wide: false }
 export function bridgeState() { return { ...state }; }
 
 // ── public API ──────────────────────────────────────────────────────────────
-export async function attachNova({ onVideo, onFace, onWide, onIntro, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false } = {}) {
-  echoGuard = !!eg; micMeter = !!mm;
+export async function attachNova({ onVideo, onFace, onWide, onIntro, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false, fastMic: fm = false } = {}) {
+  echoGuard = !!eg; micMeter = !!mm; fastMic = !!fm;
   await joinLiveKit(onVideo, onFace, onWide, onIntro);
   connectWS(intro);
   try { await startMic(micStream); } catch (e) { mic.error = String(e && e.message || e); console.warn('[BRIDGE] mic blocked', e && e.message); }
@@ -127,7 +136,7 @@ export function primeAudio() {
 }
 export function micState() {
   const t = mic.track;
-  return { chunks: mic.chunks, sent: mic.sent, heldBrain: mic.heldBrain, heldEcho: mic.heldEcho, peak: +mic.peakHold.toFixed(4), dead: mic.dead, error: mic.error,
+  return { chunks: mic.chunks, sent: mic.sent, fast: fastSent, heldBrain: mic.heldBrain, heldEcho: mic.heldEcho, peak: +mic.peakHold.toFixed(4), dead: mic.dead, error: mic.error,
            track: t ? t.readyState + (t.muted ? '/muted' : '') + (t.enabled ? '' : '/disabled') : 'none', label: t ? (t.label || '').slice(0, 40) : '',
            ctx: mic.ctx ? mic.ctx.state : 'none', rate: mic.ctx ? mic.ctx.sampleRate : 0, voiceCtx: ctx ? ctx.state : 'none', ws: !!(ws && ws.readyState === 1), open: micOpen() };
 }
@@ -441,7 +450,11 @@ async function startMic(given) {
     const n = Math.floor(ch.length / ratio), b = new Int16Array(n);
     for (let i = 0; i < n; i++) { let s = ch[Math.floor(i * ratio)]; if (s > 1) s = 1; if (s < -1) s = -1; b[i] = s * 0x7fff; }
     const u = new Uint8Array(b.buffer); let x = ''; for (let i = 0; i < u.length; i++) x += String.fromCharCode(u[i]);
-    if (look) { micFifo.push(btoa(x)); while (micFifo.length > ECHO_LOOK) { mic.sent++; send({ type: 'audio', data: micFifo.shift() }); } return; }
+    if (look) { micFifo.push(btoa(x));
+      if (fastMic && !micGated && !herOn) { const now = performance.now();
+        if (now - herOffAt >= FASTMIC_QUIET_MS && now - herLoudAt >= FASTMIC_QUIET_MS) {     // she is not on: no look-ahead
+          while (micFifo.length) { mic.sent++; fastSent++; send({ type: 'audio', data: micFifo.shift() }); } return; } }
+      while (micFifo.length > ECHO_LOOK) { mic.sent++; send({ type: 'audio', data: micFifo.shift() }); } return; }
     mic.sent++;
     send({ type: 'audio', data: btoa(x) });
   };
