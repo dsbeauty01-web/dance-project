@@ -29,6 +29,8 @@ def api(path):
 
 
 def curl_args(asset):
+    if asset.get("url"):                              # NOVA-VAST: a signed link, no token
+        return ["curl", "-sSfL", "--connect-timeout", "20", "-m", "400", "-A", UA, asset["url"]]
     return ["curl", "-sSfL", "--connect-timeout", "20", "-m", "400", "-A", UA,
             "-H", f"Authorization: Bearer {TOK}", "-H", "Accept: application/octet-stream",
             f"https://api.github.com/repos/{REPO}/releases/assets/{asset['id']}"]
@@ -79,7 +81,14 @@ def main():
     root = sys.argv[3] if len(sys.argv) > 3 else "/workspace"
     os.makedirs(dest, exist_ok=True)
     t0 = time.time()
-    assets = {a["name"]: a for a in api(f"releases/tags/{tag}").get("assets", [])}
+    # NOVA-VAST (2026-12-04): DITTO_PACK_URLS=<json file> {name: {"name", "size", "url"}} = GitHub's own signed one-hour CDN
+    # links, made by the launcher (tools/pod/nova_vast.py) on the operator's machine, so the machine needs no token.
+    # Unset (the default) = the API + token way, unchanged.
+    if os.environ.get("DITTO_PACK_URLS"):
+        assets = json.load(open(os.environ["DITTO_PACK_URLS"]))
+        print(f"pack {tag}: signed links from {os.environ['DITTO_PACK_URLS']} ({len(assets)} assets)", flush=True)
+    else:
+        assets = {a["name"]: a for a in api(f"releases/tags/{tag}").get("assets", [])}
     if "ditto-pack.sha256" not in assets:
         raise SystemExit(f"release {tag}: no ditto-pack.sha256 ({sorted(assets)[:6]})")
     want = {}
