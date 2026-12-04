@@ -63,13 +63,15 @@ stage "vast inbox: $(cd /root/in && ls -la | awk 'NR>1{print $NF":"$5}' | tr '\n
 mkdir -p /opt && tar -xzf /root/in/maya-ops.tgz -C /opt && stage "maya-ops: $(ls /opt/maya-ops/lt | wc -l) files (flashhead_renderer $(ls -la /opt/maya-ops/lt/flashhead_renderer.py | awk '{print $5}') bytes)"
 
 # 5a) /opt/ltenv (maya-lt Dockerfile line 44 + Dockerfile.soulx steps 1-2 at 15324847; LiveTalking's own requirements and
-#     /opt/mtenv are left out: MuseTalk is not in Nova's chain) + what nova_final_pod.sh would pip anyway
+#     /opt/mtenv are left out: MuseTalk is not in Nova's chain) + what nova_final_pod.sh would pip anyway.
+#     [CLI-FILL] mediapipe 0.10.15, not the image's 0.10.9: 0.10.9 is no longer on PyPI (pip, 2026-12-04: "from versions:
+#     0.10.15, ..."); 0.10.15 is the nearest that installs (Ditto has its own venv; this one is the SoulX face's).
 ( t=$(date +%s); L=$OUT/vast_ltenv.log; P=/opt/ltenv/bin/python
   python3.10 -m venv /opt/ltenv > $L 2>&1 && $P -m pip install -q -U pip wheel >> $L 2>&1
   $P -m pip install -q --progress-bar off "torch==2.6.0" "torchvision==0.21.0" "torchaudio==2.6.0" --index-url https://download.pytorch.org/whl/cu124 >> $L 2>&1
   $P -m pip install -q --progress-bar off "diffusers==0.34.0" "transformers==4.57.3" "tokenizers>=0.20.3" "accelerate>=1.8.1" "xfuser==0.7.0" \
      "loguru==0.7.3" "easydict==1.13" ftfy imageio imageio-ffmpeg scikit-image "pyloudnorm==0.2.0" librosa tqdm "opencv-python-headless<5" \
-     "mediapipe==0.10.9" requests numpy soundfile livekit livekit-api aiohttp playwright >> $L 2>&1
+     "mediapipe==0.10.15" requests numpy soundfile livekit livekit-api aiohttp playwright >> $L 2>&1
   $P -m pip uninstall -y opencv-python opencv-contrib-python opencv-contrib-python-headless >> $L 2>&1
   $P -m pip install -q --progress-bar off --force-reinstall "opencv-python-headless<5" >> $L 2>&1
   echo "LTENV $($P -c 'import torch, diffusers, transformers, cv2, xfuser, livekit.rtc; print("torch", torch.__version__, "cuda", torch.cuda.is_available(), "diffusers", diffusers.__version__, "cv2", cv2.__version__)' 2>&1 | tail -1) in $(( $(date +%s) - t )) s" >> $L

@@ -189,6 +189,10 @@ def one_machine():
     raw = f"https://raw.githubusercontent.com/dsbeauty01-web/dance-project/{SHA}/tools/pod/nova_vast_boot.sh"
     onstart = (f"(apt-get update -qq; apt-get install -y -qq curl ca-certificates) >/root/pre.log 2>&1; "
                f"curl -fsSL {raw} -o /root/nv.sh >> /root/pre.log 2>&1; nohup bash /root/nv.sh > /dev/null 2>&1 &")
+    if os.environ.get("NV_ADOPT"):                                              # take over a machine this launcher created (a launcher restart)
+        M["id"], M["t0"], M["dph"], M["machine"] = int(os.environ["NV_ADOPT"]), time.time() - float(os.environ.get("NV_ADOPT_AGE_MIN", "0")) * 60, o["dph_total"], o.get("machine_id")
+        M["secret"] = os.environ["NV_SECRET"]; iid = M["id"]; say("adopted instance", iid)
+        return after_create(iid)
     r = vast("create", "instance", str(o["id"]), "--image", IMAGE, "--disk", "80", "--ssh", "--direct", "--label", LABEL,
              "--env", " ".join(f"-e {k}={v}" for k, v in env.items()), "--onstart-cmd", onstart)
     iid = r.get("new_contract")
@@ -196,10 +200,14 @@ def one_machine():
     M["id"], M["t0"], M["dph"], M["machine"] = iid, time.time(), o["dph_total"], o.get("machine_id")
     for p in (8099, 8765, 8098): M[f"u{p}"] = None
     say(f"instance {iid} label {LABEL} created {time.strftime('%H:%M:%S', time.gmtime())} UTC | self-destroy {HARD} min after its first boot")
+    return after_create(iid)
 
-    while time.time() - M["t0"] < 15 * 60:                                      # tunnel hosts (vastai execute ls)
-        try:
-            out = vast("execute", str(iid), "ls /root/url", raw=False, t=60)
+
+def after_create(iid):
+
+    while time.time() - M["t0"] < 15 * 60:                                      # tunnel hosts: the boot prints them to the container log
+        try:                                                                    # (`vastai execute` works only on STOPPED instances - measured 2026-12-04)
+            out = vast("logs", str(iid), raw=False, t=60).replace("NV_TUNNEL_", "p").replace("=", "-")
             for p in (8099, 8765, 8098):
                 m = re.search(rf"p{p}-([a-z0-9-]+\.trycloudflare\.com)", out)
                 if m: M[f"u{p}"] = m.group(1)

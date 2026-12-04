@@ -33,7 +33,26 @@ Easiest: the CLI. `pip install --break-system-packages vastai`, then `vastai set
 - Machines are other people's hosts unless `datacenter=true`; never put client data on a non-datacenter host.
 - Boot can fail or a host can vanish: same one-retry rule as RunPod, then report.
 - Billing is per second while running, plus disk storage until destroyed.
-- The Maya/Nova pod tools (`pod_up.py`, `nova_proof_pod.py`, …) are **RunPod-only today**. On Vast use the CLI above. A small `--provider vast` flag in `pod_up.py` is the right future fix (behind a flag, default runpod).
+- The Maya pod tools (`pod_up.py`, …) are **RunPod-only today**. **Nova has a Vast launcher: `tools/pod/nova_vast.py`** (section 6).
+- Measured 2026-12-04: `vastai execute` works **only on stopped instances** (error 400 on a running one). Read a running
+  machine through `vastai logs <id>` (the container's own output) or a tunnel.
+- No SSH from the Claude sandbox (HTTPS only). Everything reaches the machine through cloudflared quick tunnels.
+- The private image `ghcr.io/dsbeauty01-web/maya-lt:*` cannot be pulled on Vast from here: RunPod keeps the ghcr password
+  (registry credential `ghcr-2026-11-21`, write-only) and `host.env` has no GitHub token (`MAYA_ASSETS_TOKEN` is empty).
+- HuggingFace weights on a Hungarian host came at about 6-7 MB/s per file (xet CDN in the US): the SoulX 7.8 GB is the slow step.
+
+## 6. Nova on Vast (2026-12-04): `tools/pod/nova_vast.py`
+    cd tools/pod; NF_BRANCH=nova-lead-fast NF_PROOF_LANG=en NF_LIVE2=1 NF_LEAD=1 DITTO_PRIME=26 python3 nova_vast.py <full commit> [tries=2]
+- Picks the cheapest offer of the query in section 3 with >= 24 CPU cores (`NV_MIN_CORES`) under 1.50 USD/h; money cap
+  `NV_CAP_USD` (default 3.00) counted as dph x minutes of its own machines; label `nova-vast-<mmdd>`.
+- Image: public `nvidia/cuda:12.4.1-cudnn-devel-ubuntu22.04` (the base of maya-lt's Dockerfile = what the Ditto pack was built on).
+- The machine (`tools/pod/nova_vast_boot.sh`): apt -> self-destroy armed -> tunnels -> waits for the launcher's files ->
+  in parallel /opt/ltenv by pip (maya-lt Dockerfile.soulx at 15324847, the commit that pushed soulx-wide-v2, run 37286298602),
+  the Ditto pack from **signed one-hour GitHub links** made by the launcher (no token on the machine), SoulX weights from HF
+  -> `nova_final_pod.sh` unchanged (speed line, proof A, brain, face, page on :8765).
+- Same speed gate and proof check as `nova_go.py`. Pass -> `HOST LINK: https://<x>.trycloudflare.com/beta/freeze4?lang=en`,
+  the machine stays up and destroys itself `NV_STAY_MIN` (40) min later with its own `$CONTAINER_API_KEY`. Fail -> destroyed
+  by id and confirmed gone on two reads. Every machine gets a `vast <id>` row in `docs/MACHINES.md`.
 
 ## 5. Hard rules (unchanged, both providers)
 Never touch another session's machines · Maya and Nova never touch each other's pods · 0 of your machines running or stopped after every stage · terminate/destroy by ID · one machine per job · log cost.

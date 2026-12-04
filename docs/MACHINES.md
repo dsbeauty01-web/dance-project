@@ -83,3 +83,15 @@ Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
 | 2026-12-04 02:12 | 6wmrqy9241bx8n | merged 3-children proof (NF_MULTI=3, NF_FACEFIX=1) | 0 late x3, voice x0.99 | 17 min, about 0.25 USD |
 | 2026-12-04 02:29 | 21isrb5ey0crr6 | default boot on 7f3df75 | p95 69.9 ms, late 0/112, A exit 0 | 7.5 min, about 0.11 USD |
 | 2026-12-04 05:33 | 5vlxc5b3jhzqu4 | NOVA-HUMAN proof on a886e04 (NF_MULTI=1 MULTI_PLAN=1,1,1, NF_FACEFIX=1, page &lines=1&fastmic=1) | 3 whole games, 0 late, voice x0.99 | 13.4 min, about 0.20 USD, deleted, gone on 2 reads |
+| 2026-12-04 07:53 | p9hg9zfikzgs0c | boot (watchdog 70 min) nproc=48 1360000 100000 | p95 961.0 ms, late 13/94, underruns 65 | SLOW, thrown away |
+| 2026-12-04 07:59 | 1aizx3q7rwopit | boot (watchdog 70 min) nproc=48  | p95 610.0 ms, late 16/95, underruns 48 | SLOW, thrown away |
+| 2026-12-04 08:07 | n2z6cb3l3116tt | boot (watchdog 70 min) nproc=32 1360000 100000 | p95 184.3 ms, late 1/114, underruns 5 | SLOW, thrown away |
+| 2026-12-04 08:53 | vast 64036785 | vast boot: instance 64036785 commit 3c09838b nproc=128 gpu=NVIDIA GeForce RTX 4090, 24564  | p95 110.2 ms, late 0/115, underruns 0 | OK, link sent, left running (self-destroy 09:33:58 UTC) |
+
+## 2026-12-04 first Vast.ai machine (tools/pod/nova_vast.py, provider `vast`)
+| provider | instance | host | boot -> link | speed gate | proof A | cost |
+|---|---|---|---|---|---|---|
+| vast | 64036785 (label nova-vast-1204) | Hungary datacenter, AMD EPYC 7742 (64 cores offered, nproc 128), RTX 4090, 0.947 USD/h | created 08:31:38, READY 08:50:51 (19.2 min), link 08:55 | p95 110.2 ms, late 0/115, underruns 0; Ditto burst 52.5 fps (need 41) | code 0, no red banner, A-1..A-6 shots | left running for Refael; self-destroy 09:33:58 UTC (backstop scheduled task 09:38) = about 62 min, about 0.98 USD |
+Boot time lost on this first machine: the image's `mediapipe==0.10.9` is gone from PyPI (ltenv retried with 0.10.15, about 3 min) and
+the launcher was restarted once (`vastai execute` refuses running instances; now reads `vastai logs`). SoulX weights from HF took
+11 min (08:34:57 -> 08:45:51, about 6-7 MB/s), the slowest step.
