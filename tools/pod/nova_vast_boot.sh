@@ -37,7 +37,7 @@ python3 -m pip install -q --break-system-packages vastai > $OUT/vast_pip.log 2>&
 DL=$OUT/vast_deadline; [ -f "$DL" ] || echo $(( $(date +%s) + ${NV_HARD_MIN:-75} * 60 )) > "$DL"
 ( while [ "$(date +%s)" -lt "$(cat $DL)" ]; do sleep 20; done
   echo "$(date -u +%H:%M:%S) VAST WATCHDOG fired (deadline file) - destroying instance ${CONTAINER_ID:-?}" >> $OUT/STAGES
-  for i in 1 2 3 4 5 6; do vastai destroy instance "$CONTAINER_ID" --api-key "$CONTAINER_API_KEY" && break; sleep 15; done
+  for i in 1 2 3 4 5 6; do vastai destroy instance "$CONTAINER_ID" -y --api-key "$CONTAINER_API_KEY" && break; sleep 15; done
   vastai stop instance "$CONTAINER_ID" --api-key "$CONTAINER_API_KEY"
   pkill -f rt_lk.py; pkill -f nova_face.py; pkill -f ditto_server.py; pkill -f cloudflared ) > $OUT/vast_selfstop.log 2>&1 &
 stage "vast self-stop armed: destroy at $(date -u -d @$(cat $DL) +%H:%M:%S) UTC"
@@ -45,12 +45,16 @@ stage "vast self-stop armed: destroy at $(date -u -d @$(cat $DL) +%H:%M:%S) UTC"
 # 3) results server, inbox, tunnels
 ( cd $OUT && nohup python3 -m http.server 8099 >/dev/null 2>&1 & )
 curl -fsSL "$RAW/tools/pod/nova_vast_inbox.py" -o /root/nova_vast_inbox.py && ( nohup python3 /root/nova_vast_inbox.py >/dev/null 2>&1 & )
-curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared
+# 2026-12-04 instance 64047038 (Maryland): all three tunnels came back empty -> download retried, and each tunnel is
+# restarted up to 3 times (trycloudflare can refuse a first request) [CLI-FILL] 3 tries
+for t in 1 2 3; do curl -fsSL -o /usr/local/bin/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 && chmod +x /usr/local/bin/cloudflared && break; sleep 5; done
+cf(){ pkill -f "url http://localhost:$1" 2>/dev/null; ( nohup cloudflared tunnel --no-autoupdate --url http://localhost:$1 > /root/cf_$1.log 2>&1 & ); }
+for p in 8099 8765 8098; do cf $p; sleep 3; done
 for p in 8099 8765 8098; do
-  ( nohup cloudflared tunnel --no-autoupdate --url http://localhost:$p > /root/cf_$p.log 2>&1 & )
-done
-for p in 8099 8765 8098; do
-  for i in $(seq 1 60); do h=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /root/cf_$p.log | head -1); [ -n "$h" ] && break; sleep 2; done
+  for t in 1 2 3; do
+    for i in $(seq 1 40); do h=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /root/cf_$p.log | head -1); [ -n "$h" ] && break; sleep 2; done
+    [ -n "$h" ] && break; echo "tunnel :$p try $t failed: $(tail -2 /root/cf_$p.log | tr '\n' ' ' | cut -c1-200)" >> $OUT/STAGES; cf $p; sleep 5
+  done
   h=${h#https://}; [ -n "$h" ] && touch /root/url/p$p-$h; echo "NV_TUNNEL_$p=$h"; echo "NV_TUNNEL_$p=$h" > /proc/1/fd/1 2>/dev/null
   [ $p = 8098 ] || stage "tunnel :$p ${h:-FAILED}"
 done

@@ -74,7 +74,7 @@ def destroy(why):
     pull(iid)
     absent = 0
     for _ in range(12):
-        try: vast("destroy", "instance", str(iid), raw=False)
+        try: vast("destroy", "instance", str(iid), "-y", raw=False)
         except Exception as e: say(">> destroy:", str(e)[:120])
         time.sleep(5); L = mine_strict()
         if L is None: absent = 0; say("WARNING instance list unreadable - not counted as gone"); continue
