@@ -33,7 +33,7 @@ EV[talkover]="NAME:open:0.6:hi_im_shuki;CHAT:over:0.9:wait_wait;CHAT:open:0.8:ye
 for s in ${@:-normal silent chatty questions refusal noise talkover}; do
   python3 $R/test/hear_rig/run.py $OUT/$s name=$s lang=en NOVA_HEAR=1 NOVA_KID_EVENTS=1 NOVA_INTRO_ANSWER=1 NOVA_V2V_INTRO=1 NOVA_FAST_KID=1 NOVA_UTT_MAP=1 \
     NOVA_TX_CONF=1 NOVA_TX_CONF_MIN=-9 NOVA_RT_EFFORT=${NOVA_RT_EFFORT:-minimal} NOVA_TRACE=1 NOVA_LIVE2=1 NOVA_BARGE=1 NOVA_LEAD=1 echo=0.3 \
-    "ev=${EV[$s]}" ${B[$s]} $( [ -n "${G[$s]}" ] && echo "${G[$s]} cap=${GCAP:-300}" || echo "until=game cap=${CAP:-75}" ) "extra=&debug=1${X[$s]}" > $OUT/$s.txt 2>&1
+    "ev=${EV[$s]}" ${B[$s]} $( [ -n "${G[$s]}" ] && echo "${G[$s]} cap=${GCAP:-300}" || echo "until=game cap=${CAP:-75}" ) "extra=&debug=1${X[$s]}${RIG_EXTRA}" > $OUT/$s.txt 2>&1
   sed -n '/=== TRANSCRIPT/,/TIME TO GAME/p' $OUT/$s.txt
   python3 $R/test/hear_rig/answer_latency.py $OUT/$s/page.json $HEAR_RIG_DIR/kid
   [ -n "${G[$s]}" ] && python3 $R/test/hear_rig/game_check.py $OUT/$s/page.json $OUT/$s/rtlk.log
