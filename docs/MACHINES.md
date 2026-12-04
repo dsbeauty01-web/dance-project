@@ -82,3 +82,4 @@ Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
 | 2026-12-04 02:36 | 21isrb5ey0crr6 | boot (watchdog 42 min) nproc=32  | p95 69.9 ms, late 0/112, underruns 0 | OK |
 | 2026-12-04 02:12 | 6wmrqy9241bx8n | merged 3-children proof (NF_MULTI=3, NF_FACEFIX=1) | 0 late x3, voice x0.99 | 17 min, about 0.25 USD |
 | 2026-12-04 02:29 | 21isrb5ey0crr6 | default boot on 7f3df75 | p95 69.9 ms, late 0/112, A exit 0 | 7.5 min, about 0.11 USD |
+| 2026-12-04 05:33 | 5vlxc5b3jhzqu4 | NOVA-HUMAN proof on a886e04 (NF_MULTI=1 MULTI_PLAN=1,1,1, NF_FACEFIX=1, page &lines=1&fastmic=1) | 3 whole games, 0 late, voice x0.99 | 13.4 min, about 0.20 USD, deleted, gone on 2 reads |
