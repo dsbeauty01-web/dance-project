@@ -1,5 +1,7 @@
 # Nova launcher: one command owns the machine (2026-11-29)
 
+> **GPU providers (Refael, 2026-12-04):** RunPod + Vast.ai share one budget. Check the balance before every pod; if RunPod is under $5 use Vast.ai, if both are under $5 stop and ask. Rules, keys and Vast commands: `docs/GPU-PROVIDERS.md`. The Nova launcher (`nova_go.py`) is RunPod-only today.
+
 Source: the Maya / Zara launcher hand-off of 2026-11-29 (changes 1, 2, 3, 5; 4 in a simple form). File: `tools/pod/nova_go.py`.
 
     cd tools/pod; set -a; . /root/.maya/host.env; set +a; export RUNPOD_API_PY=<maya-lt>/maya_launch/maya_launch/runpod_api.py
