@@ -1158,7 +1158,11 @@ async def relay(request):
         # MID-GAME TOKEN CAP (MACHINE-CERTIFY en-5): a model that ignores "very short"
         # simply runs out of tokens.
         if cap and payload: payload["max_output_tokens"] = cap
-        if RT_EFFORT_KID and origin == "kid": payload["reasoning"] = {"effort": RT_EFFORT_KID}   # NOVA-HUMAN: her answer to the child only
+        # NOVA-HUMAN: her answer to the child in the INTRO only. Pod 5vlxc5b3jhzqu4: at none her ending answer broke LEAD_END
+        # once in 3 ("That was awesome! Thanks for dancing with me! Wanna play again?" - then the page's "Play again?"), so the
+        # ending and the game keep the session's effort.
+        if RT_EFFORT_KID and origin == "kid" and lead.get("step") in ("GREET", "NAME", "CHAT", "LIGHT", "GO"):
+            payload["reasoning"] = {"effort": RT_EFFORT_KID}
         if origin: resp["origin"] = origin; resp["last_origin"] = origin   # last_origin: NOVA_BARGE (her line is still AUDIBLE after response.done)
         speaking["sent"] = time.time()                    # NOVA_HEAR (d): when the last response was asked for
         # ONE send per boundary — with one exception, and it is an old lesson, not a new
