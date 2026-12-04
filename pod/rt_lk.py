@@ -534,14 +534,15 @@ LEAD_END = (
     "\nNOW: THE GAME IS OVER - the ending. You told the child their stars and asked 'Did you have fun?'. When they answer: "
     "ONE short happy line (8 words at most) that grabs THEIR words, no question, no goodbye (the goodbye comes next, by "
     "itself). NEVER: 'great job', 'good job', 'well done', 'awesome job', 'nice job', 'you're amazing', 'superstar', "
-    "'awesome energy', 'that was a blast' (pod 6wmrqy9241bx8n: 'That was a blast; you danced with awesome energy.'). "
+    "'awesome energy', 'that was a blast' (pod 6wmrqy9241bx8n: 'That was a blast; you danced with awesome energy.'), "
+    "'play again', 'wanna play', 'want to play' (the goodbye asks that itself; pod 5vlxc5b3jhzqu4 asked it twice). "
     "Examples:\n"
     "child: Yes! -> Nova: Yay! I had so much fun too!\n"
     "child: It was fun. -> Nova: Fun for me too! You froze like ice!\n"
     "child: No. -> Nova: Aww. Next time we'll go even sillier!\n"
     "child: I liked the frog. -> Nova: The frog! Ribbit, my favorite too!\n"
     "child: Thank you, Nova. That was fun. -> Nova: Aww, thank YOU! Fun for me too!")
-LEAD_END_BAN_RE = __import__("re").compile(r"\b(great|good|nice|awesome)\s+job\b|\bwell done\b|\byou'?re amazing\b|\bsuperstar\b", __import__("re").I)
+LEAD_END_BAN_RE = __import__("re").compile(r"\b(great|good|nice|awesome)\s+job\b|\bwell done\b|\byou'?re amazing\b|\bsuperstar\b|\bplay again\b|\bwann?a play\b|\bwant to play\b", __import__("re").I)
 LEAD_STEP = {
     "NAME": ("\nNOW: step 1 is done — you said 'Hi, I'm Nova, what's your name?'. You are waiting for their name (step 2). "
              "If they say or ask something else first: answer it in three or four words and ask their name again, friendly "

@@ -774,8 +774,8 @@ const DIR_POOL = { star: ['What a {a} freeze!', 'Frozen like a {a}!', 'Statue st
   notyet: ['Next one: statue still!', 'Next one: freeze like ice!', 'Next stop, be a rock!', 'Next one is yours!'],
   skip: ['Step back, show me everything!', 'Come back where I can see!'] };
 if (LINES2) Object.assign(DIR_POOL, { star: ['What a {a} freeze!', 'Frozen like a {a}!', 'Statue still, wow!', 'Rock solid, superstar!', 'Ice cold freeze!'],
-  still: ['Not even a wobble!', 'Not one wiggle!'], almost: ['Statue still next time!', 'One breath longer next!', 'Freeze longer next time!'],
-  notyet: ['Next one is yours!', 'Freeze like ice next!', 'Be a rock next!', 'Statue still next time!'],
+  still: ['Not even a wobble!', 'Not one wiggle!'], almost: ['So close!', 'Almost had it!', 'Nearly frozen!'],
+  notyet: ['Next one is yours!', 'Here comes another!', 'You got this!'],   /* 2026-12-04: no correction wording mid-game (Refael's take) */
   skip: ['Step back for me!', 'Come back, superstar!'] });
 function dirPick(kind, a){ for (const x of DIR_POOL[kind]){ const t = x.replace('{a}', a); if (!DIR_SAID.has(t)) return t; } return null; }
 function dirLine(r){
@@ -891,8 +891,10 @@ async function endingTL(d){
   leadStep('END');                                                          // 2026-11-30: the ending prompt (pod LEAD_END: no banned praise)
   const name = leadS.name || v2vIntro.name || '', st = d.stars, sv = d.silvers || 0;
   const best = bestMoment(d);
-  const l1 = st ? `${name ? name + ', you' : 'You'} got ${Wn(st)} gold star${st === 1 ? '' : 's'} out of ${Wn(d.rounds || game.timeline.list.length)}${sv ? ', ' + Wn(sv) + ' silver' : ''}${best ? ', ' + best : ''}!`
-               : `${name ? name + ', you' : 'You'} played the whole song with me${sv ? ' and got ' + Wn(sv) + ' silver' : ''}!`;
+  /* 2026-12-04 (Refael, test take 5vlxc5b3jhzqu4): the recap was a list of numbers ("three gold stars out of eight, two silver,
+     and ..."). Now ONE short happy line: the gold count only, no "out of", no silver (the medal screen shows the rest). */
+  const l1 = st ? `Woohoo${name ? ', ' + name : ''}! ${(w => w[0].toUpperCase() + w.slice(1))(Wn(st))} gold star${st === 1 ? '' : 's'}!`
+               : `Woohoo${name ? ', ' + name : ''}! You danced the whole song!`;
   log('ending', JSON.stringify({ stars: st, silvers: sv, judged: d.judged, skips: d.skips, of: d.rounds, best, name, line: l1 }));
   await sleep(1400);
   const t1 = performance.now(); novaSays(l1); log('ending', 'numbers said=' + await waitHerLine(14000, t1));
