@@ -78,3 +78,7 @@ Total about 1.16 USD (cap 4.00). All nine deleted by id and confirmed gone on tw
 Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
 | 2026-12-03 15:05 | oq2sab509aooma | boot (watchdog 55 min) nproc=32  | p95 65.4 ms, late 0/118, underruns 0 | OK (intro A/B done) |
 | 2026-12-03 15:17 | ar0ctugv5fbpck | boot (watchdog 55 min) nproc=32  | p95 68.5 ms, late 0/120, underruns 0 | OK (intro A/B done) |
+| 2026-12-04 02:26 | 6wmrqy9241bx8n | boot (watchdog 72 min) nproc=32  | see docs/NOVA-MULTI-2026-12-03.md | multi 3 children: proof done |
+| 2026-12-04 02:36 | 21isrb5ey0crr6 | boot (watchdog 42 min) nproc=32  | p95 69.9 ms, late 0/112, underruns 0 | OK |
+| 2026-12-04 02:12 | 6wmrqy9241bx8n | merged 3-children proof (NF_MULTI=3, NF_FACEFIX=1) | 0 late x3, voice x0.99 | 17 min, about 0.25 USD |
+| 2026-12-04 02:29 | 21isrb5ey0crr6 | default boot on 7f3df75 | p95 69.9 ms, late 0/112, A exit 0 | 7.5 min, about 0.11 USD |

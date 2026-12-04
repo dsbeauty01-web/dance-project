@@ -166,3 +166,20 @@ afterwards for real players (not run yet). `NF_MULTI_FAST=false` = introface wit
 Total about 0.77 USD (cap 3.50). Cost = minutes x 0.89 USD/h; other agents' pods ran on the account at the same time, so
 the balance fell by more. All three were deleted by id and confirmed gone on two list reads. One earlier launch failed
 before any pod existed (a bug in the create call, fixed) and cost nothing.
+
+## 2026-12-04 merged proof (nova-lead-fast 7f3df75, NF_MULTI=3 + NF_FACEFIX=1, pod 6wmrqy9241bx8n, 17 min)
+
+| | 1 child alone | 3 children at once (seat 1 / 2 / 3) | before the merge (pod 2d1ebsun58siam) |
+|---|---|---|---|
+| reached the goodbye | yes | yes / yes / yes | yes x3 |
+| child stops -> her first sound, median | 2.50 s | 2.95 / 2.97 / 2.53 s (all 8 turns 2.67) | 2.81 s |
+| late pieces | 0 of 214 | 0 / 0 / 0 | 0 |
+| underruns | 9 | 16 / 10 / 11 | 21 / 27 / 16 |
+| holes mid-sentence | 0 | 0 / 0 / 0 | 0 / 0 / 1 |
+| her voice speed (1.00 = real time) | 0.997 | 0.993 / 0.995 / 0.996 | not measured |
+| GPU memory | 6.3 GB | 19.0 GB | 19.0 GB |
+| router banners (full / taken / missing seat) | right | right | right |
+
+Full table: docs/nova-multi-merged-report-1204.md. Evidence: /home/claude/work/go-6wmrqy9241bx8n/.
+Default single-child boot on the same commit, flags off (pod 21isrb5ey0crr6, 7.5 min): speed gate p95 69.9 ms, late 0/112;
+on-pod proof A exit 0. Not yet: nobody has watched the recordings with sound; a real player on a real phone.
