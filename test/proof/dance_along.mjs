@@ -11,7 +11,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium; for (const p of ['playwright-core', '/opt/npm-tools/node_modules/playwright-core', '/opt/node-tools/node_modules/playwright-core']) { try { ({ chromium } = require(p)); break; } catch {} }
 const ROOT = resolve(fileURLToPath(new URL('../..', import.meta.url))), OUT = join(ROOT, 'docs/evidence/dance-along'); mkdirSync(OUT, { recursive: true });
-const [, , CAM, TAG] = process.argv;
+const [, , CAM, TAG, REPLAY] = process.argv;   // REPLAY = a test/clips name: the recorded child instead of the camera, restarted with the song
 const T = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.mp4': 'video/mp4', '.mp3': 'audio/mpeg', '.png': 'image/png', '.task': 'application/octet-stream' };
 const srv = http.createServer(async (req, res) => { try { const u = new URL(req.url, 'http://x'); let p = join(ROOT, decodeURIComponent(u.pathname));
   if (!extname(p)) p += '.html'; const b = await readFile(p), ty = T[extname(p)] || 'application/octet-stream', r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
@@ -23,7 +23,7 @@ const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', hea
   '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${resolve(CAM)}`] });
 const ctx = await br.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['camera', 'microphone'] }); const pg = await ctx.newPage();
 const con = []; pg.on('console', m => con.push(m.text())); pg.on('pageerror', e => con.push('PAGEERROR ' + e.message));
-await pg.goto(`http://127.0.0.1:${port}/beta/dance.html?nopod=1&checked=1&lang=en&autostart=1`);
+await pg.goto(`http://127.0.0.1:${port}/beta/dance.html?nopod=1&checked=1&lang=en&autostart=1${REPLAY ? '&replay=' + REPLAY : ''}`);
 const t0 = Date.now(), shots = [];
 const shotAt = new Set([25, 45, 70, 95, 120]);
 while (Date.now() - t0 < 200000){

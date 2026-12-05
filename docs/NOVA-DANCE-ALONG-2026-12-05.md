@@ -39,8 +39,24 @@ at 0-21 s (intro), 58-60, 74-78, 106-108 s, outro from 144 s.
 - Ending: Freeze's `endingTL` (gold count line, "Did you have fun?", one answer, goodbye) + the medal screen with the gold
   and silver counts.
 
-## Checks run (no pod)
-See the final report for the numbers; logs in `docs/evidence/dance-along/`.
+## Checks run (no pod, 2026-12-05 07:20-07:40 UTC, this machine: 2 CPUs, headless Chrome, software WebGL)
+83 scored beats each (18 more not scored: no big shape of hers).
+
+| check | child | gold | silver | nothing | fire (3 in a row) |
+|---|---|---|---|---|---|
+| judge only, `node test/dance_along_test.mjs` | the girl, mirrored, in time | 23 | 15 | 45 | best streak 3 |
+| judge only | the girl's frame held still | 0 | 0 | 83 | - |
+| judge only | Nova's own track mirrored (ceiling) | 82 | 0 | 1 | - |
+| page `?nopod=1&replay=dance-kid-mirrored` (`replaykid-*`) | the girl's recorded track, started with the song | 19 | 13 | 51 | on at 74 s and 140 s |
+| page `?nopod=1`, fake camera = a still picture of the girl (`still-*`) | live MoveNet on a still child | 0 | 0 | 83 | - |
+| page `?nopod=1`, fake camera = the girl's video (`match2-*`) | live MoveNet | 1 | 5 | 77 | - |
+
+The last row is NOT a fair match: Chrome's fake camera starts its file when the camera opens, not with the song, so the girl
+ran 1-3 s off the music (seen on `match2-t95.png`: she claps while the video girl has her arm up), and on this 2-CPU machine
+with software WebGL MoveNet gave about 3-4 pictures a second (15 beats had no child picture at all). The replay row is the
+same girl, same detector (offline), on the song's clock: the page's judge, lights and counter work as the Node test says.
+The page, the video with its music, the 4 break windows ("window open/close" in the log, one line each), the fire at 3 gold,
+the medal screen (gold + silver count) were seen in the screenshots.
 
 ## Not done / known gaps
 - No pod check (deadline). The intro and the ending on the live Nova are Freeze's code paths but were NOT run on this page.

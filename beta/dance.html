@@ -1717,6 +1717,7 @@ async function startDance(){
   { const t0 = performance.now(); while (novaV.readyState < 2 && performance.now() - t0 < 8000) await sleep(50); }
   if (novaV.readyState < 2) return refuse([TXT.noDance + DANCE.src]);
   try { novaV.currentTime = 0; await novaV.play(); } catch (e){ log('dance', 'video play failed: ' + e); return refuse([TXT.noDance + DANCE.src + ' (' + (e?.name || e) + ')']); }
+  if (NOPOD && src.state.kind === 'replay'){ const c = $('cam'); c.loop = false; c.currentTime = 0; c.play().catch(() => {}); log('nopod', 'replay child restarted with the song (same clock)'); }   // test only: the recorded child starts with the song
   danceOn = true; say(TXT.danceGo, 'gold'); setTimeout(() => { if (!ended) caption(''); }, 2500);
   log('dance', 'start ' + JSON.stringify({ beats: judge.beats.length, from: SCORE.fromS, to: SCORE.toS, video: novaV.duration }));
   const said = new Set(); let win = null;
