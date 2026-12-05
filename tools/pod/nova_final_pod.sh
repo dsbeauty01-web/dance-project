@@ -170,6 +170,7 @@ mkdir -p $P/models && cp $R/models/* $P/models/; cp $R/beta/upgroove.html $P/up-
 cp $R/beta/freeze4.html $R/beta/play.css $P/beta/ && { cp $R/beta/freeze4-flags.js $P/beta/ 2>/dev/null || echo 'window.__F4_FLAGS = {};' > $P/beta/freeze4-flags.js; } && cp -r $R/beta/lib $R/beta/freeze2 $P/beta/ && cp -r $R/shared $P/shared \
  && cp -r $R/freezegame $P/freezegame && cp -r $R/audio/freeze2 /workspace/audio/freeze2 && cp -r $R/audio/react /workspace/audio/react && cp -r $R/test/clips $P/test/clips \
  && cp $R/pod/rt_lk.py /workspace/rt_lk.py
+cp $R/beta/dance.html $P/beta/ 2>/dev/null; cp $R/media/*.json /workspace/media/ 2>/dev/null   # 2026-12-05 dance-along page + its pose track (absent = no-op)
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js

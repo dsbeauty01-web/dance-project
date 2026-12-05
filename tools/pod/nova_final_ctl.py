@@ -152,6 +152,7 @@ def create(commit):
                            f"NF_BRANCH={os.environ.get('NF_BRANCH', 'nova-final')} bash /root/f4.sh; sleep infinity"],
         "env": {k: K[k] for k in ("OPENAI_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET", "MAYA_ASSETS_TOKEN")} | {"NF_WATCH_MIN": os.environ.get("NF_WATCH_MIN", "55"), "NF_SKIP_W": os.environ.get("NF_SKIP_W", "0"), "NF_SKIP_A": os.environ.get("NF_SKIP_A", "0"), "NF_GAMES": os.environ.get("NF_GAMES", "wave upperbody"),
                 **({"NF_PROOF_LANG": os.environ["NF_PROOF_LANG"]} if os.environ.get("NF_PROOF_LANG") else {}),   # NOVA-GO5
+                **({"NF_PROOF_PAGE": os.environ["NF_PROOF_PAGE"]} if os.environ.get("NF_PROOF_PAGE") else {}),   # 2026-12-05 dance-along proof
                 **({"DITTO_PRIME": os.environ["DITTO_PRIME"]} if os.environ.get("DITTO_PRIME") else {}),
                 **({"NF_LIVE2": "1", "ELEVENLABS_API_KEY": K.get("ELEVENLABS_API_KEY", "")} if os.environ.get("NF_LIVE2") == "1" else {}),
                 **({"NF_LEAD": "1"} if os.environ.get("NF_LEAD") == "1" else {}),   # NOVA-LEAD: she leads, native voice (needs NF_LIVE2=1)

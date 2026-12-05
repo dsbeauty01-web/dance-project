@@ -78,7 +78,7 @@ def run_A(p):
     kid_chat = _b64(os.environ.get("KID_WAV_CHAT", "/root/kid_chat.wav")); print("kid chat line:", bool(kid_chat), flush=True)
     # NF_PROOF_REPLAY (NOVA-AUDIT): which recorded children stand in for the camera; the audit build starts with
     # own-right-up (a real lifted right arm/shoulder) so the shoulder light's WIN path is shown, not only its release.
-    pg.goto(f"{BASE}/beta/freeze4?replay={os.environ.get('NF_PROOF_REPLAY', 'frozen-body,dance-hype,still-sway')}&rounds=2&checked=1&facewait=40&lang={os.environ.get('NF_PROOF_LANG', 'en')}" + PAGE_EXTRA)
+    pg.goto(f"{BASE}/beta/{os.environ.get('NF_PROOF_PAGE', 'freeze4')}?replay={os.environ.get('NF_PROOF_REPLAY', 'frozen-body,dance-hype,still-sway')}&rounds=2&checked=1&facewait=40&lang={os.environ.get('NF_PROOF_LANG', 'en')}" + PAGE_EXTRA)
     time.sleep(3)
     rec = F.recorder_start(os.path.join(OUT, "nova-final-run.mp4")); t_rec = time.time()
     time.sleep(1.5)

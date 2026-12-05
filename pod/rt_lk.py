@@ -4246,6 +4246,15 @@ async def beta_freeze4_page(request):
         return web.Response(status=503, text="beta freeze4 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_dance_page(request):
+    # 2026-12-05 DANCE ALONG (docs/NOVA-DANCE-ALONG-2026-12-05.md): freeze4's live Nova around the founder's dance video.
+    try:
+        with open("/workspace/pages/beta/dance.html", encoding="utf-8") as f:
+            html = f.read()
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta dance page not deployed")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
 async def beta_play_css(request):
     try:
         with open("/workspace/pages/beta/play.css", encoding="utf-8") as f:
@@ -4376,6 +4385,7 @@ app.router.add_get("/beta/wave", beta_wave_page)
 app.router.add_get("/beta/upperbody", beta_upperbody_page)
 app.router.add_get("/beta/novasays", beta_novasays_page)
 app.router.add_get("/beta/freeze4", beta_freeze4_page)
+app.router.add_get("/beta/dance", beta_dance_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)
