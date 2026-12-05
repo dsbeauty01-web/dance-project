@@ -237,8 +237,10 @@ export function gapLine(since, said, total = {}){
 export function starsFor(peakTier, fires){ return 1 + (peakTier >= 2 ? 1 : 0) + (fires > 0 ? 1 : 0); }
 /* the ONE real moment for her ending line (truth: from the counts only) */
 export function realMoment(counts, fires){
-  const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
-  const W = n => NUM[n] || String(n), best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+  const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen',
+    'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];   // pod owwra5o0h5x7bm: "You swung 16 times" - a number in words reads and sounds like her
+  /* more than twenty: "so many times" (no digits in her line) */
+  const W = n => NUM[n] || 'so many', best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   const say = { swing: n => `you swung ${W(n)} times`, low: n => `you went low ${W(n)} times`, sky: n => `you reached the sky ${W(n)} times` };
   if (best && best[1] >= 2) return say[best[0]](best[1]);
   if (fires > 0) return fires === 1 ? 'you were on fire' : `you were on fire ${W(fires)} times`;
