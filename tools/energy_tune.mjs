@@ -13,7 +13,7 @@
    them. Pick the value with all hits and 0 false, write it into energy-game.js T with the recording's name as the source.
    Nothing is changed automatically. */
 import { readFileSync } from 'node:fs';
-import { createDetectors, createEnergy, T, quantile } from '../beta/lib/energy-game.js';
+import { createDetectors, createEnergy, T, quantile, bodyOf } from '../beta/lib/energy-game.js';
 
 const [, , FILE, LAB = ''] = process.argv;
 if (!FILE){ console.log('usage: node tools/energy_tune.mjs <track.json> "still:0-8,swing:8-18,low:20-30,sky:32-40"'); process.exit(2); }
@@ -23,7 +23,13 @@ const inLab = (m, t) => labels.some(l => l.k === m && t >= l.a - 0.5 && t <= l.b
 const dur = rec.frames.length / fps;
 console.log(`${FILE}: ${rec.frames.length} frames, ${fps} fps, ${dur.toFixed(1)} s, ${rec.w}x${rec.h}; labels ${JSON.stringify(labels)}`);
 
-function run(opt){ const D = createDetectors(opt), E = createEnergy(opt), fires = [], en = [];
+/* the standing torso, as the page measures it under the word cards: the median torso/shoulder-width of the "still"
+   segments (facing the camera, <= 2.6 sw). No still segment = the detectors' rolling estimate (less reliable). */
+const stillR = []; rec.frames.forEach((f, i) => { const t = i / fps; if (!labels.some(l => l.k === 'still' && t >= l.a && t <= l.b)) return;
+  const b = bodyOf(f, A); if (b && b.torso != null && b.torso / b.sw <= 2.6) stillR.push(b.torso / b.sw); });
+const STANDING = stillR.length >= 3 ? quantile(stillR, 0.5) : null;
+console.log('standing torso (median of the still segments, as the page measures it under the cards): ' + (STANDING ? STANDING.toFixed(2) + ' sw' : 'none - rolling estimate'));
+function run(opt){ const D = createDetectors(opt), E = createEnergy(opt), fires = [], en = []; if (STANDING) D.setStanding(STANDING);
   rec.frames.forEach((f, i) => { const t = i / fps; for (const e of D.feed(f, t, A)) fires.push(e); const v = E.feed(f, t, A); if (E.n) en.push([t, v]); });
   return { fires, en }; }
 function score(fires, m){ const segs = labels.filter(l => l.k === m), F = fires.filter(e => e.move === m);
