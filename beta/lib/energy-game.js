@@ -55,7 +55,7 @@ export const T = {
      shoulders look narrow, the torso/sw ratio jumps (5.3 measured on the test girl at 94 s) and the next frame "shrank"
      - a false GO LOW, found on test/clips/dance-kid-mirrored (94-99 s: she turns round). A standing sample over 2.6 sw is
      not a body facing the camera (Nova 1.5, the test girl 2.1, measured) and is not used. [CLI-FILL] 0.75 / 2.6. */
-  lowShrink: 0.35, lowKneeSw: 0.5, lowHoldS: 0.15, lowFacing: 0.75, lowMaxRatio: 2.6,
+  lowShrink: 0.28, lowKneeSw: 0.5, lowHoldS: 0.15, lowFacing: 0.75, lowMaxRatio: 2.6,   /* 2026-12-05 0.35 -> 0.28: the test girl bends 13-32 %; tools/energy_tune.mjs showed 0.25-0.30 catches her with no false fires [CLI-FILL] */
   /* ARMS UP / SKY (plan 3): both wrists above the nose for >= 0.3 s. QUESTION. */
   skyHoldS: 0.3,
   /* ENERGY (plan 5): mean joint speed of the visible joints / shoulder width, per second over the real time between
