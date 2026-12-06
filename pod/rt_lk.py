@@ -4385,8 +4385,72 @@ async def rec_piece(request):
     if st["n"] % 15 == 1: print("[REC]", sid, "pieces", st["n"], "bytes", st["bytes"], flush=True)
     return web.json_response({"ok": True, "n": st["n"]})
 
+# ── SESSION LOGS (2026-12-06, Refael's Energy Dance play left NO log): every game page (shared/session-log.js) sends its own
+# log lines here in batches during the play and once more at the end (sendBeacon). Appended to
+#   <NOVA_SESSIONS_DIR>/<YYYY-MM-DD>/<game>-<sid>.jsonl   (one JSON per line: the meta line first, then every event)
+# and <game>-<sid>.summary.json is rewritten on each batch (screens reached, times, audio, fps, score, errors) so a play reads
+# in one look. NOVA_SESSIONS_DIR = Nova's network volume on a fast-boot pod (survives the pod; set by nova_final_pod.sh);
+# the pod's :8099 results server shows the same folder as /sessions/ (a link). tools/pod/nova_sessions.py <pod> pulls them.
+SLOG_DIR = os.environ.get("NOVA_SESSIONS_DIR", "/workspace/sessions")
+_slog = {}
+def _slog_summary(path, st):
+    import json as _j, statistics as _s
+    ev, meta = [], {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try: o = _j.loads(line)
+                except Exception: continue
+                if o.get("_meta"): meta = o["_meta"]
+                else: ev.append(o)
+    except FileNotFoundError: return
+    def det(e):
+        d = e.get("detail", "")
+        try: return _j.loads(d) if isinstance(d, str) and d[:1] in "{[" else d
+        except Exception: return d
+    screens, seen = [], None
+    for e in ev:
+        if e.get("kind") == "screen" and e.get("detail") not in (seen, None, "null", ""): seen = e.get("detail"); screens.append([e.get("t"), seen])
+    kinds = {}
+    for e in ev: kinds[e.get("kind")] = kinds.get(e.get("kind"), 0) + 1
+    fps = [d.get("fps") for d in (det(e) for e in ev if e.get("kind") in ("state", "check", "fps")) if isinstance(d, dict) and isinstance(d.get("fps"), (int, float))]
+    audio = [det(e) for e in ev if e.get("kind") in ("audio", "audio-fail", "audio-ok")]
+    errs = [f'{e.get("t")} {e.get("kind")}: {str(e.get("detail"))[:160]}' for e in ev if e.get("kind") in ("FATAL", "error", "audio-fail", "refuse", "banner")]
+    score = next((det(e) for e in reversed(ev) if e.get("kind") in ("result", "dance-end", "score", "ending")), None)
+    said = [str(e.get("detail"))[:60] for e in ev if e.get("kind") == "say"]
+    out = {"sid": st["sid"], "game": st["game"], "file": os.path.basename(path), "started": meta.get("started"), "screen": meta.get("screen"),
+           "browser": meta.get("ua"), "lines": len(ev), "first_t": ev[0].get("t") if ev else None, "last_t": ev[-1].get("t") if ev else None,
+           "ended": st.get("final", False), "how_it_ended": next((f'{e.get("kind")} {e.get("detail")}' for e in reversed(ev) if e.get("kind") in ("session-end", "pagehide")), "still open"), "screens": screens, "kinds": kinds,
+           "fps": {"n": len(fps), "median": round(_s.median(fps), 1), "min": min(fps)} if fps else None,
+           "audio_ok": (not any(isinstance(a, dict) and a.get("ok") is False for a in audio)) if audio else None, "audio": audio[-4:],
+           "voice_lines": len(said), "voice_first": said[:3], "score": score, "errors": errs[:30], "batches": st.get("n", 0),
+           "updated": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+    with open(path[:-6] + ".summary.json", "w", encoding="utf-8") as f: _j.dump(out, f, indent=1)
+async def slog_post(request):
+    import re as _r, json as _j
+    sid = request.match_info["sid"]; game = _r.sub(r"[^a-z0-9_-]", "", (request.query.get("game") or "game").lower())[:24] or "game"
+    if not _r.fullmatch(r"[A-Za-z0-9\-]{6,48}", sid): return web.Response(status=400, text="bad session")
+    raw = await request.read()
+    if len(raw) > 2_000_000: return web.Response(status=413)
+    try: b = _j.loads(raw.decode("utf-8", "replace"))
+    except Exception: return web.Response(status=400, text="bad json")
+    st = _slog.get(sid)
+    if st is None:
+        day = time.strftime("%Y-%m-%d", time.gmtime()); d = os.path.join(SLOG_DIR, day); os.makedirs(d, exist_ok=True)
+        st = _slog[sid] = {"sid": sid, "game": game, "path": os.path.join(d, f"{game}-{sid}.jsonl"), "n": 0}
+        print("[SLOG] new session", sid, game, "->", st["path"], flush=True)
+    with open(st["path"], "a", encoding="utf-8") as f:
+        if b.get("meta"): f.write(_j.dumps({"_meta": b["meta"], "_seq": b.get("seq")}) + "\n")
+        for e in b.get("events") or []: f.write(_j.dumps(e) + "\n")
+    st["n"] += 1; st["final"] = st.get("final") or bool(b.get("final"))
+    try: _slog_summary(st["path"], st)
+    except Exception as _e: print("[SLOG] summary err", str(_e)[:120], flush=True)
+    if b.get("final"): print("[SLOG] session ended", sid, flush=True)
+    return web.json_response({"ok": True, "n": st["n"]})
+
 app = web.Application(middlewares=[cors_mw])
 app.router.add_post("/rec/{sid}/{n}", rec_piece)
+app.router.add_post("/slog/{sid}", slog_post)
 app.router.add_get("/", index)
 app.router.add_get("/freeze", freeze_page)
 app.router.add_get("/wave", wave_page)

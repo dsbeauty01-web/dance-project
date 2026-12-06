@@ -219,6 +219,12 @@ NF_GO5=${NF_GO5:-1}
 [ "$NFM" -ge 1 ] && sed -i 's/ };/, introface: true, introfast: '"${NF_MULTI_FAST:-true}"' };/' $P/beta/freeze4-flags.js
 stage "page flags: $(cat $P/beta/freeze4-flags.js | cut -c1-230) | NOVA_HEAR=${NOVA_HEAR:-0} NOVA_V2V_INTRO=${NOVA_V2V_INTRO:-0} NOVA_FAST_KID=${NOVA_FAST_KID:-0}"
 
+# SESSION LOGS (2026-12-06): every game page sends its log to the brain (POST /slog, pod/rt_lk.py) -> NOVA_SESSIONS_DIR. On a
+# fast-boot pod that is Nova's network volume (survives the pod: <volume>/nova-sessions/<YYYY-MM-DD>/); else the container disk.
+# The results server (:8099) shows it as /sessions/; tools/pod/nova_sessions.py pulls it (also before every terminate).
+if [ -n "$NFB" ]; then export NOVA_SESSIONS_DIR=$NF_VOLUME_DIR/nova-sessions; else export NOVA_SESSIONS_DIR=/workspace/sessions; fi
+mkdir -p $NOVA_SESSIONS_DIR && ln -sfn $NOVA_SESSIONS_DIR $OUT/sessions; stage "sessions: $NOVA_SESSIONS_DIR ($(find $NOVA_SESSIONS_DIR -name '*.jsonl' 2>/dev/null | wc -l) earlier sessions on it)"
+
 # 3) the brain — its own room; the face engine on :8010 (dual)
 cd /workspace
 # NOVA_KID_EVENTS=1 (2026-11-22, this build only; default off in pod/rt_lk.py): the brain tells the page when a heard
@@ -245,6 +251,16 @@ ffmpeg -loglevel error -y -f lavfi -i anullsrc=r=48000:cl=mono -t 10 /root/silen
 for l in en he; do f=$R/audio/intro/nova-arrival.mp4; [ $l = he ] && f=$R/audio/intro/nova-arrival-he.mp4
   ffmpeg -loglevel error -y -i $f -vn -ac 1 -ar 16000 /root/line_$l.wav; done
 stage "screen+sound+lines: $(ls /root/line_*.wav | wc -l) lines"
+# ENERGY DANCE PROOF (2026-12-06, NF_ENERGY_PROOF=1; default 0 = this boot unchanged): no face server, no Ditto wait, no voice model -
+#   the pod's own Chrome plays /beta/energy start to result with the recorded test girl, recorded with sound, and the page's
+#   session log must land on the volume (tools/pod/energy_proof.py). Then DONE.
+if [ "${NF_ENERGY_PROOF:-0}" = 1 ]; then
+  for i in $(seq 1 30); do curl -s -m3 -o /dev/null http://127.0.0.1:8765/health && break; sleep 2; done
+  stage "energy: start (brain $(curl -s -m3 -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/beta/energy))"
+  cd $R/tools/pod && OUT=$OUT timeout ${NF_ENERGY_TIMEOUT:-600} $PY -u energy_proof.py > $OUT/energy-proof.log 2>&1; stage "energy: exit $? | $(tail -1 $OUT/energy-proof.log | cut -c1-300)"
+  grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
+  stage "energy: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 # the proof's CHILD line (2026-11-22): Refael's own first words to her, "Hi Nova, can you hear me?", as a recording the
 # proof browser plays into the page's microphone after her intro. Made with the OpenAI speech API (the key is already
 # this pod's env; it is never echoed), else espeak-ng. No line = the proof says so and runs without it.

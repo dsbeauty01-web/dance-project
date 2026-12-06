@@ -47,6 +47,16 @@ def _reg():
         if c["name"] == C.REG: return c["id"]
     raise SystemExit("registry credential %s not found" % C.REG)
 C.registry_auth_id = _reg
+# SESSION LOGS (2026-12-06): every terminate pulls the game session logs + play recordings FIRST (tools/pod/nova_sessions.py
+# -> /home/claude/work/sessions/<pod>/), whoever stops the pod: `nova_play.py terminate`, nova_go.py's kill_pod (it calls
+# C.terminate), any tool that imports this module. A failed pull is printed and never blocks the delete.
+import nova_sessions as _NS
+_terminate = C.terminate
+def terminate(pid, *a, **k):
+    try: _NS.pull(pid)
+    except Exception as e: print("nova_sessions: pull failed before terminate:", str(e)[:120], flush=True)
+    return _terminate(pid, *a, **k)
+C.terminate = terminate
 if __name__ == "__main__":
     c, *a = ARGV
     if c == "create":

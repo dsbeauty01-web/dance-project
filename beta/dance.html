@@ -191,6 +191,7 @@ import { createNovaEvents } from './lib/events.js';
 import { createLocalBrain } from './lib/brain-local.js';
 import { runDoctor } from './lib/doctor.js';
 import { attachNova, routeVoice, note, onHerAudio, bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace } from '../shared/nova-bridge.js';
+import { sessionLog } from '../shared/session-log.js';   // 2026-12-06: the play log saved on the pod (Nova's volume), every play
 import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
 import { catchName } from './lib/name-catch.js';
 import { holdMicFor, setBarge, herCurtain, herVoiceState } from '../shared/nova-bridge.js';
@@ -242,7 +243,10 @@ const LOG = window.freeze4Log = window.danceLogs = []; const T0 = performance.no
 /* NOVA-GO4 flag `hear`: the same lines also go to the brain (pod NOVA_HEAR=1 prints them as [PAGE] in rtlk.log), so what a
    real player's browser did - permission, microphone level, what was heard - can be read back after a live session. */
 const F_HEAR = Q.get('hear') === '1' || (Q.get('hear') !== '0' && !!(window.__F4_FLAGS || {}).hear);
-const log = (kind, detail = '') => { const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail }; LOG.push(e); console.log('[FREEZE4]', e.t, kind, detail);
+/* 2026-12-06 session log: the SAME lines (no second log) also go to the pod in batches + at unload (shared/session-log.js) ->
+   Nova's volume, whether or not the brain is up; the [PAGE] copy to the brain (flag hear) stays as it was. */
+const SLOG = window.__sessionLog = sessionLog('dance');
+const log = (kind, detail = '') => { const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail }; LOG.push(e); SLOG.push(e); console.log('[FREEZE4]', e.t, kind, detail);
   if (F_HEAR && kind !== 'fps') pageLog(kind, detail); };
 function refuse(reasons, { help = '', retry = false } = {}){ const b = $('banner'); b.innerHTML = ''; const h = document.createElement('div'); h.textContent = '⛔ ' + TXT.refuse; b.appendChild(h);
   for (const r of reasons){ const d = document.createElement('div'); d.textContent = r; b.appendChild(d); }
