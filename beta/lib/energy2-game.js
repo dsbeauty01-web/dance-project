@@ -119,7 +119,12 @@ export function createScore(opt = {}){
       return { ...r, paused: false };
     },
     share(){ const span = SONG.meterTo - SONG.meterFrom; return S.goldS / span; },
-    effort(){ return S.effortS / (SONG.meterTo - SONG.meterFrom); },
+    /* effortBy 'seen' (Energy Dance OWN only, review 2026-12-06 fix 3): the effort is averaged over the time the child was SEEN
+       in the meter part (song time less the paused time), never the whole song - stepping out of the picture never lowers the
+       stars. Floor minSeenS so a few seconds of hard dancing cannot be 3 stars [CLI-FILL 30 s, Refael OK 2026-12-06].
+       Default 'song' = Energy Dance 2 unchanged. */
+    seenS(){ return Math.max(0, S.songS - S.pausedS); },
+    effort(){ return P.effortBy === 'seen' ? S.effortS / Math.max(P.minSeenS ?? 30, this.seenS()) : S.effortS / (SONG.meterTo - SONG.meterFrom); },
     /* the 3 stars filling during the song, never going down: star 1 = dancing the song (fills over the first starOneS of
        the meter part, or sooner by effort - the fewest is 1), star 2 = effort 0 -> star2, star 3 = star2 -> star3 (it pops
        only with a FIRE) */
@@ -136,7 +141,10 @@ export function starsFor(effort, fires, P = SC){ return 1 + (effort >= P.star2 ?
    LOW in close mode = the shoulder centre drops >= closeLowSw shoulder widths below where it was in the body check, held
    lowHoldS. [CLI-FILL] 0.5 sw: a seated adult leaning forward to the table drops his shoulders ~0.5-0.8 sw; breathing and
    talking move them < 0.1 sw (cafe-close: shoulder centre p5-p95 range measured in the build doc). */
-export const CLOSE = { lowSw: 0.5, lowHoldS: 0.4 };   /* 2026-12-06 fix 3: hold 0.15 -> 0.4 s like the full-body GO LOW (MV.lowHoldS) */
+export const CLOSE = { lowSw: 0.5, lowHoldS: 0.4 };
+/* Energy Dance OWN review 2026-12-06 fix 9: on a slow device (< 10 fps tracked) a 0.4 s hold is only 2-3 frames and one missed
+   frame loses the GO LOW - the hold relaxes to 0.3 s there (Refael's review numbers). */
+export const FPS_RELAX = { belowFps: 10, lowHoldS: 0.3 };   /* 2026-12-06 fix 3: hold 0.15 -> 0.4 s like the full-body GO LOW (MV.lowHoldS) */
 
 /* ── THE MOVES, Energy Dance 2 (fixes 2, 3, 5 of the 2026-12-06 review; numbers measured in the build doc "Moves v2") ─────
    SWING = energy-game.js unchanged. SKY, GO LOW and JUMP are new here (energy-game.js keeps the first build's rules for
@@ -172,7 +180,7 @@ export function createDetectors2(opt = {}){
   const S = { tor: [], leg: [], thigh: [], sw: [], hist: [], standing: null, legStanding: null, thighStanding: null,
     skySince: null, skyArmed: true, lowSince: null, lowLast: null, lowArmed: true, jump: null, U: null };
   const q = (arr, t, qq) => { while (arr.length && arr[0][0] < t - P.torsoWinS) arr.shift(); return arr.length >= 3 ? quantile(arr.map(x => x[1]), qq) : null; };
-  const D = { S, base, progress: base.progress,
+  const D = { S, P, base, progress: base.progress,
     /* the body check's frames (the child standing): the standing torso / legs, so GO LOW and JUMP work from the song's first second */
     setStanding(frames, A){ const tl = [], lg = [], th = [];
       for (const f of frames){ const m = meas(f, A); if (m && m.torso) tl.push(m.torso); if (m && m.leg) lg.push(m.leg); if (m && m.thigh) th.push(m.thigh); }
@@ -242,6 +250,8 @@ export function createMoves(closeMode, opt = {}){
   const D = createDetectors2(opt), P = { ...CLOSE, ...opt };
   const S = { scY: [], baseY: null, lowSince: null, armed: true };
   return { D, S, closeMode,
+    /* the GO LOW hold, changed live (Energy Dance OWN fix 9: at < FPS_RELAX.belowFps the hold relaxes to FPS_RELAX.lowHoldS) */
+    setLowHold(s){ D.P.lowHoldS = s; P.lowHoldS = s; },
     setBase(frames, A){ const ys = frames.map(f => bodyOf(f, A)).filter(Boolean).map(b => b.sc[1] / b.sw); if (ys.length >= 3) S.baseY = median(ys); if (!closeMode) D.setStanding(frames, A); },
     feed(f, t, A){
       const out = D.feed(f, t, A).filter(e => !(closeMode && (e.move === 'low' || e.move === 'jump')));   // in close mode GO LOW comes from the shoulders only; no legs = no jump

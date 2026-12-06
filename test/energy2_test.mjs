@@ -118,6 +118,17 @@ check(starsFor(0, 0) === 1 && starsFor(0.05, 3) === 1 && starsFor(0.07, 0) === 2
 { const Sx = createScore({}); Sx.setCalm([0.25, 0.25, 0.25]); let order = true, seen = 0;
   for (let t = 22; t < 144; t += 1 / 15){ Sx.tick(2.2, true, 1 / 15, t); const f = Sx.starFill(), n = f.filter(x => x >= 1).length; if (f.some((x, i) => i && x > 0 && f[i - 1] < 1)) order = false; seen = Math.max(seen, n); }
   check(order && seen === 3, 'fix 7: the stars fill in order (star 2 never before star 1)'); }
+/* Energy Dance OWN fix 3 (review 2026-12-06): effortBy 'seen' - leaving the picture never lowers the stars; a short burst is
+   not 3 stars (floor 30 s seen). Energy Dance 2's default ('song') is checked unchanged above. */
+{ const run = (o, gone) => { const Sx = createScore(o); Sx.setCalm([0.25, 0.25, 0.25]);
+    for (let t = 22; t < 144; t += 1 / 15){ const away = gone(t); Sx.tick(away ? null : 1.4, !away, 1 / 15, t); } return Sx; };
+  const stay = run({ effortBy: 'seen' }, () => false), left = run({ effortBy: 'seen' }, t => t > 60), burst = run({ effortBy: 'seen' }, t => t > 30);
+  const old = run({}, t => t > 60);
+  console.log(`  OWN effort by seen time: danced all ${stay.effort().toFixed(3)} (${stay.stars()}*), left at 60 s ${left.effort().toFixed(3)} (${left.stars()}*, seen ${left.seenS().toFixed(0)} s), 8 s then gone ${burst.effort().toFixed(3)} (${burst.stars()}*); song-average (Energy Dance 2) left at 60 s ${old.effort().toFixed(3)} (${old.stars()}*)`);
+  check(Math.abs(left.effort() - stay.effort()) < 0.03 && left.stars() === stay.stars(), 'OWN fix 3: leaving the picture at 60 s keeps the same effort and stars as dancing it all');
+  check(old.effort() < left.effort(), 'Energy Dance 2 unchanged: its song-average still drops when the child leaves');
+  check(burst.effort() < stay.effort() * 0.5, 'OWN fix 3: 8 s of dancing then gone is divided by the 30 s floor, not by 8 s'); }
+{ const M = createMoves(false); M.setLowHold(0.3); check(M.D.P.lowHoldS === 0.3 && createMoves(false).D.P.lowHoldS === MV.lowHoldS && MV.lowHoldS === 0.4, 'OWN fix 9: setLowHold changes only that game\'s GO LOW hold (0.3 s); the shared MV stays 0.4 s'); }
 { const nf = novaFires(ref); check(nf.sky.length >= 1 && nf.low.length >= 1, `Nova's fires: swing ${nf.swing.length}, low ${nf.low.length}, sky ${nf.sky.length}`); }
 
 /* ── 6. the baked lines exist and their words were checked ── */
