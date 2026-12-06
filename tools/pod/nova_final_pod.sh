@@ -186,6 +186,10 @@ cp $R/beta/freeze4.html $R/beta/play.css $P/beta/ && { cp $R/beta/freeze4-flags.
 cp $R/beta/dance.html $P/beta/ 2>/dev/null; cp $R/media/*.json /workspace/media/ 2>/dev/null   # 2026-12-05 dance-along page + its pose track (absent = no-op)
 cp $R/beta/energy.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy /workspace/audio/energy 2>/dev/null   # 2026-12-05 Energy Dance page + her pre-made lines (the move clips came with media/*.mp4 above)
 cp $R/beta/energy2.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy2 /workspace/audio/energy2 2>/dev/null; cp $R/media/energy2-poster.jpg /workspace/media/ 2>/dev/null   # 2026-12-06 Energy Dance 2 (served at /beta/energy) + its baked voice; intro/outro mp4 + json came with media/*.mp4 / *.json above
+# 2026-12-06 Energy Dance OWN (served at /beta/energy-own; docs/NOVA-ENERGY-OWN-2026-12-06.md): the page, its studio wall, and her
+# close-up bakes if the repo has them (else NF_PROOF_PAGE=own bakes them on this pod, tools/pod/own_bake.py)
+cp $R/beta/energy-own.html $P/beta/ 2>/dev/null; cp $R/media/energy-own-room.jpg /workspace/media/ 2>/dev/null; mkdir -p /workspace/media/energy-own
+[ -d $R/media/energy-own ] && cp $R/media/energy-own/*.mp4 $R/media/energy-own/*.json /workspace/media/energy-own/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -310,6 +314,13 @@ stage "ditto burst: $(tail -1 $OUT/ditto_burst.json)"
 grep -q '"fps_best"' $OUT/ditto_burst.json && python3 -c "import json,sys;d=json.load(open('$OUT/ditto_burst.json'));sys.exit(0 if d['fps_best']>=41 else 1)" || stage "WARNING: LIP ENGINE UNDER 41 FPS - this machine is too slow for Zara's timing"
 wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
 [ -s "$SOULX_ROOT/ACTIVATE.sh" ] && . "$SOULX_ROOT/ACTIVATE.sh"
+# ENERGY OWN (2026-12-06, NF_PROOF_PAGE=own; default = this boot unchanged): her intro close-up lines baked OFFLINE with real lips
+# (SoulX on her close-up still, the live face's own renderer) BEFORE the face server takes the GPU. Skipped when the repo already
+# carries the bakes (media/energy-own/bake.json) unless NF_OWN_REBAKE=1.
+if [ "${NF_PROOF_PAGE:-}" = own ] && { [ "${NF_OWN_REBAKE:-0}" = 1 ] || [ ! -s /workspace/media/energy-own/bake.json ]; }; then
+  stage "own: bake start"
+  cd $R/tools/pod && OUT=$OUT timeout ${NF_OWN_BAKE_TIMEOUT:-900} $PY -u own_bake.py > $OUT/own-bake.log 2>&1; stage "own: bake exit $? | $(tail -1 $OUT/own-bake.log | cut -c1-200)"
+fi
 # NOVA-CAPACITY (2026-12-03, docs/NOVA-SPEED-COST-PLAN-2026-12-03.md Phase 1): NF_CAP_TEST=1 (default 0 = this boot unchanged)
 #   -> INSTEAD of the face server and the browser proofs (no LiveKit room is joined, no child, no OpenAI voice): how many
 #   children can this one GPU draw for at once, per engine (tools/pod/nova_cap_test.py) -> $OUT/cap_soulx.json, cap_ditto.json
@@ -344,6 +355,20 @@ stage "speed: $(python3 -c "import json;d=json.load(open('$OUT/speed_face.json')
 
 # 5) W — her real voice through the live face server, wide (Ditto) — the cut for the gold gate
 curl -s -m60 -X POST "http://127.0.0.1:8010/finish?tag=speed" > /dev/null
+# ENERGY OWN PROOF (2026-12-06, NF_PROOF_PAGE=own): INSTEAD of the W / A / G proofs, the pod's Chrome plays /beta/energy-own start to
+#   result with her live brain + live face: the recorded test girl as the camera, a recorded child's "Yes! I'm ready!" into the
+#   microphone at the live turn (tools/pod/own_proof.py). Recorded with sound; the page's session log lands on the volume.
+if [ "${NF_PROOF_PAGE:-}" = own ]; then
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
+  export OUT; stage "own: start (kid line $(ls -la /root/kid_ready.wav 2>/dev/null | awk '{print $5}') bytes)"
+  cd $R/tools/pod && timeout ${NF_OWN_TIMEOUT:-720} $PY -u own_proof.py > $OUT/own-proof.log 2>&1; stage "own: exit $? | $(tail -1 $OUT/own-proof.log | cut -c1-300)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/own_face_end.json; cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null
+  grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "own: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 # INTRO A/B (2026-12-03, docs/NOVA-SPEED-COST-PLAN-2026-12-03.md Phase 2): NF_AB=1 (default 0 = this boot unchanged) -> INSTEAD of
 #   the W / A / G proofs: tools/pod/nova_ab.py plays the intro on both arms (A = Ditto body, B = ?introface=1 the big SoulX
 #   face) with recorded child lines, then one whole game per arm with the unchanged proof. Results on :8099 (ab-*, B-*, A-*).

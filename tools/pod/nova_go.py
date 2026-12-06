@@ -88,6 +88,10 @@ def kill_pod(why):
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
         idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
         files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["cface.log", "cface-page.json", "cface-console.log", "cface.mp4", "pub-face_published_cface.mp4", "face.log", "boot.log"] + sorted(set(re.findall(r'(cface-[0-9A-Za-z_.-]+\.png)', idx))) if os.environ.get("NF_CFACE") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|C|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + (["multi.log", "multi_runs.json", "boot.log", "load.txt"] + sorted(set(re.findall(r'((?:m-[0-9A-Za-z_.-]+|rtlk_s\d|face_s\d)\.(?:png|json|log|mp4))', idx))) if MULTI else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4|energy-proof[0-9a-z.-]*\.(?:mp4|png|json|log))', idx)))
+        if os.environ.get('NF_PROOF_PAGE') == 'own':   # ENERGY OWN (2026-12-06): the proof, the bakes, the brain + face logs
+            files += ['own-bake.log', 'own-proof.log', 'own-proof.mp4', 'own-proof-page.json', 'own_face_end.json', 'face.log', 'boot.log', 'kid_ready.wav'] + sorted(set(re.findall(r'(own-proof-[0-9a-z-]+\.png)', idx)))
+            try: files += ['own-bake/' + f for f in sorted(set(re.findall(r'([a-z_]+\.mp4|bake\.json)', get(f'https://{pid}-8099.proxy.runpod.net/own-bake/', 20))))]
+            except Exception as e: say('own-bake listing:', str(e)[:80])
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -143,6 +147,18 @@ def one_machine():
         st = stages(); m = re.search(r"energy: exit (\d+)[^\n]*", st); say(m.group(0) if m else "energy proof: no exit line")
         machine_row("energy proof " + ("done" if "energy: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-2-2026-12-06.md")
         kill_pod("ENERGY PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
+    if os.environ.get("NF_PROOF_PAGE") == "own":                                # ENERGY OWN (2026-12-06): bake her close-up on the pod, then the pod's
+        seen = False                                                            # Chrome plays /beta/energy-own with her live brain + face; wait, pull, close
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "own: bake start" in st and not seen: seen = "bake"; say("OWN BAKE started", f"after {(time.time() - POD['t0']) / 60:.1f} min")
+            if "own: start" in st and seen != "proof": seen = "proof"; say("OWN PROOF started", f"after {(time.time() - POD['t0']) / 60:.1f} min")
+            if "own: done" in st or "FAILED: Ditto not ready" in st: break
+            if seen != "proof" and time.time() - POD["t0"] > 24 * 60: machine_row("never ready (24 min)", "-"); kill_pod("FAILED before the own proof (24 min)"); return 3
+            time.sleep(15)
+        st = stages(); m = re.search(r"own: exit (\d+)[^\n]*", st); say(m.group(0) if m else "own proof: no exit line")
+        machine_row("own proof " + ("done" if "own: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-OWN-2026-12-06.md")
+        kill_pod("OWN PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
     if MULTI:                                                                   # NOVA-MULTI: a SoulX-only pod has no Ditto speed line -
         seen = False                                                            # ready = the pod's multi proof started (16 min, slow image boots included)
         while time.time() - POD["t0"] < CAP * 60:

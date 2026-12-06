@@ -564,6 +564,13 @@ LEAD_STEP = {
            "with 'let's dance!'. No question, no rules."),
 }
 LEAD_STEP["GREET"] = LEAD_STEP["NAME"]
+# ENERGY DANCE OWN (2026-12-06, beta/energy-own.html, docs/NOVA-ENERGY-OWN-2026-12-06.md): the page's baked close-up has just
+# asked "Okay... are you ready to dance?". The child's answer gets HER OWN live reaction (the page sends lead-answer).
+LEAD_STEP["READY"] = ("\nNOW: [stage note] you just asked the child 'are you ready to dance?' - the dance song starts right after "
+    "your answer. When they answer: ONE short line, six words at most: a tiny happy reaction to THEIR exact word, then "
+    "'let's dance!'. Examples: child: Yes! -> Nova: Yesss! Let's dance! | child: Yeah! -> Nova: Yeah! Let's dance! | "
+    "child: I'm ready. -> Nova: Ready! Woo! Let's dance! | child: No. -> Nova: Aww, I'll go easy! Let's dance! | "
+    "child: Can you hear me? -> Nova: Every word! Let's dance! No question, no rules, no name.")
 # LEAD_GEN: a line the PAGE asks for when no child turn carries it (the ladders, the shoulder result). She words it herself.
 LEAD_GEN = {
     # every note says who she talks TO: rig 2026-11-27 - "They lifted it" in the note came out as "They raised it, light
@@ -1410,7 +1417,7 @@ async def relay(request):
             v2v = {"greeted": False, "await_name": False}
             if _v2v: print("[V2V-INTRO] on: the intro runs on PROMPT (greet + name, live chat); the page arms the light", flush=True)
             # NOVA-LEAD: Freeze v4, English (the Hebrew step lines are not written yet - docs/NOVA-LEAD-2026-11-26.md section 3)
-            _lead = LEAD and _intro == "freeze4" and not _hebrew
+            _lead = LEAD and _intro in ("freeze4", "page-energy") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
             lead["on"] = _lead
             def lead_intro(): return _lead and not sgate["on"] and not sgate.get("ever")
             # START RIGHT (Refael's plays 2026-11-27: a noise before the greeting was answered "Ooh, Lily! I love that name" /
@@ -2605,6 +2612,10 @@ async def relay(request):
                             tr("lead.step", "GAME"); print("[LEAD] step GAME - intro prompt out, game prompt (FREEZE_RULES) in", flush=True)
                         except Exception as _e: print("[LEAD] game prompt switch failed:", str(_e)[:80], flush=True)
                     elif t == "lead-step" and _lead:
+                        if str(m.get("step") or "").upper() == "READY" and not lead["greeted"]:
+                            # ENERGY OWN: no greeting of hers in this game - her baked question just ended, the mic counts from here
+                            lead["greeted"] = True; lead["greet_n"] = utt["n"]
+                            print("[LEAD] READY (energy own): the microphone counts from the next sound (after utt %s)" % utt["n"], flush=True)
                         lead["want"] = (str(m.get("step") or "NAME").upper(),
                                         (str(m.get("name"))[:20] if m.get("name") and not lead["ear"] else None))
                         await lead_apply_step()
@@ -4267,6 +4278,16 @@ async def beta_energy_page(request):
         return web.Response(status=503, text="beta energy2 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_energy_own_page(request):
+    # 2026-12-06 ENERGY DANCE OWN (docs/NOVA-ENERGY-OWN-2026-12-06.md): Refael's own version - baked close-up intro with real
+    # lips, a live "Are you ready?" turn, her live face in the dance, a live ending. Needs NOVA_LEAD (lead step READY).
+    try:
+        with open("/workspace/pages/beta/energy-own.html", encoding="utf-8") as f:
+            html = f.read()
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta energy-own page not deployed")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
 async def beta_play_css(request):
     try:
         with open("/workspace/pages/beta/play.css", encoding="utf-8") as f:
@@ -4463,6 +4484,7 @@ app.router.add_get("/beta/novasays", beta_novasays_page)
 app.router.add_get("/beta/freeze4", beta_freeze4_page)
 app.router.add_get("/beta/dance", beta_dance_page)
 app.router.add_get("/beta/energy", beta_energy_page)
+app.router.add_get("/beta/energy-own", beta_energy_own_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)
