@@ -44,22 +44,24 @@ const marks = [
   ['check', l => l.find(e => e.kind === 'screen' && e.detail === 'check'), 1500], ['check-mid', l => l.filter(e => e.kind === 'check').length >= 4 && l.find(e => e.kind === 'check'), 0],
   ['check-step-back', l => l.find(e => e.kind === 'check' && /"hint":"back"/.test(e.detail) && JSON.parse(e.detail).waited > 7), 0],
   ['check-done', l => l.find(e => e.kind === 'check-done'), 250], ['camera-denied', l => l.find(e => e.kind === 'camera-denied'), 600],
-  ['close-hello', l => l.find(e => e.kind === 'bake' && e.detail === 'i_hello'), 1500], ['demo-swing', l => l.find(e => e.kind === 'demo' && /swing/.test(e.detail)), 1800],
+  ['close-hello', l => l.find(e => e.kind === 'bake' && e.detail === 'f_hello'), 1500], ['demo-swing', l => l.find(e => e.kind === 'demo' && /swing/.test(e.detail)), 1800],
   ['turn-swing', l => l.find(e => e.kind === 'turn' && /swing/.test(e.detail)), 1200], ['got-swing', l => l.find(e => e.kind === 'got-it' && /swing/.test(e.detail)), 150],
-  ['demo-low', l => l.find(e => e.kind === 'demo' && /low/.test(e.detail)), 1800], ['turn-low', l => l.find(e => e.kind === 'turn' && /low/.test(e.detail)), 1500],
-  ['got-low', l => l.find(e => e.kind === 'got-it' && /low/.test(e.detail)), 150], ['ready-q', l => l.find(e => e.kind === 'bake' && e.detail === 'i_ready'), 1200],
+  ['ready-q', l => l.find(e => e.kind === 'bake' && e.detail === 'f_ready'), 800], ['fast-yes', l => l.find(e => e.kind === 'fast-yes'), 300],
   ['ready-listen', l => l.find(e => e.kind === 'close-state' && e.detail === 'listen'), 600], ['countdown', l => l.find(e => e.kind === 'count' && /"n":2/.test(e.detail)), 120], ['lead-dance', l => l.find(e => e.kind === 'count' && /DANCE/.test(e.detail)), 200],
   ['dance-warmup', l => l.find(e => e.kind === 'dance-start'), 9000], ['dance-card', l => l.find(e => e.kind === 'card'), 400], ['dance-card-now', l => { const c = l.find(e => e.kind === 'card'); return c && l.find(e => e.kind === 'bonus' || (e.t > c.t + 1.3)); }, 0],
   ['dance-bonus', l => l.find(e => e.kind === 'bonus'), 250], ['dance-star', l => l.find(e => e.kind === 'star'), 300], ['dance-fire', l => l.find(e => e.kind === 'FIRE'), 500],
   ['outro', l => l.find(e => e.kind === 'screen' && e.detail === 'sOutro'), 1200], ['result', l => l.find(e => e.kind === 'result'), 2500],
 ];
-let done = false, paused = false;
+let done = false, paused = false, kidSent = false;
 while (!done && Date.now() - t0 < 420000){
   const l = await L();
   for (const [name, f, wait] of marks){ if (seen.has(name)) continue; if (f(l)){ seen.add(name); if (wait) await pg.waitForTimeout(wait); await shot(name); } }
   /* pause + resume once, 40 s into the dance (the pause screen) */
   if (!paused && opt('pause') && l.find(e => e.kind === 'dance-start') && (await pg.evaluate(() => window.__e2.songT || 0)) > 40){ paused = true;
     await pg.evaluate(() => document.getElementById('bPause').click()); await pg.waitForTimeout(400); await shot('pause'); await pg.evaluate(() => document.getElementById('resume').click()); }
+  /* --kid "<words>": the child's words as the brain would send them (offline: kid-delta at once, the full turn 0.6 s later) */
+  if (opt('kid') && !kidSent && l.find(e => e.kind === 'ready-open')){ kidSent = true; await pg.waitForTimeout(900);
+    await pg.evaluate(w => { dispatchEvent(new CustomEvent('nova:hearing')); dispatchEvent(new CustomEvent('nova:kid-delta', { detail: w })); setTimeout(() => dispatchEvent(new CustomEvent('nova:kid', { detail: w })), 600); }, String(opt('kid'))); }
   if (l.find(e => e.kind === 'result') && seen.has('result')) done = true;
   if (UNTIL === 'check' && l.find(e => e.kind === 'check-done')) done = true;
   if (UNTIL === 'card' && seen.has('dance-card-now')) done = true;

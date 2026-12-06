@@ -189,7 +189,7 @@ cp $R/beta/energy2.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy2 /workspace/
 # 2026-12-06 Energy Dance OWN (served at /beta/energy-own; docs/NOVA-ENERGY-OWN-2026-12-06.md): the page, its studio wall, and her
 # close-up bakes if the repo has them (else NF_PROOF_PAGE=own bakes them on this pod, tools/pod/own_bake.py)
 cp $R/beta/energy-own.html $P/beta/ 2>/dev/null; cp $R/media/energy-own-room.jpg /workspace/media/ 2>/dev/null; mkdir -p /workspace/media/energy-own
-[ -d $R/media/energy-own ] && cp $R/media/energy-own/*.mp4 $R/media/energy-own/*.json /workspace/media/energy-own/ 2>/dev/null
+[ -d $R/media/energy-own ] && cp $R/media/energy-own/*.mp4 $R/media/energy-own/*.json $R/media/energy-own/*.jpg /workspace/media/energy-own/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -317,6 +317,8 @@ wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
 # ENERGY OWN (2026-12-06, NF_PROOF_PAGE=own; default = this boot unchanged): her intro close-up lines baked OFFLINE with real lips
 # (SoulX on her close-up still, the live face's own renderer) BEFORE the face server takes the GPU. Skipped when the repo already
 # carries the bakes (media/energy-own/bake.json) unless NF_OWN_REBAKE=1.
+# v2 (review 2026-12-06): the sharper still for the OWN bake AND her live face on this pod (Freeze v4 pods keep nova_face_ref.png)
+[ "${NF_PROOF_PAGE:-}" = own ] && export FACE_IMG=${NF_OWN_FACE:-$R/tools/pod/assets/nova_face_ref_1120.png} && stage "own: face still $FACE_IMG"
 if [ "${NF_PROOF_PAGE:-}" = own ] && { [ "${NF_OWN_REBAKE:-0}" = 1 ] || [ ! -s /workspace/media/energy-own/bake.json ]; }; then
   stage "own: bake start"
   cd $R/tools/pod && OUT=$OUT timeout ${NF_OWN_BAKE_TIMEOUT:-900} $PY -u own_bake.py > $OUT/own-bake.log 2>&1; stage "own: bake exit $? | $(tail -1 $OUT/own-bake.log | cut -c1-200)"

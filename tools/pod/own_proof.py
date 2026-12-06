@@ -38,13 +38,13 @@ def main():
         rec = F.recorder_start(os.path.join(OUT, "own-proof.mp4")); time.sleep(1.0)
         F.shot(pg, "own-proof-0-start.png")
         pg.mouse.click(*pg.evaluate("() => { const r = document.getElementById('play').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
-        marks = [("check", "e.kind==='screen'&&e.detail==='check'", 1.0), ("hello", "e.kind==='bake'&&e.detail==='i_hello'", 2.5),
-                 ("demo-swing", "e.kind==='demo'&&/swing/.test(e.detail)", 2.0), ("turn-swing", "e.kind==='turn'&&/swing/.test(e.detail)", 0.8),
-                 ("got-swing", "e.kind==='got-it'&&/swing/.test(e.detail)", 0.15), ("g-swing", "e.kind==='bake'&&e.detail==='g_swing'", 0.9),
-                 ("demo-low", "e.kind==='demo'&&/low/.test(e.detail)", 2.0), ("turn-low", "e.kind==='turn'&&/low/.test(e.detail)", 0.8),
-                 ("got-low", "e.kind==='got-it'&&/low/.test(e.detail)", 0.15), ("ready-q", "e.kind==='bake'&&e.detail==='i_ready'", 1.2),
-                 ("listen", "e.kind==='ready-open'", 0.3), ("kid", "e.kind==='ready-kid'", 0.2), ("her-answer", "e.kind==='ready-her-voice'", 0.6),
-                 ("count", "e.kind==='count'&&/\"n\":2/.test(e.detail)", 0.0), ("tile-talk", "e.kind==='live-say'", 1.6),
+        # v2 (review 2026-12-06): one move (SWING), the fast yes on her tile, the light HUD
+        marks = [("check", "e.kind==='screen'&&e.detail==='check'", 1.0), ("hello", "e.kind==='bake'&&e.detail==='f_hello'", 1.4),
+                 ("demo-swing", "e.kind==='demo'&&/swing/.test(e.detail)", 1.2), ("turn-swing", "e.kind==='turn'&&/swing/.test(e.detail)", 0.5),
+                 ("got-swing", "e.kind==='got-it'&&/swing/.test(e.detail)", 0.15), ("g-swing", "e.kind==='bake'&&e.detail==='f_got'", 0.6),
+                 ("ready-q", "e.kind==='bake'&&e.detail==='f_ready'", 0.8),
+                 ("listen", "e.kind==='ready-open'", 0.3), ("kid", "e.kind==='ready-kid'||e.kind==='fast-yes-heard'", 0.1), ("her-answer", "e.kind==='ready-her-voice'", 0.6),
+                 ("fast-yes-tile", "e.kind==='tile-say'", 0.5), ("count", "e.kind==='count'&&/\"n\":2/.test(e.detail)", 0.0), ("tile-talk", "e.kind==='live-say'", 1.6),
                  ("fire", "e.kind==='FIRE'", 0.5), ("ending", "e.kind==='live-say'&&/ending/.test(e.detail)", 2.5), ("result", "e.kind==='result'", 2.5)]
         seen, n, t_end, said = set(), 0, time.time() + CAP_S, None
         while time.time() < t_end:
@@ -73,7 +73,9 @@ def main():
     print("live:", [e["detail"] for e in L if e["kind"] in ("live-ready", "live-missing", "live-say", "ending")][:20], flush=True)
     print("session files on the volume:", files, flush=True)
     print("summary:", json.dumps(summ)[:1500], flush=True)
-    ok = bool(k("result")) and not k("FATAL") and not k("audio-fail") and bool(k("ready-her-voice")) and not k("live-missing")
+    ok = bool(k("result")) and not k("FATAL") and not k("audio-fail") and bool(k("ready-her-voice") or k("fast-yes")) and not k("live-missing")
+    print("v2:", {"intro_time": [e["detail"] for e in k("intro-time")], "fast_yes": [e["detail"] for e in k("fast-yes")], "tile": [e["detail"] for e in k("tile-size")][:2],
+                  "fps_relax": [e["detail"] for e in k("fps-relax")][:3], "said_live": len(k("live-say")), "dance_end": [e["detail"] for e in k("dance-end")]}, flush=True)
     print(f"VERDICT {'PASS' if ok else 'FAIL'}: screens {sorted(seen)} | got-it {[e['detail'] for e in k('got-it')]} | ready {k('ready') and k('ready')[-1]['detail']} | "
           f"live lines {len(k('live-say'))} | recording mean volume {mean} | session {data.get('sid')} lines {summ.get('lines')} ended={summ.get('ended')}", flush=True)
     return 0 if ok else 1

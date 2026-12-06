@@ -22,7 +22,13 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 OUT = os.path.join(os.environ.get("OUT", "/root/out"), "own-bake"); SERVE = os.environ.get("OWN_SERVE", "/workspace/media/energy-own")
 SRC = os.path.join(REPO, "audio", "energy-own")
-FACE = os.environ.get("FACE_IMG", os.path.join(HERE, "assets", "nova_face_ref.png"))
+# v2 (review 2026-12-06): a SHARPER still of the same face - nova_face_ref.png (560 px, Laplacian var 9-10 at a 300 px face = lipcheck
+# FIX) upscaled x4 with Real-ESRGAN x4plus_anime_6B, Lanczos down to 1120 px, blended 80/20 with the original (keeps her soft 3D
+# shading); same pose, same closed smile. Her pink backdrop is replaced by her studio wall's
+# lavender (MediaPipe selfie_segmenter mask; wall = media/energy-own/room2.jpg blurred 60 px): that pink square was the "faint
+# lighter square" around her face on the page. lipcheck pre: face 527 px, no sharpness FIX. The live face on an OWN pod uses it too
+# (nova_final_pod.sh exports FACE_IMG for NF_PROOF_PAGE=own only - Freeze v4 keeps nova_face_ref.png).
+FACE = os.environ.get("FACE_IMG", os.path.join(HERE, "assets", "nova_face_ref_1120.png"))
 SR, N, FPS = 16000, 15360, 25
 
 
@@ -37,7 +43,10 @@ def wav16(path):
 def main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(SERVE, exist_ok=True)
     meta = json.load(open(os.path.join(SRC, "lines.json")))["lines"]
-    keys = list(meta) + ["idle"]
+    # v2: only the review's lines (f_*) unless OWN_KEYS says otherwise ("all" = every line); the v1 bakes stay as they are
+    want = os.environ.get("OWN_KEYS", "f_")
+    idle = "f_idle" if want == "f_" else "idle"                       # v2 idle = its own file: the v1 idle.mp4 is kept as it is
+    keys = [k for k in meta if want == "all" or any(k.startswith(w) for w in want.split(","))] + [idle]
     os.environ.setdefault("SHIM_FACE", FACE)
     sys.path.insert(0, os.environ.get("FACE_RENDERER_DIR", "/opt/maya-ops/lt"))
     t0 = time.time()
@@ -46,7 +55,7 @@ def main():
     rep = {"face": FACE, "warm_s": round(time.time() - t0, 1), "lines": {}}
     for k in keys:
         try:
-            a = np.zeros(SR * 4, np.float32) if k == "idle" else wav16(os.path.join(SRC, k + ".wav"))
+            a = np.zeros(SR * 4, np.float32) if k in ("idle", "f_idle") else wav16(os.path.join(SRC, k + ".wav"))
             n = int(np.ceil(len(a) / N)); a = np.concatenate([a, np.zeros(n * N - len(a), np.float32)])
             R.dq.extend([0.0] * R.dq.maxlen)                                  # a fresh 8 s context: silence (= her live idle start)
             frames, ms = [], []
@@ -58,11 +67,12 @@ def main():
             for f in frames: p.stdin.write(np.ascontiguousarray(f).tobytes())
             p.stdin.close(); p.wait()
             dur = len(frames) / FPS
-            if k == "idle":
+            if k in ("idle", "f_idle"):
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", vid, "-c", "copy", "-movflags", "+faststart", out], check=True)
-            else:                                                             # her own mp3 (the quality the page plays), same 0.4 s delay as the bake input
+            else:                                                             # her own mp3 (the quality the page plays), the same lead-in as the bake input
+                pin = int(1000 * float(meta[k].get("pad_in_s", 0.4)))             # v2 0.15 s (tools/energy_own_voice.py PAD_IN), v1 0.4 s
                 subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", vid, "-i", os.path.join(SRC, k + ".mp3"), "-filter_complex",
-                                f"[1:a]adelay=400,apad,atrim=0:{dur:.3f}[a]", "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
+                                f"[1:a]adelay={pin},apad,atrim=0:{dur:.3f}[a]", "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k",
                                 "-ar", "44100", "-movflags", "+faststart", out], check=True)
             os.remove(vid); subprocess.run(["cp", out, os.path.join(SERVE, k + ".mp4")], check=True)
             rep["lines"][k] = {"ok": True, "chunks": n, "dur_s": round(dur, 2), "size": [w, h], "ms_p50": round(float(np.median(ms)), 1), "ms_p95": round(float(np.percentile(ms, 95)), 1)}
@@ -70,6 +80,10 @@ def main():
         except Exception as e:
             rep["lines"][k] = {"ok": False, "error": repr(e)[:300]}; say("FAILED", k, repr(e)[:300])
     rep["all_ok"] = all(v.get("ok") for v in rep["lines"].values()); rep["total_s"] = round(time.time() - t0, 1)
+    try: old = json.load(open(os.path.join(SERVE, "bake.json")))                # keep the earlier bakes' records (bakes are treasure)
+    except Exception: old = {}
+    rep["earlier"] = {k: v for k, v in (old.get("lines") or {}).items() if k not in rep["lines"]}
+    rep["earlier_face"] = old.get("face")
     json.dump(rep, open(os.path.join(OUT, "bake.json"), "w"), indent=1); subprocess.run(["cp", os.path.join(OUT, "bake.json"), os.path.join(SERVE, "bake.json")])
     say("done all_ok=%s in %.0f s" % (rep["all_ok"], rep["total_s"]))
     return 0 if rep["all_ok"] else 1
