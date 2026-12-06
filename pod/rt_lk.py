@@ -569,7 +569,7 @@ LEAD_STEP["GREET"] = LEAD_STEP["NAME"]
 LEAD_STEP["READY"] = ("\nNOW: [stage note] you just asked the child 'are you ready to dance?' - the dance song starts right after "
     "your answer. When they answer: ONE short line, six words at most: a tiny happy reaction to THEIR exact word, then "
     "'let's dance!'. Examples: child: Yes! -> Nova: Yesss! Let's dance! | child: Yeah! -> Nova: Yeah! Let's dance! | "
-    "child: I'm ready. -> Nova: Ready! Woo! Let's dance! | child: No. -> Nova: Aww, I'll go easy! Let's dance! | "
+    "child: I'm ready. -> Nova: Ready! Woo! Let's dance! | child: No. -> Nova: Aww, okay! Just wiggle with me! | "
     "child: Can you hear me? -> Nova: Every word! Let's dance! No question, no rules, no name.")
 # LEAD_GEN: a line the PAGE asks for when no child turn carries it (the ladders, the shoulder result). She words it herself.
 LEAD_GEN = {
