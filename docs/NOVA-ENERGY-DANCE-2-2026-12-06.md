@@ -13,12 +13,14 @@ baked voice, English first, voice picked by measure and swappable in one line.
 | `beta/energy2.html` | the page (all screens). The pod serves it at `/beta/energy` (`pod/rt_lk.py`); the first build `beta/energy.html` stays in the repo, not served |
 | `beta/lib/energy2-game.js` | pure logic: body check, close mode, scoring, stars, move-card schedule, reaction director (reuses `energy-game.js` detectors/energy/meter) |
 | `beta/lib/energy2-source.js` | the camera through MoveNet in the browser (same model/format as every beta game), preload, fps cap |
-| `audio/energy2/*.mp3`, `lines.json` | 23 baked lines (body check 4, intro, 3 outros, 15 reactions), each transcribed back word for word |
+| `audio/energy2/<voice>/*.mp3`, `lines.json` | 23 baked lines per voice (body check 4, intro, 3 outros, 15 reactions), each transcribed back word for word; `audio/energy2/voice.json` "default" = the one word that picks the voice (fix 6) |
 | `audio/energy2/samples/` | the 3 voice samples of "Hiii! I'm Nova! Ready to dance with me?" + `samples.json` (measures) |
-| `media/energy2-intro.mp4/.json`, `energy2-outro.mp4`, `energy2-poster.jpg` | baked intro (11.0 s), outro picture, start poster (`tools/energy2_media.sh`) |
-| `tools/energy2_voice.py` | makes the samples and the lines. **Swap the voice: change `VOICE = "el_valf"` and run `build`** |
+| `media/energy2-intro-<voice>.mp4/.json`, `energy2-outro.mp4`, `energy2-poster.jpg` | baked intro (11.0 s), outro picture, start poster (`tools/energy2_media.sh`) |
+| `tools/energy2_voice.py` | makes the samples and the lines. **Swap the voice: see "Fixes, second pass" #6** |
 | `test/energy2_test.mjs` | offline checks (all pass) |
 | `test/proof/energy2.mjs` | headless Chrome run of the whole flow, fake camera or recorded child |
+| `test/proof/energy2_record.mjs` | the whole run as an mp4 WITH the page's own sound (screencast + in-page audio tap, sync measured on the 3-2-1 beeps) |
+| `test/clips/girl-cam15.json`, `nova-dance-15.json` | the test girl as Run A's camera shows her, and Nova's own dance, 15 fps (`tools/dance_extract.mjs ... 15 wasm`) |
 | `test/clips/cafe-close.json` | his café screenshot as a pose track (keypoints only; his picture is not in the repo) |
 
 ## Screens (as built)
@@ -111,10 +113,24 @@ Headless Chrome (no pod; `docs/evidence/energy2/`, every picture looked at):
 ## What does not work yet / open
 - No lips (above). No Hebrew bake yet (plan 10 #3: second step).
 - Star thresholds and close-mode full are QUESTIONs until a real child (and Refael at 2 distances) is recorded (plan 10 #10).
-- The test girl gets GO LOW 2-9x per song on her bends (the old detector); SKY never (she never raises both hands) - unchanged detectors.
-- No jump detector (r_jump unused). The body outline is a fixed guide, not fitted to the child.
+- The body outline is a fixed guide, not fitted to the child.
 - The privacy link points at `../privacy.html` (exists on Pages; the pod route does not serve it).
 - Headless MoveNet ran at 8-15 fps on WASM; a real laptop uses WebGL (not measured here).
 - Mobile/portrait layout not done (plan: phone later).
 
 Cost: ElevenLabs 558 characters of the monthly subscription quota (113,296 -> 113,854 of 130,000; no extra charge), OpenAI TTS + transcriptions < $0.05, RunPod $0.
+
+## Fixes, second pass (2026-12-06, after the first headless video) - all in `test/energy2_test.mjs` (ALL PASS)
+| # | what was wrong | what changed | proof |
+|---|---|---|---|
+| 1 | "FIRE!" drawn over the move card (`docs/evidence/energy2/girl-dance-fire.jpg`) | FIRE and the bonus word share ONE lane centred on the child's picture (lib `createWordLane`: one word at a time, FIRE first; a bonus word during FIRE is not drawn, its chip/tick/sparks are); the card stays bottom-left over Nova, font 8.4 -> 6 vw so even its NOW flash ends before the child's picture | layout test with the real font at 1280x720, 1440x900, 1366x768, 1920x1080, 1024x768: card / FIRE / bonus word / stars / chips / meter never overlap; FIRE + word inside the picture. Run A: 2 bonus words fell inside a FIRE and were not drawn |
+| 2 | SKY never fired | ONE wrist >= 0.45 standing torso above the nose, held 0.3 s; both hands = 'both' (bigger sparkle + chime) | test girl 0 -> 2-3 SKY per song (83.7, 96.6 s); Nova's both-hands SKY at 104 s still counts; bear freeze / star / dancing = no SKY |
+| 3 | GO LOW on ordinary bends | torso shrink >= 25 % AND (hands within 0.5 torso of the knees OR legs bent: hip-to-ankle -20 % / hip-to-knee -35 %), held 0.4 s (gaps <= 0.2 s tolerated) | the test girl at 15 fps: 8 -> 2, both inside Nova's low window (34-41.5 s); her bends at 13 and 132-136 s gone; Nova's own track: low only in her window; frog squat = GO LOW; 60 s of dance-hype / active / sway = 0 |
+| 4 | real dancing got 3 stars too easily (gold share 0.85-0.97 for medium AND full dancing) | stars from EFFORT = song-average of clamp((energy - 0.45)/(2.0 - 0.45)); 1 star always, 2 at >= 0.07, 3 at >= 0.5 AND a FIRE (her 3-star line says "on FIRE") | frozen 0.00 / standing sway 0.04 -> 1; light 0.11, medium 0.35, arm routine 0.35 -> 2; Nova's own 0.63, the test girl 0.74-0.76, energetic 0.87 -> 3. Close mode (arms, floor 0.3, full 1.5): sitting still 0.00 -> 1, Refael's waving 0.32-0.44 -> 2, Nova's arm routine 0.77 -> 3. QUESTION: tune on the first real child |
+| 5 | no JUMP (r_jump unused) | hips rise >= 0.3 torso above the standing line within 0.35 s, knees rise with them (>= 0.6 of it), feet leave their line (>= 0.15) when seen, back within 0.5 s -> "Whoa, big jump!" + JUMP chip + result fact | dance-hype's hop and the star jump = JUMP; frog squat, a built squat and a built 4 s squat then standing up fast = no JUMP; the test girl 0-1 per song |
+| 6 | voice swap = edit code | each voice is a folder `audio/energy2/<voice>/` + `media/energy2-intro-<voice>.mp4`; `audio/energy2/voice.json` "default" = one word; `&voice=<name>` in the link tries one; a voice not built = red banner. Build another: `tools/energy2_voice.py build --voice el_jessica` then `tools/energy2_media.sh el_jessica` (the intro is cut on that voice's own word times, stored by the build) | default still Valf; the media script re-made Valf's intro with the same card times (4.35 / 5.93 / 8.28 / 9.30). Jessica / shimmer: samples only, not built ($0 spent) |
+| 7 | found while recording | (a) "Play again" reset sat inside a comment (close mode + frames carried over); (b) close-mode GO LOW followed a fixed shoulder line - a player who sat lower got 8 false lows (now a rolling 1-8 s line); (c) the song opens on a grey fade - the 3-2-1 showed a grey screen (now a still of the dancers at 0.9 s, kept to 1.2 s); (d) "Together with me!" 6x in 2 min (a line again only after 20 s); (e) star 2 popped before star 1 (stars fill in order); (f) body-check "Step back!" said to a child already in place on the camera's first empty frame (waits 0.8 s), and her 3rd "Step back!" cut by the close-mode line 0.1 s later; (g) the check screen's setup picture lost its camera cone and arrow (duplicate SVG ids) | tests + Run A/B |
+
+Recordings (not in the repo - Run B shows Refael's face): `~/Downloads/nova-energy2-runA.mp4`, `nova-energy2-runB.mp4`
+(`test/proof/energy2_record.mjs`; the sound is the page's own audio graph recorded inside the page, aligned on the 3-2-1
+beeps).

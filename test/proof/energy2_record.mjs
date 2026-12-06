@@ -108,7 +108,7 @@ const audioDelay0 = recMeta ? recMeta.recStartWall - v0 : null;    // the sound 
 const out = join(OUT, TAG + '.mp4');
 const crf = opt('crf') || '27';
 const mux = audioDelay => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(OUT, TAG + '-frames.txt'), '-i', aud,
-  '-filter_complex', `[0:v]fps=25,scale=${VW}:${VH}:flags=lanczos,format=yuv420p[v];[1:a]adelay=${Math.round(audioDelay * 1000)}:all=1,aresample=48000,apad=whole_dur=${(vEnd - v0).toFixed(2)},atrim=0:${(vEnd - v0).toFixed(2)}[a]`,
+  '-filter_complex', `[0:v]fps=25,scale=${VW}:${VH}:flags=lanczos,format=yuv420p[v];[1:a]aresample=48000:async=1:first_pts=0,adelay=${Math.round(audioDelay * 1000)}:all=1,apad=whole_dur=${(vEnd - v0).toFixed(2)},atrim=0:${(vEnd - v0).toFixed(2)}[a]`,
   '-map', '[v]', '-map', '[a]', '-t', (vEnd - v0).toFixed(2), '-c:v', 'libx264', '-preset', 'slow', '-crf', crf, '-maxrate', '1500k', '-bufsize', '3000k', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out], { stdio: 'inherit' });
 /* sync check: the 3-2-1-GO beeps (660/990 Hz, log 'count') vs the loudest onsets in the recorded sound near them */
 const beeps = L.filter(e => e.kind === 'count').map(e => ({ n: e.detail, videoS: logToWall ? logToWall(e.t) - v0 : null }));
@@ -121,8 +121,9 @@ try {
     for (let i = a; i < z; i++) if (Math.abs(x[i]) > Math.max(3000, base * 3)) return { ...b, onsetS: +(i / sr).toFixed(3), errMs: Math.round((i / sr - b.videoS) * 1000) };
     return { ...b, onsetS: null }; });
 } catch (e){ sync = 'sync check failed: ' + e.message; } return sync; };
-/* MediaRecorder's start event comes ~0.25 s after its first sound (measured: the beeps were 241-250 ms early), so the
-   delay is corrected once on the 4 beeps (their median), the mp4 made again and the beeps measured again */
+/* MediaRecorder leaves HOLES in its timestamps where the page is silent (Run B: 4.4 s twice in the body check) - the sound
+   is laid on its own timestamps (aresample async=1 fills the holes with silence), else everything after a hole comes
+   early. A leftover offset is corrected once on the 4 beeps (their median) and measured again. */
 mux(audioDelay0); let sync0 = measure(), audioDelay = audioDelay0, sync = sync0;
 const errs = Array.isArray(sync0) ? sync0.filter(Boolean).map(x => x.errMs).filter(x => x != null).sort((a, b) => a - b) : [];
 if (errs.length >= 3 && Math.abs(errs[errs.length >> 1]) > 30){ audioDelay = audioDelay0 - errs[errs.length >> 1] / 1000; mux(audioDelay); sync = measure(); }

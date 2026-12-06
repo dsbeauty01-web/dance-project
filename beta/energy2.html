@@ -72,7 +72,8 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 #holdRing{position:absolute;right:4vw;top:50%;transform:translateY(-50%);width:16vh;height:16vh;border-radius:50%;
   background:conic-gradient(var(--gold) calc(var(--p,0)*1%),rgba(255,255,255,.15) 0);display:none}
 #holdRing::after{content:'';position:absolute;inset:14%;border-radius:50%;background:rgba(22,10,51,.85)}
-#checkSetup svg{width:100%;height:auto;display:block}
+#checkSetup #setup2{background:none;padding:0}
+#checkSetup svg{width:60%;height:auto;display:block}
 #checkSetup{position:absolute;left:2vw;top:3vh;width:30vw;background:rgba(22,10,51,.85);border-radius:18px;padding:10px;display:none}
 /* ── INTRO / OUTRO: her video full screen ── */
 .fullVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#2a1268}
@@ -236,8 +237,9 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 <div id="pauseOv"><h1>Paused</h1><button class="big" id="resume">Keep dancing</button><button class="big alt" id="quit2">Quit</button></div>
 
 <script type="module">
-import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, createWordLane, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
+import { BC, createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, createWordLane, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
 import { createPose } from './lib/energy2-source.js';
+const BCK_CLOSE_S = BC.closeAfterS;
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const BASE = '../';
@@ -363,7 +365,10 @@ function camMode(m){ const b = $('camBox'); b.className = m || ''; }
 let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null, hint: null, since: 0 }, checkDone = null;
 function startCheck(){
   BCK = createBodyCheck(); calmE = createEnergy(); calmArm = createArmEnergy(); calmSamples = []; calmUpper = [];
-  if (!$('checkSetup').firstChild) $('checkSetup').appendChild($('setup').querySelector('svg').cloneNode(true));   // the start screen's setup picture
+  /* the start screen's setup picture + its 3 steps. fix 7 (Run B): the copy's gradient/arrow ids pointed at the hidden start
+     screen, so the camera cone and the arrow did not draw - the copy gets its own ids */
+  if (!$('checkSetup').firstChild){ const c = $('setup').cloneNode(true); c.id = 'setup2';
+    c.innerHTML = c.innerHTML.replace(/id="(cone|ah)"/g, 'id="$1B"').replace(/url\(#(cone|ah)\)/g, 'url(#$1B)'); $('checkSetup').appendChild(c); }
   baseFrames = []; closeMode = false; checkSaid = { at: -99, key: null, hint: null, since: 0 };   /* fix 7: this reset sat inside the comment above, so "Play again" kept the last game's close mode and frames */
   show(null); camMode('full'); $('checkUi').classList.add('on'); window.__e2.screen = 'check'; log('screen', 'check');
   return new Promise(ok => { checkDone = ok; });
@@ -385,11 +390,13 @@ function checkFrame(f, t){
      say "Step back!" to a child who was already in place (the replay run: "step back" at 0.05 s, pass at 1.6 s) */
   if (st.hint !== checkSaid.hint){ checkSaid.hint = st.hint; checkSaid.since = t; }
   const key = st.hint === 'back' || st.hint === 'none' ? 'bc_step_back' : st.hint === 'closer' ? 'bc_closer' : null;
-  if (key && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
+  const nearClose = !st.pass && st.waitedS > BCK_CLOSE_S - 3;    // fix 7 (Run B): her 3rd "Step back!" was cut off by "Okay! Just dance with your arms!" 0.1 s later
+  if (key && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
   if (!window.__e2.bcLog || t - window.__e2.bcLog > 1){ window.__e2.bcLog = t; log('check', { hint: st.hint, seen: Object.entries(st.seen).filter(([k, v]) => v === true).map(([k]) => k).join(','), hold: +st.holdP.toFixed(2), waited: +st.waitedS.toFixed(1), fps: pose.S.fedFps, detMs: +pose.S.detMs.toFixed(0), slow: pose.S.slow }); }
   if (st.done && checkDone){ const d = checkDone; checkDone = null; closeMode = st.closeMode;
     log('check-done', { pass: st.pass, closeMode, ankles: BCK.S.anklesSeen, waited: +st.waitedS.toFixed(1), calmN: calmSamples.length });
-    setTimeout(() => d(), (closeMode ? sayLine('bc_close_mode', 'close mode') : sayLine('bc_found', 'pass')) * 1000 + 300); }
+    const wait = Math.max(0, lineEndAt - AC.currentTime);          // let a line she is saying finish first
+    setTimeout(() => setTimeout(() => d(), (closeMode ? sayLine('bc_close_mode', 'close mode') : sayLine('bc_found', 'pass')) * 1000 + 300), wait * 1000); }
 }
 
 /* ── INTRO (baked) with the giant move cards on her words ── */
@@ -414,7 +421,7 @@ function showCard(move, word, now = false){ const c = $('card'); c.innerHTML = `
 function hideCard(){ $('card').classList.remove('in', 'now'); }
 
 /* ── 3-2-1 (clock: AudioContext time) ── */
-const SONG_CLEAR_S = 0.9, SONG_FADE_S = 0.7;   // measured on media/nova-dance-along.mp4: grey at 0 s, faded in by ~0.6 s
+const SONG_CLEAR_S = 0.9, SONG_FADE_S = 1.2;   // measured on media/nova-dance-along.mp4: grey at 0 s, faded in by ~0.6 s; the still stays to 1.2 s (Run A: at 0.7 s the shown frame was still pale)
 async function countdown(){ const c = $('count'), v = music();
   /* her first frame is painted BEFORE the screen shows (the recording of 2026-12-06 showed a grey panel under "3") */
   v.currentTime = SONG_CLEAR_S; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
