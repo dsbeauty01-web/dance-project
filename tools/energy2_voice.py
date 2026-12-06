@@ -3,11 +3,15 @@
 sections 3 + 10 #6/#7; build brief 2026-12-06: "no live AI talk in this game; baked intro, 3 outros, ~15 reactions").
 
     set -a; . /root/.maya/host.env; set +a
-    python3 tools/energy2_voice.py samples          # 3 takes of the intro's first line -> audio/energy2/samples/
-    python3 tools/energy2_voice.py build [key ...]  # every line in LINES with the chosen VOICE -> audio/energy2/<key>.mp3
+    python3 tools/energy2_voice.py samples                       # 3 takes of the intro's first line -> audio/energy2/samples/
+    python3 tools/energy2_voice.py build [--voice V] [key ...]   # every line in LINES -> audio/energy2/<V>/<key>.mp3 + lines.json
+    tools/energy2_media.sh V                                     # the intro video cut on V's own word times
 
-THE VOICE IS ONE LINE: change VOICE below to another key of TAKES (or 'el_valf' / 'el_jessica' / 'oai_shimmer') and run
-`build` again - the page reads audio/energy2/<key>.mp3 and audio/energy2/lines.json only, never the provider.
+SWAP THE VOICE (fix 6, 2026-12-06) - every voice is its own folder, nothing is overwritten:
+  1. build it once (the two commands above, V = el_jessica or oai_shimmer; ~560 characters, < $0.05 of transcription);
+  2. try it: add &voice=V to the game link;   3. keep it: write V as "default" in audio/energy2/voice.json (one word).
+The page reads audio/energy2/<V>/ and media/energy2-intro-<V>.mp4 only, never the provider. Valf = the default until
+Refael picks. For the intro the build also stores the word times (whisper-1 word timestamps) the video cuts use.
 
 Every clip: silence trimmed (-45 dB) -> peak -3 dB -> mp3 44.1 kHz mono 128k. Then transcribed back (gpt-4o-mini-transcribe)
 and its words compared with the line (v3 can add or drop words); a clip whose words differ is re-made once, then reported.
@@ -27,7 +31,7 @@ TAKES = {
     "el_jessica": {"provider": "el", "voice_id": "cgSgspJ2msm6clMCkdW9", "name": "Jessica - Playful, Bright, Warm (young, cute)"},
     "oai_shimmer": {"provider": "oai", "voice": "shimmer", "name": "OpenAI gpt-4o-mini-tts shimmer, excited instructions"},
 }
-VOICE = "el_valf"   # <- THE ONE LINE: the take the page uses (picked by measure in samples.json; Refael may swap it)
+VOICE = json.load(open(os.path.join(OUT, "voice.json")))["default"] if os.path.exists(os.path.join(OUT, "voice.json")) else "el_valf"   # the default voice (audio/energy2/voice.json)
 
 OAI_STYLE = ("Voice: a super excited, bubbly young girl of about nine, bursting with energy, big smile, fast and bouncy, "
              "high and bright, like she can't wait to dance. American English.")
@@ -137,6 +141,30 @@ def transcribe(mp3):
     with urllib.request.urlopen(req, timeout=60) as r: return json.loads(r.read())["text"]
 
 
+def word_times(mp3):
+    """the intro's move words (start, end in s) - whisper-1 word timestamps; tools/energy2_media.sh cuts the video on them"""
+    import uuid
+    bnd = uuid.uuid4().hex; data = open(mp3, "rb").read()
+    f = lambda k, v: f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n"
+    body = (f("model", "whisper-1") + f("language", "en") + f("response_format", "verbose_json") + f("timestamp_granularities[]", "word")
+            + f"--{bnd}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.mp3\"\r\nContent-Type: audio/mpeg\r\n\r\n").encode() + data + f"\r\n--{bnd}--\r\n".encode()
+    req = urllib.request.Request("https://api.openai.com/v1/audio/transcriptions", data=body,
+                                 headers={"Authorization": "Bearer " + key("OPENAI_API_KEY"), "Content-Type": f"multipart/form-data; boundary={bnd}"})
+    with urllib.request.urlopen(req, timeout=60) as r: W = json.loads(r.read())["words"]
+    out, ws = {}, [(re.sub(r"[^a-z']", "", w["word"].lower()), w["start"], w["end"]) for w in W]
+    for i, (w, a, b) in enumerate(ws):
+        n = ws[i + 1][0] if i + 1 < len(ws) else ""
+        if w == "swing" and "swing" not in out: out["swing"] = [a, b]
+        if w == "go" and n == "low": out["go_low"] = [a, ws[i + 1][2]]
+        if w == "and" and "go_low" in out and "and" not in out: out["and"] = [a, b]
+        if w == "sky": out["sky"] = [a, b]
+        if w == "let's" and n == "go": out["lets_go"] = [a, ws[i + 1][2]]
+    need = {"swing", "go_low", "and", "sky", "lets_go"} - set(out)
+    if need: sys.exit(f"intro word times: {sorted(need)} not heard - listen to {mp3}")
+    out["end"] = round(len(pcm16k(mp3)) / 16000, 2); out["how"] = "whisper-1 word timestamps"
+    return out
+
+
 def words(s):
     w = re.findall(r"[a-z']+", s.lower().replace("hiii", "hi").replace("yaaay", "yay").replace("wooo", "woo"))
     return [re.sub(r"(.)\1{2,}", r"\1", x) for x in w]
@@ -160,12 +188,17 @@ def main():
             print(t, json.dumps(res[t]))
         json.dump({"line": SAMPLE, "takes": res}, open(os.path.join(d, "samples.json"), "w"), indent=1)
     else:
-        os.makedirs(OUT, exist_ok=True); keys = sys.argv[2:] or list(LINES)
-        idx = os.path.join(OUT, "lines.json"); meta = json.load(open(idx)) if os.path.exists(idx) else {"lines": {}}
-        meta["voice"] = VOICE; meta["voice_name"] = TAKES[VOICE]["name"]
+        args = sys.argv[2:]; voice = VOICE
+        if "--voice" in args: i = args.index("--voice"); voice = args[i + 1]; del args[i:i + 2]
+        if voice not in TAKES: sys.exit(f"unknown voice {voice}: one of {list(TAKES)}")
+        d = os.path.join(OUT, voice); os.makedirs(d, exist_ok=True); keys = args or list(LINES)
+        idx = os.path.join(d, "lines.json"); meta = json.load(open(idx)) if os.path.exists(idx) else {"lines": {}}
+        meta["voice"] = voice; meta["voice_name"] = TAKES[voice]["name"]; meta["folder"] = os.path.relpath(d, ROOT)
         for k in keys:
-            text, plain = LINES[k]; mp3 = os.path.join(OUT, f"{k}.mp3")
-            meta["lines"][k] = {"text": plain, **one(VOICE, text, plain, mp3)}; print(k, json.dumps(meta["lines"][k]))
+            text, plain = LINES[k]; mp3 = os.path.join(d, f"{k}.mp3")
+            meta["lines"][k] = {"text": plain, **one(voice, text, plain, mp3)}
+            if k == "intro": meta["lines"][k]["words"] = word_times(mp3)
+            print(k, json.dumps(meta["lines"][k]))
             json.dump(meta, open(idx, "w"), indent=1)
 
 

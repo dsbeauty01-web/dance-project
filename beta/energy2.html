@@ -96,25 +96,34 @@ body.fire #meterFlame{display:block}
 #chips{position:absolute;right:6vw;top:calc(3vh + 8.2vw);z-index:6;display:flex;gap:.6vw}
 #chips span{font:800 clamp(14px,1.5vw,22px) var(--disp);background:rgba(22,10,51,.75);border:3px solid var(--gold);color:var(--gold);padding:3px 12px;border-radius:999px}
 #chips span.pop{animation:starPop .45s}
-#card{position:absolute;left:2vw;bottom:3vh;z-index:7;font:800 clamp(48px,8.4vw,128px)/1 var(--disp);color:#fff;padding:2vh 3vw;border-radius:32px;
+/* fix 1: the card stays on Nova's side - it must end before the child's picture (left edge 53.8vw) even at its NOW
+   flash (x1.18): font 6vw, picture 7vw [layout test, test/energy2_test.mjs section 8] */
+#card{position:absolute;left:2vw;bottom:3vh;z-index:7;font:800 clamp(40px,6vw,104px)/1 var(--disp);color:#fff;padding:1.6vh 2.2vw;border-radius:28px;max-width:44vw;
   background:linear-gradient(135deg,rgba(123,77,255,.92),rgba(58,29,122,.92));border:6px solid var(--gold);box-shadow:0 0 40px rgba(255,200,61,.55);
   transform:translateX(-130vw);transition:transform .35s cubic-bezier(.2,1.2,.4,1);display:flex;align-items:center;gap:1.2vw}
 #card.in{transform:translateX(0)}
 #card.now{animation:nowFlash .5s ease-out}
-#card .pict{width:9vw;height:9vw}
+#card .pict{width:7vw;height:7vw;flex:none}
 #card .lbl{font-size:.32em;display:block;color:var(--gold2);letter-spacing:.1em}
 @keyframes nowFlash{0%{transform:scale(1);filter:brightness(1)}30%{transform:scale(1.18);filter:brightness(1.8)}100%{transform:scale(1);filter:brightness(1)}}
-#pop{position:fixed;z-index:8;pointer-events:none;font:800 clamp(44px,7vw,110px) var(--disp);color:var(--gold);text-shadow:0 0 30px var(--flame),0 6px 0 #3a1d7a;
-  right:15vw;bottom:42vh;opacity:0;transform:scale(.4)}
-#pop.on{animation:popWord .9s cubic-bezier(.2,1.4,.4,1) forwards}
-@keyframes popWord{0%{opacity:0;transform:scale(.4) rotate(-8deg)}25%{opacity:1;transform:scale(1.15) rotate(4deg)}70%{opacity:1;transform:scale(1) rotate(0)}100%{opacity:0;transform:scale(1) translateY(-6vh)}}
+/* fix 1 (2026-12-06): ONE word lane, centred on the child's picture (#camBox.pip: right 5.2vw, bottom 2.5vh, 41vw x 62vh
+   -> centre 74.3vw / 66.5vh); the move card keeps the bottom-left over Nova. lib createWordLane: one word at a time, FIRE
+   first. The words are sized to stay inside the picture (layout test: test/energy2_test.mjs section 7). */
+#pop,#fireWord{position:fixed;left:74.3vw;top:62vh;width:0;display:flex;justify-content:center;white-space:nowrap;pointer-events:none}
+#pop{z-index:8;font:800 clamp(30px,4.3vw,78px)/1 var(--disp);color:var(--gold);text-shadow:0 0 30px var(--flame),0 6px 0 #3a1d7a;opacity:0}
+#pop span,#fireWord span{display:block;transform-origin:50% 50%;transform:translateY(-50%)}
+#pop.on span{animation:popWord .9s cubic-bezier(.2,1.4,.4,1) forwards}
+#pop.on{opacity:1}
+#pop.big{font-size:clamp(34px,4.9vw,88px)}
+@keyframes popWord{0%{opacity:0;transform:translateY(-50%) scale(.4) rotate(-8deg)}25%{opacity:1;transform:translateY(-50%) scale(1.15) rotate(4deg)}70%{opacity:1;transform:translateY(-50%) scale(1) rotate(0)}100%{opacity:0;transform:translateY(-50%) translateY(-4vh) scale(1)}}
 #lost{position:fixed;z-index:8;right:16vw;bottom:8vh;font:800 clamp(22px,2.6vw,40px) var(--disp);background:var(--flame);color:#fff;padding:8px 22px;border-radius:999px;display:none}
 #lost.on{display:block}
 #pulse{position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 12vw rgba(255,138,31,0);transition:box-shadow .18s}
 body.fire #pulse.beat{box-shadow:inset 0 0 12vw rgba(255,138,31,.75)}
-#fireWord{position:fixed;z-index:9;left:35vw;top:50vh;transform:translate(-50%,-50%);font:800 clamp(80px,14vw,210px) var(--disp);color:var(--gold2);
+#fireWord{z-index:9;font:800 clamp(56px,8.5vw,150px)/1 var(--disp);color:var(--gold2);
   text-shadow:0 0 40px var(--flame),0 0 90px var(--flame),0 8px 0 #b34700;display:none}
-body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
+body.fire #fireWord{display:flex}
+body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 #count{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;font:800 32vh var(--disp);color:var(--gold);text-shadow:0 0 60px var(--flame);background:rgba(22,10,51,.35)}
 #count.on{display:flex}
 /* ── RESULT ── */
@@ -202,13 +211,13 @@ body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
   <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
   <div id="meter"><div id="meterFill"></div><div id="meterFlame">🔥</div></div>
   <div id="stars"></div>
-  <div id="chips"><span id="cSwing">SWING</span><span id="cLow">LOW</span><span id="cSky">SKY</span></div>
+  <div id="chips"><span id="cSwing">SWING</span><span id="cLow">LOW</span><span id="cSky">SKY</span><span id="cJump" style="display:none">JUMP</span></div>
 </section>
 <div id="card"></div>
-<div id="pop"></div>
+<div id="pop"><span></span></div>
 <div id="lost">Step back! ⬅</div>
 <div id="pulse"></div>
-<div id="fireWord">FIRE!</div>
+<div id="fireWord"><span>FIRE!</span></div>
 <div id="count"></div>
 
 <!-- RESULT -->
@@ -223,7 +232,7 @@ body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
 <div id="pauseOv"><h1>Paused</h1><button class="big" id="resume">Keep dancing</button><button class="big alt" id="quit2">Quit</button></div>
 
 <script type="module">
-import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
+import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, createWordLane, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
 import { createPose } from './lib/energy2-source.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
@@ -240,7 +249,11 @@ function show(id){ for (const s of document.querySelectorAll('.screen')) s.class
 
 /* ── PRELOAD with progress (plan 10 #9: no blurry frames) - videos as blobs, voice lines decoded, the tracker loaded ── */
 const AC = new (window.AudioContext || window.webkitAudioContext)();
-const ASSETS = { song: 'media/nova-dance-along.mp4', intro: 'media/energy2-intro.mp4', outro: 'media/energy2-outro.mp4', ref: 'media/nova-dance-ref.json', introJ: 'media/energy2-intro.json', lines: 'audio/energy2/lines.json' };
+/* fix 6 (2026-12-06): the voice is a folder. audio/energy2/voice.json "default" = the one word that picks it (Valf until
+   Refael chooses); &voice=<name> in the link tries another built voice without changing anything. A voice that is not
+   built = the red banner (no silent fallback to another voice). */
+let VOICE = null;
+const ASSETS = { song: 'media/nova-dance-along.mp4', intro: null, outro: 'media/energy2-outro.mp4', ref: 'media/nova-dance-ref.json', introJ: null, lines: null };
 const BLOB = {}, BUF = {}; let REF = null, INTRO = null, LINES = null, CARDS = [], NOVAF = null;
 const pose = createPose({ base: BASE, q: Q, songClock: () => window.__e2.songT ?? null });
 let loadShare = { files: 0, tracker: 0 };
@@ -253,14 +266,19 @@ async function fetchProg(path, onBytes){
 }
 async function preload(){
   try {
-    LINES = await (await fetch(BASE + ASSETS.lines)).json();
+    const vj = await fetch(BASE + 'audio/energy2/voice.json'); if (!vj.ok) throw new Error('missing audio/energy2/voice.json');
+    VOICE = Q.get('voice') || (await vj.json()).default;
+    if (!/^[a-z0-9_]+$/.test(VOICE)) throw new Error('bad voice name ' + VOICE);
+    ASSETS.intro = `media/energy2-intro-${VOICE}.mp4`; ASSETS.introJ = `media/energy2-intro-${VOICE}.json`; ASSETS.lines = `audio/energy2/${VOICE}/lines.json`;
+    const lr = await fetch(BASE + ASSETS.lines); if (!lr.ok) throw new Error(`voice "${VOICE}" is not built (missing ${ASSETS.lines})`);
+    LINES = await lr.json();
     const big = ['song', 'intro', 'outro'], sizes = {}, got = {};
     const lineKeys = Object.keys(LINES.lines); let linesDone = 0;
     const upd = () => { const tot = Object.values(sizes).reduce((a, b) => a + b, 0) || 1, g = Object.values(got).reduce((a, b) => a + b, 0);
       loadShare.files = 0.9 * Math.min(1, g / tot) + 0.1 * linesDone / lineKeys.length; progress(); };
     const vids = big.map(async k => { const b = await fetchProg(ASSETS[k], (g, l) => { got[k] = g; sizes[k] = l || g; upd(); }); BLOB[k] = URL.createObjectURL(b); });
-    const json = (async () => { REF = await (await fetch(BASE + ASSETS.ref)).json(); INTRO = await (await fetch(BASE + ASSETS.introJ)).json(); })();
-    const aud = lineKeys.map(async k => { const r = await fetch(`${BASE}audio/energy2/${k}.mp3`); if (!r.ok) throw new Error(`missing audio/energy2/${k}.mp3`);
+    const json = (async () => { REF = await (await fetch(BASE + ASSETS.ref)).json(); const ij = await fetch(BASE + ASSETS.introJ); if (!ij.ok) throw new Error('missing ' + ASSETS.introJ); INTRO = await ij.json(); })();
+    const aud = lineKeys.map(async k => { const r = await fetch(`${BASE}audio/energy2/${VOICE}/${k}.mp3`); if (!r.ok) throw new Error(`missing audio/energy2/${VOICE}/${k}.mp3`);
       BUF[k] = await AC.decodeAudioData(await r.arrayBuffer()); linesDone++; upd(); });
     const trk = pose.load((step, p) => { loadShare.tracker = p; progress(); });
     await Promise.all([...vids, json, ...aud, trk]);
@@ -338,10 +356,11 @@ function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = fx.clientWidth
 function camMode(m){ const b = $('camBox'); b.className = m || ''; }
 
 /* ── BODY CHECK ── */
-let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null }, checkDone = null;
+let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null, hint: null, since: 0 }, checkDone = null;
 function startCheck(){
   BCK = createBodyCheck(); calmE = createEnergy(); calmArm = createArmEnergy(); calmSamples = []; calmUpper = [];
-  if (!$('checkSetup').firstChild) $('checkSetup').appendChild($('setup').querySelector('svg').cloneNode(true));   // the start screen's setup picture baseFrames = []; closeMode = false; checkSaid = { at: -99, key: null };
+  if (!$('checkSetup').firstChild) $('checkSetup').appendChild($('setup').querySelector('svg').cloneNode(true));   // the start screen's setup picture
+  baseFrames = []; closeMode = false; checkSaid = { at: -99, key: null, hint: null, since: 0 };   /* fix 7: this reset sat inside the comment above, so "Play again" kept the last game's close mode and frames */
   show(null); camMode('full'); $('checkUi').classList.add('on'); window.__e2.screen = 'check'; log('screen', 'check');
   return new Promise(ok => { checkDone = ok; });
 }
@@ -358,8 +377,11 @@ function checkFrame(f, t){
   document.getElementById('outline').style.setProperty('--c', st.hint === 'hold' || st.hint === 'ok' ? '#ffc83d' : '#b49bff');
   $('checkSetup').style.display = st.hint === 'back' && st.waitedS > 6 ? 'block' : 'none';
   /* her voice: once per hint change, the same request at most every 7 s [CLI-FILL] (no nagging) */
+  /* fix 7 (2026-12-06): she only asks once the request has held 0.8 s [CLI-FILL] - the camera's first empty frame made her
+     say "Step back!" to a child who was already in place (the replay run: "step back" at 0.05 s, pass at 1.6 s) */
+  if (st.hint !== checkSaid.hint){ checkSaid.hint = st.hint; checkSaid.since = t; }
   const key = st.hint === 'back' || st.hint === 'none' ? 'bc_step_back' : st.hint === 'closer' ? 'bc_closer' : null;
-  if (key && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid = { at: t, key }; }
+  if (key && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
   if (!window.__e2.bcLog || t - window.__e2.bcLog > 1){ window.__e2.bcLog = t; log('check', { hint: st.hint, seen: Object.entries(st.seen).filter(([k, v]) => v === true).map(([k]) => k).join(','), hold: +st.holdP.toFixed(2), waited: +st.waitedS.toFixed(1), fps: pose.S.fedFps, detMs: +pose.S.detMs.toFixed(0), slow: pose.S.slow }); }
   if (st.done && checkDone){ const d = checkDone; checkDone = null; closeMode = st.closeMode;
     log('check-done', { pass: st.pass, closeMode, ankles: BCK.S.anklesSeen, waited: +st.waitedS.toFixed(1), calmN: calmSamples.length });
@@ -382,7 +404,7 @@ const PICT = {
   sky: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="34" r="11" fill="#ffc83d"/><path d="M50 46 v26 M50 72 l-12 22 M50 72 l12 22 M50 50 l-16 -30 M50 50 l16 -30" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/><path d="M50 4 l-8 8 M50 4 l8 8" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/></svg>',
   go: '<svg class="pict" viewBox="0 0 100 100"><text x="50" y="72" text-anchor="middle" font-size="64">🔥</text></svg>',
 };
-const LABEL = { swing: 'SWING', low: 'GO LOW', sky: 'SKY' };
+const LABEL = { swing: 'SWING', low: 'GO LOW', sky: 'SKY', jump: 'JUMP' };
 function showCard(move, word, now = false){ const c = $('card'); c.innerHTML = `${PICT[move] || ''}<div>${now ? '' : '<span class="lbl">NEXT</span>'}${word}</div>`; c.classList.add('in'); c.classList.remove('now');
   if (now){ void c.offsetWidth; c.classList.add('now'); } SFX.card(); }
 function hideCard(){ $('card').classList.remove('in', 'now'); }
@@ -402,13 +424,13 @@ function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L
 function mkStars(el, n = 3){ el.innerHTML = ''; for (let i = 0; i < n; i++){ const s = document.createElement('div'); s.className = 'star'; s.innerHTML = starSvg(); el.appendChild(s); } return [...el.children]; }
 async function runDance(){
   const A = () => (pose.S.h || 480) / (pose.S.w || 640);
-  G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode }), moves: createMoves(closeMode), react: createReactions(), counts: { swing: 0, low: 0, sky: 0 }, withNova: 0, lastBonus: {}, streak: 0,
+  G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode }), moves: createMoves(closeMode), react: createReactions(), lane: createWordLane(), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
     starEls: mkStars($('stars')), starsDone: 0, card: 0, cardShown: -1, lastSongT: null, wasPaused: false, peakTier: 0, saidTier: {}, fireUntil: 0, ended: false, firstCardSaid: false };
   const cal = G.score.setCalm(calmSamples.length >= 3 ? calmSamples : closeMode ? calmUpper : []); G.moves.setBase(baseFrames, A());
-  log('dance-start', { closeMode, calm: cal, full: G.score.S.full });
-  $('cSwing').textContent = 'SWING'; $('cLow').textContent = 'LOW'; $('cSky').textContent = 'SKY';   // no bare zero (LAWS.md law-endings)
+  log('dance-start', { closeMode, calm: cal, full: G.score.S.full, standingU: G.moves.D.S.standing != null ? +G.moves.D.S.standing.toFixed(3) : null });
+  $('cSwing').textContent = 'SWING'; $('cLow').textContent = 'LOW'; $('cSky').textContent = 'SKY'; $('cJump').style.display = 'none';   // no bare zero (LAWS.md law-endings); JUMP shows once there is one
   await countdown();
-  const v = music(); v.currentTime = 0; v.volume = 1; v.muted = false; await v.play();
+  const v = music(); v.currentTime = 0; v.volume = 1; v.muted = false; await v.play(); log('song-start', { perf: +(performance.now() / 1000).toFixed(3) });
   return new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
 }
 function danceFrame(f, t){
@@ -428,7 +450,7 @@ function danceFrame(f, t){
     /* stars fill */
     const fill = G.score.starFill(); G.starEls.forEach((s, i) => s.style.setProperty('--p', fill[i]));
     const done = fill.filter(x => x >= 1).length;
-    if (done > G.starsDone){ G.starsDone = done; const s = G.starEls[done - 1]; s.classList.remove('done'); void s.offsetWidth; s.classList.add('done'); SFX.chime(); react('star', songT); log('star', { n: done, share: +G.score.share().toFixed(3), songT: +songT.toFixed(1) }); }
+    if (done > G.starsDone){ G.starsDone = done; const s = G.starEls[done - 1]; s.classList.remove('done'); void s.offsetWidth; s.classList.add('done'); SFX.chime(); if (done > 1) react('star', songT); log('star', { n: done, effort: +G.score.effort().toFixed(3), songT: +songT.toFixed(1) }); }
   }
   for (const ev of evs){
     if (songT < SONG.meterFrom - 2 || songT > SONG.meterTo) continue;
@@ -436,17 +458,23 @@ function danceFrame(f, t){
     G.lastBonus[ev.move] = songT; G.counts[ev.move]++; G.streak++;
     const withNova = (NOVAF[ev.move] || []).some(x => Math.abs(x - songT) <= 1.5);     // energy-game.js T.withNovaS
     if (withNova) G.withNova++;
-    bonusPop(ev.move, withNova); log('bonus', { move: ev.move, n: G.counts[ev.move], withNova, songT: +songT.toFixed(2), close: !!ev.close });
-    react(withNova ? 'together' : ev.move, songT);
+    const big = ev.move === 'jump' || (ev.move === 'sky' && ev.both);                    // fix 2: both hands up = the bigger sparkle
+    bonusPop(ev.move, withNova, big); log('bonus', { move: ev.move, n: G.counts[ev.move], withNova, songT: +songT.toFixed(2), close: !!ev.close, both: !!ev.both, word: G.lane.S.shown.length && G.lane.at(performance.now() / 1000) === 'pop' });
+    react(ev.move === 'jump' ? 'jump' : withNova ? 'together' : ev.move, songT);
   }
 }
 function react(kind, songT){ const k = G.react.offer(kind, songT); if (k) sayLine(k, `react ${kind} @${songT.toFixed(1)}`); }
-function bonusPop(move, withNova){
-  const p = $('pop'); p.textContent = (withNova ? '✨ ' : '') + LABEL[move] + '!'; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
-  const chip = { swing: 'cSwing', low: 'cLow', sky: 'cSky' }[move]; $(chip).textContent = `${LABEL[move].replace('GO ', '')} ×${G.counts[move]}`; $(chip).classList.remove('pop'); void $(chip).offsetWidth; $(chip).classList.add('pop');
-  SFX.tick(G.streak); const W = fx.clientWidth, H = fx.clientHeight; burst(withNova ? 60 : 36, [W / 2, H * 0.35]);
+function bonusPop(move, withNova, big = false){
+  /* fix 1: the bonus word shares ONE lane (over the child) with FIRE - during FIRE it is not drawn, the chip + sparks still are */
+  const p = $('pop');
+  if (G.lane.ask('pop', performance.now() / 1000)){ p.firstChild.textContent = (withNova ? '✨ ' : '') + LABEL[move] + '!'; p.classList.toggle('big', big); p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); }
+  const chip = { swing: 'cSwing', low: 'cLow', sky: 'cSky', jump: 'cJump' }[move]; $(chip).style.display = ''; $(chip).textContent = `${LABEL[move].replace('GO ', '')} ×${G.counts[move]}`; $(chip).classList.remove('pop'); void $(chip).offsetWidth; $(chip).classList.add('pop');
+  SFX.tick(G.streak); const W = fx.clientWidth, H = fx.clientHeight; burst(big ? 110 : withNova ? 60 : 36, [W / 2, H * 0.35], big ? [42, 50, 190, 300] : undefined);
+  if (big) SFX.chime();
 }
 function fire(songT){
+  G.lane.ask('fire', performance.now() / 1000); $('pop').classList.remove('on');   // fix 1: FIRE takes the lane; a bonus word on screen goes
+  document.body.classList.remove('fire'); void document.body.offsetWidth;
   document.body.classList.add('fire'); G.fireUntil = songT + 2.6; SFX.fire(); burst(90, null, [20, 32, 45, 55]); log('FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) });
   react('fire', songT);
 }
@@ -468,7 +496,7 @@ function danceLoop(){
   if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); log('dance-end', danceSummary()); return G.done(); }
   requestAnimationFrame(danceLoop);
 }
-function danceSummary(){ return { stars: G.score.stars(), share: +G.score.share().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, calm: +G.score.S.calm.toFixed(2), full: +G.score.S.full.toFixed(2), raised: G.score.S.raised, pausedS: +G.score.S.pausedS.toFixed(1), closeMode, said: G.react.S.said.length }; }
+function danceSummary(){ return { stars: G.score.stars(), effort: +G.score.effort().toFixed(3), share: +G.score.share().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, calm: +G.score.S.calm.toFixed(2), full: +G.score.S.full.toFixed(2), raised: G.score.S.raised, pausedS: +G.score.S.pausedS.toFixed(1), closeMode, said: G.react.S.said.length }; }
 
 /* ── OUTRO (baked, by stars) + RESULT ── */
 async function runOutro(){
@@ -483,7 +511,7 @@ function showResult(stars){
   els.forEach((s, i) => { s.style.setProperty('--p', i < stars ? 1 : 0); if (i < stars) setTimeout(() => { s.classList.add('done'); SFX.chime(); }, 400 + i * 450); });
   $('resLine').textContent = stars === 3 ? 'You were on FIRE!' : stars === 2 ? 'So much energy!' : "Let's dance again!";   // 1 star: no claim the camera did not see (truth-gate)
   const F = []; if (G.score.S.fires) F.push(`🔥 FIRE ×${G.score.S.fires}`);
-  for (const m of ['swing', 'low', 'sky']) if (G.counts[m]) F.push(`${LABEL[m]} ×${G.counts[m]}`);
+  for (const m of ['swing', 'low', 'sky', 'jump']) if (G.counts[m]) F.push(`${LABEL[m]} ×${G.counts[m]}`);
   if (G.withNova) F.push(`✨ with Nova ×${G.withNova}`);
   $('resFacts').innerHTML = F.map(x => `<span>${x}</span>`).join('');   // only true facts; nothing shown is a zero (law-endings)
   log('result', danceSummary());

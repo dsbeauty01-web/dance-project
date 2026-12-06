@@ -3,7 +3,9 @@
    Output = the play-recording format of beta/lib/kp.js (fromMoveNet: x,y normalized 0..1 of the input picture, raw score),
    so a track can be read by toJudge() and replayed with ?replay=.
 
-     node tools/dance_extract.mjs <video.mp4> <out.json> [fps=10]
+     node tools/dance_extract.mjs <video.mp4> <out.json> [fps=10] [wasm]
+     (wasm = MoveNet on the CPU backend - headless Chrome has no GPU and WebGL on SwiftShader is ~1 s a frame; the same
+      model and weights, test/clips/README.md "How they were made")
 
    The video must already be cropped to ONE person (the Dance Along reference = the centre third of Refael's video, Nova
    only: crop=800:1080:560:0, see docs/NOVA-DANCE-ALONG-2026-12-05.md). It is stepped frame by frame (seek, then detect). */
@@ -14,7 +16,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let chromium; for (const p of ['playwright-core', '/opt/npm-tools/node_modules/playwright-core', '/opt/node-tools/node_modules/playwright-core']) { try { ({ chromium } = require(p)); break; } catch {} }
 
-const [, , VID, OUTF, FPS0] = process.argv; const FPS = +FPS0 || 10;
+const [, , VID, OUTF, FPS0, BK] = process.argv; const FPS = +FPS0 || 10;
 const file = resolve(VID), size = statSync(file).size;
 const srv = http.createServer((req, res) => {
   if (req.url.startsWith('/v.mp4')){ const b = readFileSync(file), r = req.headers.range?.match(/bytes=(\d*)-(\d*)/);
@@ -28,6 +30,8 @@ const pg = await b.newPage();
 await pg.goto(`http://127.0.0.1:${port}/`);
 await pg.addScriptTag({ url: 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js' });
 await pg.addScriptTag({ url: 'https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js' });
+if (BK === 'wasm'){ await pg.addScriptTag({ url: 'https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.20.0/dist/tf-backend-wasm.min.js' });
+  await pg.evaluate(async () => { tf.wasm.setWasmPaths('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-wasm@4.20.0/dist/'); await tf.setBackend('wasm'); }); }
 const out = await pg.evaluate(async (FPS) => {
   const MN = { nose:0, lEye:1, rEye:2, lEar:3, rEar:4, lShoulder:5, rShoulder:6, lElbow:7, rElbow:8, lWrist:9, rWrist:10, lHip:11, rHip:12, lKnee:13, rKnee:14, lAnkle:15, rAnkle:16 };
   await tf.ready(); const backend = tf.getBackend();

@@ -83,12 +83,23 @@ export const SC = { full: 2.0, raiseAfterS: 20, raiseQ: 0.9, calmMin: 0.1, calmM
      60 % - QUESTION (plan: "tune on recordings"; the numbers on the recordings that exist are in the build doc), + 1 star
      for 2+ FIREs, max 3; the fewest is 1 (nobody can lose). */
   starAt: [0.20, 0.40, 0.60], goldLevel: 0.5, fireBonusN: 2,
-  lostS: 2.0 };   // plan 4: body lost > 2 s in the song -> the meter pauses + a small "Step back!" hint, no score lost
+  lostS: 2.0,     // plan 4: body lost > 2 s in the song -> the meter pauses + a small "Step back!" hint, no score lost
+  /* STARS v2 (fix 4, 2026-12-06: "real dancing reaches 3 too easily" - the gold share above was 0.85-0.97 for MEDIUM and
+     full dancing alike, so it could not tell them apart). Now: EFFORT = the song-average of how far the child's energy
+     is between "standing" (effFloor) and full effort (effFull, FIXED - not raised to the child's p90), 0..1 per second,
+     summed over the meter part of the song (22-144 s) / its length. Stars: 1 always (nobody can lose); 2 at effort >=
+     star2; 3 at effort >= star3 AND at least one FIRE (her 3-star line says "You were on FIRE!" - truth-gate).
+     Measured on the clips (test/energy2_test.mjs section 3, build doc "Stars v2"): frozen 0.00, standing sway 0.04, light
+     dance (freezegame/dance-sub) 0.11, medium (dance-active) 0.35, Nova's arm routine 0.35, NOVA'S OWN DANCE 0.64, the test
+     girl 0.77, energetic (dance-hype) 0.87. [CLI-FILL] effFloor 0.45 sw/s = the standing-sway median (still-sway and
+     repo-idle-sway p50 0.45); effFull 2.0 = SC.full; star2 0.07 (between sway 0.04 and light 0.11), star3 0.5 (between
+     medium 0.35 and Nova 0.64). QUESTION: no real child recording yet - re-check on the first one. */
+  effFloor: 0.45, effFull: 2.0, star2: 0.07, star3: 0.5, starOneS: 20 };   // [CLI-FILL] star 1 fills over the first 20 s of the meter part
 
 export function createScore(opt = {}){
-  const P = { ...SC, ...(opt.closeMode ? { full: CLOSE.full } : {}), ...opt };
+  const P = { ...SC, ...(opt.closeMode ? { full: CLOSE.full, effFloor: CLOSE.effFloor, effFull: CLOSE.effFull } : {}), ...opt };
   const M = createMeter({ fullDefault: P.full, calmDefault: P.calmDefault });
-  const S = { calm: P.calmDefault, full: P.full, raised: false, energies: [], songS: 0, goldS: 0, fires: 0, lastSeen: null, paused: false, pausedS: 0, level: 0, tier: 0 };
+  const S = { calm: P.calmDefault, full: P.full, raised: false, energies: [], songS: 0, goldS: 0, effortS: 0, fires: 0, lastSeen: null, paused: false, pausedS: 0, level: 0, tier: 0 };
   return { S, meter: M,
     setCalm(samples){ const m = samples.length >= 3 ? median(samples) : null; S.calm = m == null ? P.calmDefault : Math.max(P.calmMin, Math.min(P.calmMax, m));
       M.calm = S.calm; M.full = Math.max(S.full, S.calm + ET.minSpan); return { calm: +S.calm.toFixed(3), n: samples.length, fromDefault: m == null }; },
@@ -102,33 +113,145 @@ export function createScore(opt = {}){
         if (S.songS >= P.raiseAfterS && S.energies.length >= 30){ const q = quantile(S.energies, P.raiseQ); if (q > S.full){ S.full = q; S.raised = true; M.full = Math.max(S.full, S.calm + ET.minSpan); } } }
       const r = M.tick(e ?? M.calm, dt, songT);
       if (r.fire) S.fires++;
+      if (e != null) S.effortS += Math.max(0, Math.min(1, (e - P.effFloor) / (P.effFull - P.effFloor))) * dt;
       if (M.level >= P.goldLevel || r.fire) S.goldS += dt;
       S.level = M.level; S.tier = M.tier;
       return { ...r, paused: false };
     },
     share(){ const span = SONG.meterTo - SONG.meterFrom; return S.goldS / span; },
-    /* the 3 stars filling during the song: [0..1, 0..1, 0..1] */
-    starFill(){ const sh = this.share(); return P.starAt.map((a, i) => Math.max(0, Math.min(1, (sh - (i ? P.starAt[i - 1] : 0)) / (a - (i ? P.starAt[i - 1] : 0))))); },
-    stars(){ return starsFor(this.share(), S.fires, P); },
+    effort(){ return S.effortS / (SONG.meterTo - SONG.meterFrom); },
+    /* the 3 stars filling during the song, never going down: star 1 = dancing the song (fills over the first starOneS of
+       the meter part - the fewest is 1), star 2 = effort 0 -> star2, star 3 = star2 -> star3 (it pops only with a FIRE) */
+    starFill(){ const e = this.effort(), one = Math.min(1, S.songS / P.starOneS);
+      const two = Math.min(1, e / P.star2), three = Math.max(0, Math.min(1, (e - P.star2) / (P.star3 - P.star2)));
+      return [one, two, S.fires ? three : Math.min(three, 0.95)]; },
+    stars(){ return starsFor(this.effort(), S.fires, P); },
   };
 }
-export function starsFor(share, fires, P = SC){ const base = P.starAt.filter(a => share >= a).length; return Math.max(1, Math.min(3, base + (fires >= P.fireBonusN ? 1 : 0))); }
+export function starsFor(effort, fires, P = SC){ return 1 + (effort >= P.star2 ? 1 : 0) + (effort >= P.star3 && fires >= 1 ? 1 : 0); }
 
 /* ── CLOSE MODE detectors (plan 10 #1: "arms-only scoring: SWING by shoulders, SKY, LOW = shoulder drop") ────────────
    SWING and SKY are energy-game.js's own detectors (bodyOf falls back to the shoulder centre when no hips are seen).
    LOW in close mode = the shoulder centre drops >= closeLowSw shoulder widths below where it was in the body check, held
    lowHoldS. [CLI-FILL] 0.5 sw: a seated adult leaning forward to the table drops his shoulders ~0.5-0.8 sw; breathing and
    talking move them < 0.1 sw (cafe-close: shoulder centre p5-p95 range measured in the build doc). */
-export const CLOSE = { lowSw: 0.5, lowHoldS: 0.15 };
+export const CLOSE = { lowSw: 0.5, lowHoldS: 0.4 };   /* 2026-12-06 fix 3: hold 0.15 -> 0.4 s like the full-body GO LOW (MV.lowHoldS) */
+
+/* ── THE MOVES, Energy Dance 2 (fixes 2, 3, 5 of the 2026-12-06 review; numbers measured in the build doc "Moves v2") ─────
+   SWING = energy-game.js unchanged. SKY, GO LOW and JUMP are new here (energy-game.js keeps the first build's rules for
+   beta/energy.html). Every length is in U = the child's STANDING TORSO (shoulder centre to hip centre, picture units, the
+   rolling p75 of the last 8 s or the body check's median) - unlike the shoulder width it does not shrink when the child
+   turns sideways (the test girl's shoulder width swings 0.05-0.10 of the picture as she turns; her torso 0.12-0.14).
+   In close mode (no hips) U = torsoPerSw x the facing shoulder width [CLI-FILL 1.6: energy-game.js lowMaxRatio note -
+   a standing torso is 1.5-2.1 sw].
+   SKY (fix 2): ONE wrist >= skyAboveU above the nose, held skyHoldS; both wrists over the nose = 'both' (bigger sparkle).
+     [CLI-FILL 0.45 U] measured: a raised hand peaks 0.51-0.84 U (Nova 83-111 s, the girl 83 / 96 s, pose-armsup 0.57,
+     own-left-up 0.73); an arm swinging past the face crosses 0.30-0.45 U for <= 0.2 s; the bear freeze (hands at the
+     head) 0.35-0.43 - not a SKY. skyHoldS 0.3 = energy-game.js T.skyHoldS.
+   GO LOW (fix 3): torso shrink >= lowShrink AND (both hands within lowHandsU of the knees OR the legs bend: hip-to-ankle
+     height shrinks >= lowLegShrink, or hip-to-knee >= lowThighShrink when no ankles are seen), held lowHoldS (the brief:
+     ">= 0.4 s"); gaps <= lowGapS do not reset the hold (MoveNet drops a wrist for a frame). [CLI-FILL 0.25 / 0.5 / 0.2 /
+     0.35] measured on girl15 (the test girl at 15 fps) and nova15: in her low window (34.5-41 s) the torso is 0.07-0.10 vs
+     standing 0.12-0.14 (-25..-45 %), hands at the knees 0.27-0.48 U; her ordinary bends (13 s, 132-136 s) shrink the torso
+     30-37 % with the hands 1.1-1.3 U from the knees and straight legs; the frog squat (repo-freezefrog): torso -31 %, legs
+     -45 %, hands 0.45 U.
+   JUMP (fix 5): the hips rise >= jumpRiseU above the standing hip line within jumpUpS, the knees rise with them
+     (>= jumpKneeK of the hip rise - standing up from a squat lifts the hips, not the knees), both ankles leave their floor
+     line by >= jumpAnkleU when seen, and the hips are back within jumpBackU of the line inside jumpBackS -> fires on
+     landing. [CLI-FILL] rise 0.3 U = the brief, back within 0.5 s (the brief: ~0.6; measured hops are back in 0.13-0.25 s); up 0.35 s, knees 0.6, ankles 0.15 U (real hops lift the feet 0.3 U: dance-hype 5.0 s, the star jump; the test girl's knee bounce at 47-49 s moves them 0.1 U), back 0.12 U. The
+     standing line = the median of the hips 0.7-3.0 s ago (the jump itself is not in it). */
+export const MV = { torsoWinS: 8, torsoQ: 0.75, torsoPerSw: 1.6,
+  skyAboveU: 0.45, skyHoldS: 0.3,
+  lowShrink: 0.25, lowHandsU: 0.5, lowLegShrink: 0.2, lowThighShrink: 0.35, lowHoldS: 0.4, lowGapS: 0.2,
+  jumpRiseU: 0.3, jumpUpS: 0.35, jumpKneeK: 0.6, jumpAnkleU: 0.15, jumpBackU: 0.12, jumpBackS: 0.5, lineFromS: 3.0, lineToS: 0.7 };
+
+export function createDetectors2(opt = {}){
+  const P = { ...MV, ...opt }, base = createDetectors(opt);
+  const G = (f, n) => f && f[n] && f[n][2] >= (n.endsWith('Ankle') ? BC.ankle : BC.min) ? f[n] : null;
+  const S = { tor: [], leg: [], thigh: [], sw: [], hist: [], standing: null, legStanding: null, thighStanding: null,
+    skySince: null, skyArmed: true, lowSince: null, lowLast: null, lowArmed: true, jump: null, U: null };
+  const q = (arr, t, qq) => { while (arr.length && arr[0][0] < t - P.torsoWinS) arr.shift(); return arr.length >= 3 ? quantile(arr.map(x => x[1]), qq) : null; };
+  const D = { S, base, progress: base.progress,
+    /* the body check's frames (the child standing): the standing torso / legs, so GO LOW and JUMP work from the song's first second */
+    setStanding(frames, A){ const tl = [], lg = [], th = [];
+      for (const f of frames){ const m = meas(f, A); if (m && m.torso) tl.push(m.torso); if (m && m.leg) lg.push(m.leg); if (m && m.thigh) th.push(m.thigh); }
+      if (tl.length >= 3) S.standing = median(tl); if (lg.length >= 3) S.legStanding = median(lg); if (th.length >= 3) S.thighStanding = median(th); },
+    feed(f, t, A){
+      const out = base.feed(f, t, A).filter(e => e.move === 'swing');
+      const m = f ? meas(f, A) : null;
+      if (!m){ S.skySince = null; if (S.lowLast != null && t - S.lowLast > P.lowGapS){ S.lowSince = null; S.lowArmed = true; } return out; }
+      if (m.torso) S.tor.push([t, m.torso]); if (m.leg) S.leg.push([t, m.leg]); if (m.thigh) S.thigh.push([t, m.thigh]); S.sw.push([t, m.sw]);
+      const U = (S.standing && q(S.tor, t, P.torsoQ) ? Math.max(S.standing, q(S.tor, t, P.torsoQ)) : S.standing || q(S.tor, t, P.torsoQ)) || P.torsoPerSw * (q(S.sw, t, 0.9) || m.sw);
+      S.U = U;
+      /* SKY: one hand clearly above the head */
+      const upL = m.nose && m.lw ? (m.nose[1] - m.lw[1]) / U : -9, upR = m.nose && m.rw ? (m.nose[1] - m.rw[1]) / U : -9, up = Math.max(upL, upR);
+      D.progress.sky = Math.max(0, Math.min(1, (up + 1) / (P.skyAboveU + 1)));
+      if (up > 0){ if (S.upFrom == null) S.upFrom = t; } else S.upFrom = null;      // the hand passed the nose: the move's onset (cards)
+      if (up >= P.skyAboveU){ if (S.skySince == null) S.skySince = t;
+        if (S.skyArmed && t - S.skySince >= P.skyHoldS){ S.skyArmed = false; out.push({ move: 'sky', t, above: +up.toFixed(2), both: Math.min(upL, upR) > 0, hand: upL >= upR ? 'l' : 'r', from: S.upFrom }); } }
+      else { S.skySince = null; S.skyArmed = true; }
+      /* GO LOW: torso shrink + (hands at the knees or bent legs), held */
+      const stT = Math.max(S.standing || 0, q(S.tor, t, P.torsoQ) || 0) || null;
+      const shrink = stT && m.torso ? 1 - m.torso / stT : null;
+      const hands = m.wk != null ? m.wk / U : null;
+      const legSt = Math.max(S.legStanding || 0, q(S.leg, t, P.torsoQ) || 0) || null, thSt = Math.max(S.thighStanding || 0, q(S.thigh, t, P.torsoQ) || 0) || null;
+      const legBend = m.leg && legSt ? 1 - m.leg / legSt >= P.lowLegShrink : m.thigh && thSt ? 1 - m.thigh / thSt >= P.lowThighShrink : false;
+      const low = shrink != null && shrink >= P.lowShrink && ((hands != null && hands <= P.lowHandsU) || legBend);
+      D.progress.low = Math.max(0, Math.min(1, (shrink || 0) / P.lowShrink)) * (low ? 1 : 0.6);
+      /* a gap = the time the low was NOT seen: from the last low frame to this frame, less one frame (at 5 fps one missed
+         frame is a 0.2 s hole that the child did not stand up in) */
+      const fdt = S.prevT != null ? Math.min(0.25, t - S.prevT) : 0; S.prevT = t;
+      const gap = S.lowLast != null ? t - S.lowLast - fdt - 1e-6 : 1e9;
+      if (low){ if (S.lowSince == null || gap > P.lowGapS) S.lowSince = t; S.lowLast = t;
+        if (S.lowArmed && t - S.lowSince >= P.lowHoldS){ S.lowArmed = false; out.push({ move: 'low', t, shrink: +shrink.toFixed(2), hands: hands != null ? +hands.toFixed(2) : null, legBend }); } }
+      else if (gap > P.lowGapS){ S.lowSince = null; S.lowArmed = true; }
+      /* JUMP: hips (and knees, and feet when seen) up fast from the standing line, back down quickly */
+      if (m.hy != null){ S.hist.push({ t, hy: m.hy, ky: m.ky, ay: m.ay }); while (S.hist.length && S.hist[0].t < t - P.lineFromS) S.hist.shift(); }
+      const line = S.hist.filter(h => h.t <= t - P.lineToS);
+      if (m.hy != null && line.length >= 5){
+        const hb = median(line.map(h => h.hy)), kl = line.filter(h => h.ky != null), al = line.filter(h => h.ay != null);
+        const kb = kl.length >= 5 ? median(kl.map(h => h.ky)) : null, ab = al.length >= 5 ? median(al.map(h => h.ay)) : null;
+        const rise = (hb - m.hy) / U;
+        if (!S.jump){
+          const wasDown = S.hist.some(h => h.t >= t - P.jumpUpS && h.t < t && (hb - h.hy) / U <= 0.1);
+          const knees = kb != null && m.ky != null ? (kb - m.ky) / U >= P.jumpKneeK * rise : false;
+          const feet = ab != null && m.ay != null ? (ab - m.ay) / U >= P.jumpAnkleU : true;   // feet out of the picture: hips + knees decide
+          if (rise >= P.jumpRiseU && wasDown && knees && feet) S.jump = { t0: t, peak: rise, hb };
+        } else {
+          S.jump.peak = Math.max(S.jump.peak, rise);
+          if (t - S.jump.t0 > P.jumpBackS + 1e-6) S.jump = null;    // not back down in time: a step closer / standing up, not a jump
+          else if ((S.jump.hb - m.hy) / U <= P.jumpBackU){ out.push({ move: 'jump', t, rise: +S.jump.peak.toFixed(2), airS: +(t - S.jump.t0).toFixed(2) }); S.jump = null; }
+        } }
+      return out;
+    } };
+  return D;
+  function meas(f, A){
+    const ls = G(f, 'lShoulder'), rs = G(f, 'rShoulder'); if (!ls || !rs) return null;
+    const P2 = p => p ? [p[0], p[1] * A] : null, mid = (a, b) => a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] : null;
+    const sc = mid(P2(ls), P2(rs)), hc = mid(P2(G(f, 'lHip')), P2(G(f, 'rHip'))), kc = mid(P2(G(f, 'lKnee')), P2(G(f, 'rKnee'))), ac = mid(P2(G(f, 'lAnkle')), P2(G(f, 'rAnkle')));
+    const sw = Math.hypot(P2(ls)[0] - P2(rs)[0], P2(ls)[1] - P2(rs)[1]);
+    const nose = P2(G(f, 'nose')) || mid(P2(G(f, 'lEye')), P2(G(f, 'rEye'))), lw = P2(G(f, 'lWrist')), rw = P2(G(f, 'rWrist')), lk = P2(G(f, 'lKnee')), rk = P2(G(f, 'rKnee'));
+    const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    return { sw, nose, lw, rw, torso: hc ? d(sc, hc) : null, hy: hc ? hc[1] : null, ky: kc ? kc[1] : null, ay: ac ? ac[1] : null,
+      leg: hc && ac ? ac[1] - hc[1] : null, thigh: hc && kc ? kc[1] - hc[1] : null, wk: lw && rw && lk && rk ? Math.max(d(lw, lk), d(rw, rk)) : null };
+  }
+}
+
 export function createMoves(closeMode, opt = {}){
-  const D = createDetectors(opt), P = { ...CLOSE, ...opt };
+  const D = createDetectors2(opt), P = { ...CLOSE, ...opt };
   const S = { scY: [], baseY: null, lowSince: null, armed: true };
   return { D, S, closeMode,
-    setBase(frames, A){ const ys = frames.map(f => bodyOf(f, A)).filter(Boolean).map(b => b.sc[1] / b.sw); if (ys.length >= 3) S.baseY = median(ys); },
+    setBase(frames, A){ const ys = frames.map(f => bodyOf(f, A)).filter(Boolean).map(b => b.sc[1] / b.sw); if (ys.length >= 3) S.baseY = median(ys); if (!closeMode) D.setStanding(frames, A); },
     feed(f, t, A){
-      const out = D.feed(f, t, A).filter(e => !(closeMode && e.move === 'low'));   // in close mode GO LOW comes from the shoulders only
+      const out = D.feed(f, t, A).filter(e => !(closeMode && (e.move === 'low' || e.move === 'jump')));   // in close mode GO LOW comes from the shoulders only; no legs = no jump
       if (closeMode){ const b = f ? bodyOf(f, A) : null;
-        if (b && S.baseY != null){ const drop = b.sc[1] / b.sw - S.baseY;
+        /* the shoulders' resting line follows the player (fix 7, 2026-12-06): the median of 1-8 s ago once 3 s are seen,
+           else the body check's line - a player who settles lower in the chair (refael-slow-wave: 0.75 -> 1.65 sw at 1.5 s
+           and stays) gave a "GO LOW" every time the hold re-armed (8 per song). A real dip (0.4-3 s) still fires. [CLI-FILL] */
+        if (b){ S.scY.push([t, b.sc[1] / b.sw]); while (S.scY.length && S.scY[0][0] < t - 8) S.scY.shift(); }
+        const old = S.scY.filter(x => x[0] <= t - 1);
+        const baseY = old.length && old[old.length - 1][0] - old[0][0] >= 3 ? median(old.map(x => x[1])) : S.baseY;
+        if (b && baseY != null){ const drop = b.sc[1] / b.sw - baseY;
           D.progress.low = Math.max(0, Math.min(1, drop / P.lowSw));
           if (drop >= P.lowSw){ if (S.lowSince == null) S.lowSince = t; if (S.armed && t - S.lowSince >= P.lowHoldS){ S.armed = false; out.push({ move: 'low', t, drop: +drop.toFixed(2), close: true }); } }
           else { S.lowSince = null; S.armed = true; } }
@@ -145,17 +268,19 @@ export function createMoves(closeMode, opt = {}){
    sameGapS = 8 s, any two cards >= 3 s apart, cards only inside the meter part of the song (22-144 s). */
 export const CUE = { bpm: 99.4, beat0: 0.51, leadBeats: 2, sameGapS: 8, anyGapS: 3 };
 export const beatS = 60 / CUE.bpm;
+const PICT_MOVES = ['swing', 'low', 'sky'];
 export const snapBeat = t => CUE.beat0 + Math.round((t - CUE.beat0) / beatS) * beatS;
 export function novaOnsets(ref){
-  const D = createDetectors(), A = ref.h / ref.w, out = [];
+  const D = createDetectors2(), A = ref.h / ref.w, out = [];   /* the SAME detectors the child is judged with (fixes 2/3/5) */
   ref.frames.forEach((f, i) => { for (const e of D.feed(f, i / ref.fps, A)){
-    const on = e.move === 'swing' ? e.t - e.inS : e.move === 'low' ? e.t - ET.lowHoldS : e.t - ET.skyHoldS;
+    const on = e.move === 'swing' ? e.t - e.inS : e.move === 'low' ? e.t - MV.lowHoldS : e.move === 'jump' ? e.t - e.airS : (e.from ?? e.t - MV.skyHoldS);
     out.push({ move: e.move, on: +on.toFixed(2), fire: +e.t.toFixed(2) }); } });
   return out.sort((a, b) => a.on - b.on);
 }
 export function cueSchedule(ref, opt = {}){
   const P = { ...CUE, ...opt }, cards = [], lastBy = {};
   for (const o of novaOnsets(ref)){
+    if (!PICT_MOVES.includes(o.move)) continue;                 // a card needs its picture: SWING / GO LOW / SKY
     const at = +snapBeat(o.on).toFixed(2);
     if (at < SONG.meterFrom || at > SONG.meterTo) continue;
     if (lastBy[o.move] != null && at - lastBy[o.move] < P.sameGapS) continue;
@@ -165,14 +290,15 @@ export function cueSchedule(ref, opt = {}){
   return cards;
 }
 /* Nova's fire times per move (for the "together with me!" bonus) */
-export function novaFires(ref){ const o = { swing: [], low: [], sky: [] }; for (const e of novaOnsets(ref)) o[e.move].push(e.fire); return o; }
+export function novaFires(ref){ const o = { swing: [], low: [], sky: [], jump: [] }; for (const e of novaOnsets(ref)) o[e.move].push(e.fire); return o; }
 
 /* ── THE REACTION BANK (plan 10 #6): baked lines triggered by what the camera sees, max 1 per gapS, never the same
    line twice in a row; priority FIRE > star > together > move > tier. The words are audio/energy2/lines.json. ── */
 export const REACT = { gapS: 4,
   bank: { swing: ['r_swing', 'r_swing2'], low: ['r_low', 'r_low2'], sky: ['r_sky', 'r_sky2'], fire: ['r_fire', 'r_fire2'],
-    star: ['r_star'], together: ['r_together'], gold: ['r_gold'], energy: ['r_energy'], back: ['r_back'], firstcard: ['r_nextmove'] },
-  prio: { fire: 5, star: 4, back: 4, together: 3, swing: 2, low: 2, sky: 2, firstcard: 2, energy: 1, gold: 1 } };
+    star: ['r_star'], together: ['r_together'], gold: ['r_gold'], energy: ['r_energy'], back: ['r_back'], firstcard: ['r_nextmove'],
+    jump: ['r_jump'] },      // fix 5: the baked "Whoa, big jump!" now has its detector (createDetectors2 JUMP)
+  prio: { fire: 5, star: 4, back: 4, together: 3, jump: 3, swing: 2, low: 2, sky: 2, firstcard: 2, energy: 1, gold: 1 } };
 export function createReactions(opt = {}){
   const P = { ...REACT, ...opt }, S = { last: -1e9, lastKey: null, n: {}, said: [], pending: null };
   return { S,
@@ -199,6 +325,11 @@ export function createReactions(opt = {}){
    CLOSE.full 1.5 sw/s [CLI-FILL, QUESTION]: Refael's waving p90 and Nova's arm routine p50 sit there, so arm dancing
    fills the meter and sitting still drains it. */
 CLOSE.full = 1.5;
+/* close-mode STARS (fix 4): the same effort rule on the arm energy. [CLI-FILL] effFloor 0.3 sw/s = above sitting still
+   (cafe-close arm p90 0.24-0.27), effFull = CLOSE.full. Measured effort: sitting still (cafe-close) 0.00 -> 1 star,
+   Refael's own waving at his laptop (refael-slow-wave / wave2-fast / his Oct freeze round) 0.35 / 0.32 / 0.44 -> 2,
+   Nova's arm routine (upperbody) 0.77 -> 3. */
+CLOSE.effFloor = 0.3; CLOSE.effFull = 1.5;
 export function createArmEnergy(opt = {}){
   const P = { ...ET, ...opt }, buf = [], raw = [], ok = (f, n) => f && f[n] && f[n][2] >= BC.min;
   const E = { value: 0, raw: 0, n: 0,
@@ -220,3 +351,22 @@ export function createArmEnergy(opt = {}){
 }
 
 export { createEnergy, bodyOf };
+
+/* ── BIG WORDS (fix 1, 2026-12-06: "FIRE!" was drawn over the move card - docs/evidence/energy2/girl-dance-fire.jpg) ─────
+   Two places on the dance screen, never shared: the MOVE CARD lives bottom-left over Nova's video; FIRE! and the bonus
+   word (SWING! / SKY! ...) live in ONE lane centred on the child's picture. The lane holds one word at a time and FIRE
+   wins: a bonus word that comes during FIRE is not drawn (its chip count, tick and sparks still happen), a bonus word on
+   screen when FIRE comes is taken away. Times = the CSS animations (popWord 0.9 s, FIRE 2.6 s). The page's layout test
+   (test/energy2_test.mjs section 7) checks the two places never overlap at 4 screen sizes. */
+export const WORD = { fireS: 2.6, popS: 0.9 };
+export function createWordLane(P = WORD){
+  const S = { kind: null, until: -1e9, shown: [], dropped: [] };
+  return { S,
+    /* ask(kind 'fire' | 'pop', t) -> true = draw it now */
+    ask(kind, t){
+      if (kind === 'fire'){ S.kind = 'fire'; S.until = t + P.fireS; S.shown.push({ kind, t }); return true; }
+      if (S.kind === 'fire' && t < S.until){ S.dropped.push({ kind, t }); return false; }
+      S.kind = kind; S.until = t + P.popS; S.shown.push({ kind, t }); return true; },
+    /* what is on screen at t (for the tests / the log) */
+    at(t){ return t < S.until ? S.kind : null; } };
+}
