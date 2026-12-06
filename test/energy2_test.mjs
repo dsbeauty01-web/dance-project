@@ -3,7 +3,7 @@
    Clips: test/clips/*.json (README there). cafe-close = Refael's café screenshot 2026-12-06 (right half, slow drift + noise,
    10 s, MoveNet via tools/dance_extract.mjs) - head and shoulders only, the situation of his failed play. */
 import { readFileSync } from 'node:fs';
-import { createBodyCheck, partsSeen, createScore, createMoves, cueSchedule, novaOnsets, novaFires, createReactions, createEnergy, starsFor, SONG, SC, bodyOf } from '../beta/lib/energy2-game.js';
+import { createBodyCheck, partsSeen, createScore, createMoves, cueSchedule, novaOnsets, novaFires, createReactions, createEnergy, createArmEnergy, starsFor, SONG, SC, bodyOf } from '../beta/lib/energy2-game.js';
 
 const clip = n => JSON.parse(readFileSync(new URL(`./clips/${n}.json`, import.meta.url)));
 const ref = JSON.parse(readFileSync(new URL('../media/nova-dance-ref.json', import.meta.url)));
@@ -41,8 +41,8 @@ check(cards.every(c => c.at >= SONG.meterFrom && c.at <= SONG.meterTo), 'cards o
 /* ── 3. THE SONG, simulated: a clip as the child, synced to song time; calm from a body-check hold ── */
 console.log('\n3. THE SONG (meter 22-144 s), stars from the share at gold+ (QUESTION thresholds 20/40/60 %)');
 function song(name, { close = false, synced = false, from = SONG.meterFrom } = {}){
-  const r = clip(name), A = r.h / r.w, dt = 1 / fps(r), E = createEnergy(), Sc = createScore(), Mv = createMoves(close), bon = { swing: 0, low: 0, sky: 0 };
-  const calm = [], E0 = createEnergy();
+  const r = clip(name), A = r.h / r.w, dt = 1 / fps(r), E = close ? createArmEnergy() : createEnergy(), Sc = createScore({ closeMode: close }), Mv = createMoves(close), bon = { swing: 0, low: 0, sky: 0 };
+  const calm = [], E0 = close ? createArmEnergy() : createEnergy();
   for (let t = 0; t < 1.5; t += dt){ const f = frameAt(r, synced ? from - 1.5 + t : t); const e = E0.feed(f, t, A); if (t > 0.4) calm.push(e); }
   const cal = Sc.setCalm(calm); Mv.setBase(Array.from({ length: 10 }, (_, i) => frameAt(r, i * dt)), A);
   let maxLevel = 0, pausedS = 0;
@@ -56,6 +56,9 @@ function song(name, { close = false, synced = false, from = SONG.meterFrom } = {
 const R = {};
 for (const [n, o] of [['dance-kid-mirrored', { synced: true, from: 0 }], ['dance-hype', {}], ['still-sway', {}], ['frozen-body', {}], ['pose-armsup', {}]]){
   const x = R[n] = song(n, o); console.log(`  ${n.padEnd(20)} calm ${x.calm} full ${x.full}${x.raised ? ' (raised)' : ''} gold-share ${x.share} FIRE ${x.fires} stars ${x.stars} fill ${x.fill} moves ${JSON.stringify(x.bon)} paused ${x.pausedS}s`); }
+console.log('  (info, star tuning spread - more recordings, close mode where the clip has no legs)');
+for (const [n, o] of [['repo-idle-sway', {}], ['repo-dance-sub', {}], ['repo-dance-active', {}], ['refael-slow-wave', { close: true }], ['refael-wave2-fast', { close: true }], ['refael-freeze-round-2026-10-19', { close: true }], ['upperbody', {}], ['upperbody', { close: true }], ['still-sway', { close: true }]]){
+  try { const x = song(n, o); console.log(`  ${n.padEnd(32)} close ${!!o.close} calm ${x.calm} full ${x.full} gold-share ${x.share} FIRE ${x.fires} stars ${x.stars} moves ${JSON.stringify(x.bon)} paused ${x.pausedS}s`); } catch (e){ console.log('  ' + n + ' (no clip)'); } }
 check(R['frozen-body'].fires === 0 && R['frozen-body'].stars === 1 && R['frozen-body'].bon.swing + R['frozen-body'].bon.low + R['frozen-body'].bon.sky === 0, 'frozen body: no FIRE, no move, 1 star (never 0)');
 check(R['still-sway'].fires === 0 && R['still-sway'].stars === 1, 'standing sway: no FIRE, 1 star');
 check(R['dance-hype'].stars === 3 && R['dance-hype'].fires >= 2, 'energetic dancing (dance-hype): 3 stars, FIRE x2+');
@@ -67,6 +70,9 @@ console.log('\n4. CAFÉ CASE (Refael 2026-12-06: head and shoulders only)');
 { const r = runCheck('cafe-close');
   check(r.close && !r.pass, `body check -> step back for 15 s, then close mode (${r.hints})`);
   const x = song('cafe-close', { close: true });
+  { const y = song('refael-freeze-round-2026-10-19', { close: true }), u = song('upperbody', { close: true });
+    check(y.share > 0.2 && u.stars >= 2, `close mode: Refael's real arm play (freeze round) gold-share ${y.share} stars ${y.stars}; Nova's arm routine gold-share ${u.share} stars ${u.stars} - arm dancing fills the meter`); }
+  check(x.share === 0 && x.fires === 0,  `close mode, sitting still: the meter stays low (gold-share ${x.share})`);
   check(x.bon.swing + x.bon.low + x.bon.sky === 0 && x.pausedS < 1, `close mode, sitting still: no false move, meter running (paused ${x.pausedS}s, FIRE ${x.fires}, stars ${x.stars})`);
   /* the café body leaning down 0.7 sw, then up, then arms up (built from his real frame) */
   const c = clip('cafe-close'), A = c.h / c.w, base = c.frames[50], M = createMoves(true); M.setBase([base, base, base], A);

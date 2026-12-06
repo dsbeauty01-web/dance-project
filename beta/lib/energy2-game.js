@@ -86,7 +86,7 @@ export const SC = { full: 2.0, raiseAfterS: 20, raiseQ: 0.9, calmMin: 0.1, calmM
   lostS: 2.0 };   // plan 4: body lost > 2 s in the song -> the meter pauses + a small "Step back!" hint, no score lost
 
 export function createScore(opt = {}){
-  const P = { ...SC, ...opt };
+  const P = { ...SC, ...(opt.closeMode ? { full: CLOSE.full } : {}), ...opt };
   const M = createMeter({ fullDefault: P.full, calmDefault: P.calmDefault });
   const S = { calm: P.calmDefault, full: P.full, raised: false, energies: [], songS: 0, goldS: 0, fires: 0, lastSeen: null, paused: false, pausedS: 0, level: 0, tier: 0 };
   return { S, meter: M,
@@ -187,6 +187,36 @@ export function createReactions(opt = {}){
     /* a high-priority event that came during the rest gap (FIRE, a star) is said when the gap ends, if still fresh (< 2 s) */
     flush(t){ const p = S.pending; if (!p || t - S.last < P.gapS) return null; S.pending = null; if (t - p.t > 2 || P.prio[p.kind] < 4) return null; return this.offer(p.kind, t); },
   };
+}
+
+/* ── CLOSE-MODE ENERGY: arms only ─────────────────────────────────────────────────────────────────────────────────
+   Measured 2026-12-06 (build doc "close mode energy"): with only head + shoulders + arms in the picture, the whole-body
+   energy is diluted by the still head and shoulders - Refael's own FAST wave at his laptop (test/clips/refael-wave2-fast)
+   reads p50 0.29 / p90 0.41 sw/s, so with full 2.0 the meter would never fill (= his "nothing works" again). Here: per
+   side, the mean speed of elbow + wrist (sw/s over ~baseS), the faster side counts (one arm dancing is dancing), median
+   of medN, EMA - the same filter as energy-game.js createEnergy. Measured p50 / p90: cafe-close (sitting still) 0.12 /
+   0.27, refael-slow-wave 0.61 / 1.56, refael-wave2-fast 0.53 / 1.16, upperbody (Nova's arm routine) 1.44 / 3.2.
+   CLOSE.full 1.5 sw/s [CLI-FILL, QUESTION]: Refael's waving p90 and Nova's arm routine p50 sit there, so arm dancing
+   fills the meter and sitting still drains it. */
+CLOSE.full = 1.5;
+export function createArmEnergy(opt = {}){
+  const P = { ...ET, ...opt }, buf = [], raw = [], ok = (f, n) => f && f[n] && f[n][2] >= BC.min;
+  const E = { value: 0, raw: 0, n: 0,
+    feed(f, t, A){
+      if (!ok(f, 'lShoulder') || !ok(f, 'rShoulder')) return E.value;
+      const sw = Math.hypot(f.lShoulder[0] - f.rShoulder[0], (f.lShoulder[1] - f.rShoulder[1]) * A); if (sw < 1e-3) return E.value;
+      buf.push({ t, f, sw }); while (buf.length > 2 && buf[1].t <= t - P.baseS) buf.shift();
+      const o = buf[0]; if (o.t > t - P.baseS * 0.6 || t - o.t > P.baseS * 4) return E.value;
+      let best = 0, any = false;
+      for (const s of ['l', 'r']){ let v = 0, k = 0;
+        for (const j of ['Elbow', 'Wrist']){ const n = s + j; if (ok(f, n) && ok(o.f, n)){ v += Math.hypot(f[n][0] - o.f[n][0], (f[n][1] - o.f[n][1]) * A) / ((sw + o.sw) / 2) / (t - o.t); k++; } }
+        if (k){ any = true; best = Math.max(best, v / k); } }
+      if (!any) return E.value;
+      raw.push(best); if (raw.length > P.medN) raw.shift();
+      E.raw = median(raw); E.value = E.n++ ? P.ema * E.value + (1 - P.ema) * E.raw : E.raw;
+      return E.value;
+    } };
+  return E;
 }
 
 export { createEnergy, bodyOf };

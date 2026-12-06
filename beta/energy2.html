@@ -112,7 +112,7 @@ body.fire #meterFlame{display:block}
 #lost.on{display:block}
 #pulse{position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 12vw rgba(255,138,31,0);transition:box-shadow .18s}
 body.fire #pulse.beat{box-shadow:inset 0 0 12vw rgba(255,138,31,.75)}
-#fireWord{position:fixed;z-index:9;left:35vw;top:74vh;transform:translate(-50%,-50%);font:800 clamp(80px,14vw,210px) var(--disp);color:var(--gold2);
+#fireWord{position:fixed;z-index:9;left:35vw;top:50vh;transform:translate(-50%,-50%);font:800 clamp(80px,14vw,210px) var(--disp);color:var(--gold2);
   text-shadow:0 0 40px var(--flame),0 0 90px var(--flame),0 8px 0 #b34700;display:none}
 body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
 #count{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;font:800 32vh var(--disp);color:var(--gold);text-shadow:0 0 60px var(--flame);background:rgba(22,10,51,.35)}
@@ -132,7 +132,7 @@ body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
 #pauseOv{position:fixed;inset:0;z-index:40;background:rgba(22,10,51,.82);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh}
 #pauseOv.on{display:flex}
 #pauseOv h1{font:800 clamp(40px,7vw,100px) var(--disp);color:var(--gold);margin:0}
-#testTag{position:fixed;left:8px;top:8px;z-index:98;background:#ffe600;color:#000;font:800 12px var(--body);padding:3px 8px;border-radius:6px}
+#testTag{position:fixed;left:8px;bottom:8px;z-index:98;background:#ffe600;color:#000;font:800 12px var(--body);padding:3px 8px;border-radius:6px}
 </style>
 </head>
 <body>
@@ -199,7 +199,7 @@ body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
 
 <!-- THE DANCE -->
 <section id="sDance" class="screen">
-  <video id="nova" playsinline></video>
+  <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
   <div id="meter"><div id="meterFill"></div><div id="meterFlame">🔥</div></div>
   <div id="stars"></div>
   <div id="chips"><span id="cSwing">SWING</span><span id="cLow">LOW</span><span id="cSky">SKY</span></div>
@@ -223,7 +223,7 @@ body.fire #fireWord{display:block;animation:popWord 2.6s ease-out forwards}
 <div id="pauseOv"><h1>Paused</h1><button class="big" id="resume">Keep dancing</button><button class="big alt" id="quit2">Quit</button></div>
 
 <script type="module">
-import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
+import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
 import { createPose } from './lib/energy2-source.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
@@ -338,9 +338,9 @@ function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = fx.clientWidth
 function camMode(m){ const b = $('camBox'); b.className = m || ''; }
 
 /* ── BODY CHECK ── */
-let BCK = null, calmE = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null }, checkDone = null;
+let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null }, checkDone = null;
 function startCheck(){
-  BCK = createBodyCheck(); calmE = createEnergy(); calmSamples = []; calmUpper = [];
+  BCK = createBodyCheck(); calmE = createEnergy(); calmArm = createArmEnergy(); calmSamples = []; calmUpper = [];
   if (!$('checkSetup').firstChild) $('checkSetup').appendChild($('setup').querySelector('svg').cloneNode(true));   // the start screen's setup picture baseFrames = []; closeMode = false; checkSaid = { at: -99, key: null };
   show(null); camMode('full'); $('checkUi').classList.add('on'); window.__e2.screen = 'check'; log('screen', 'check');
   return new Promise(ok => { checkDone = ok; });
@@ -349,7 +349,8 @@ const WORDS = { none: ['STEP IN', '👋'], back: ['STEP BACK', '⬅'], closer: [
 function checkFrame(f, t){
   const A = (pose.S.h || 480) / (pose.S.w || 640), st = BCK.feed(f, t, A);
   const e = f ? calmE.feed(f, t, A) : null; if (st.hint === 'hold' && e != null) calmSamples.push(e);
-  if (st.seen.upper && e != null){ calmUpper.push(e); if (calmUpper.length > 90) calmUpper.shift(); }   // close mode: calm = the child sitting/standing during the wait
+  const ea = f ? calmArm.feed(f, t, A) : null;
+  if (st.seen.upper && ea != null && calmArm.n > 0){ calmUpper.push(ea); if (calmUpper.length > 90) calmUpper.shift(); }   // close mode: calm = the child sitting/standing during the wait
   if (f && bodyOf(f, A)){ baseFrames.push(f); if (baseFrames.length > 40) baseFrames.shift(); }
   const [w, ico] = WORDS[st.hint] || WORDS.none; $('checkWord').innerHTML = `<span class="ico">${ico}</span>${w}`;
   for (const s of document.querySelectorAll('#parts span')) s.classList.toggle('on', !!st.seen[s.dataset.p]);
@@ -387,7 +388,10 @@ function showCard(move, word, now = false){ const c = $('card'); c.innerHTML = `
 function hideCard(){ $('card').classList.remove('in', 'now'); }
 
 /* ── 3-2-1 (clock: AudioContext time) ── */
-async function countdown(){ const c = $('count'); c.classList.add('on'); show('sDance'); camMode('pip');
+async function countdown(){ const c = $('count'), v = music();
+  /* her first frame is painted BEFORE the screen shows (the recording of 2026-12-06 showed a grey panel under "3") */
+  v.currentTime = 0.04; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
+  c.classList.add('on'); show('sDance'); camMode('pip');
   for (const n of [3, 2, 1, 0]){ c.textContent = n || 'GO!'; SFX.count(n); log('count', n || 'GO'); const t = AC.currentTime + (n ? 0.75 : 0.5); await new Promise(ok => { const w = () => AC.currentTime >= t ? ok() : requestAnimationFrame(w); w(); }); }
   c.classList.remove('on'); }
 
@@ -398,7 +402,7 @@ function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L
 function mkStars(el, n = 3){ el.innerHTML = ''; for (let i = 0; i < n; i++){ const s = document.createElement('div'); s.className = 'star'; s.innerHTML = starSvg(); el.appendChild(s); } return [...el.children]; }
 async function runDance(){
   const A = () => (pose.S.h || 480) / (pose.S.w || 640);
-  G = { E: createEnergy(), score: createScore(), moves: createMoves(closeMode), react: createReactions(), counts: { swing: 0, low: 0, sky: 0 }, withNova: 0, lastBonus: {}, streak: 0,
+  G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode }), moves: createMoves(closeMode), react: createReactions(), counts: { swing: 0, low: 0, sky: 0 }, withNova: 0, lastBonus: {}, streak: 0,
     starEls: mkStars($('stars')), starsDone: 0, card: 0, cardShown: -1, lastSongT: null, wasPaused: false, peakTier: 0, saidTier: {}, fireUntil: 0, ended: false, firstCardSaid: false };
   const cal = G.score.setCalm(calmSamples.length >= 3 ? calmSamples : closeMode ? calmUpper : []); G.moves.setBase(baseFrames, A());
   log('dance-start', { closeMode, calm: cal, full: G.score.S.full });

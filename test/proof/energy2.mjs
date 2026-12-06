@@ -4,6 +4,7 @@
      node test/proof/energy2.mjs <tag> --cam <file.y4m> [--size 1280x720] [--extra "&k=v"] [--out dir] [--until result|check|intro]
      node test/proof/energy2.mjs <tag> --replay dance-kid-mirrored
      node test/proof/energy2.mjs <tag> --denied          (camera blocked -> the camera-denied screen)
+   --video <dir>: also a screen recording (webm, no sound) of the whole run.
    Screenshots at every screen change + the key moments -> <out>/<tag>-*.jpg, the page log -> <tag>-log.json. */
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -27,7 +28,7 @@ const args = ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swifts
 if (!opt('denied')) args.push('--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream');
 if (opt('cam')) args.push('--use-file-for-fake-video-capture=' + resolve(opt('cam')));
 const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args });
-const ctx = await br.newContext({ viewport: { width: VW, height: VH }, permissions: opt('denied') ? [] : ['camera'] });
+const ctx = await br.newContext({ viewport: { width: VW, height: VH }, permissions: opt('denied') ? [] : ['camera'], ...(opt('video') ? { recordVideo: { dir: resolve(opt('video')), size: { width: VW, height: VH } } } : {}) });
 const pg = await ctx.newPage(); const con = []; pg.on('console', m => con.push(m.text())); pg.on('pageerror', e => con.push('PAGEERROR ' + e.message));
 let q = `consent=1&backend=wasm`; if (opt('replay')) q += `&replay=${opt('replay')}&sync=1`; if (opt('extra')) q += opt('extra');
 const shots = []; const shot = async name => { const f = `${TAG}-${name}.jpg`; await pg.screenshot({ path: join(OUT, f), type: "jpeg", quality: 80 }); shots.push(f); console.log('shot', f); };
@@ -67,4 +68,4 @@ const log = await L(); writeFileSync(join(OUT, `${TAG}-log.json`), JSON.stringif
 for (const e of log.filter(e => !['check'].includes(e.kind))) console.log(e.t, e.kind, e.detail);
 console.log('check samples:', log.filter(e => e.kind === 'check').slice(0, 3).map(e => e.detail).join(' | '));
 console.log('errors:', con.filter(x => /error|PAGEERROR/i.test(x)).slice(0, 10).join('\n'));
-await br.close(); srv.close();
+await ctx.close(); if (opt('video')) console.log('video', await pg.video().path()); await br.close(); srv.close();
