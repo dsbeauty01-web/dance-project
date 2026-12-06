@@ -50,5 +50,27 @@ check, song, lead-in count, layout, meter, combo, FIRE, stars and the result scr
 `beta/energy2.html` uses `CLOSE` in `comboBeat()` but never imports it: in close mode every beat threw a ReferenceError (combo dead).
 Fixed in the new page (import added); `energy2.html` itself left as it is (not this task) - QUESTION: patch it too?
 
-## Evidence
-See the section "Pod run" below (added after the run).
+## Lip gate (skill ditto-lips, lipcheck --mode result on the bakes, canvas 1280x720)
+SoulX on her close-up still (her face 248-252 px in the 512 picture, 330 px on screen: size gate OK). Verdict **FIX FIRST** on all 4
+lines checked: lips follow the voice corr 0.50 (i_ready), 0.53 (i_swing), 0.66 (g_swing) but **0.33 on i_hello** (< 0.5); the mouth
+stays a little open in short pauses (17-33 frames counted "open in silence"); the picture is soft (sharpness 9 - the 560 px still
+itself) and 512 px (SoulX's own size). Ditto on a close-up crop was not possible (her body clips carry a ~150 px face; a crop adds
+no pixels). So these are REAL lips from the same engine and still as her live face (Refael chose that face, intro C), the best
+honest option - not gold. Mouth strips looked at: open on her words, closed at the start and the end of each line.
+
+## Pod runs (RunPod balance was $2.31 -> Vast, docs/GPU-PROVIDERS.md)
+| run | what | result | cost |
+|---|---|---|---|
+| RunPod lpq8zcyw77ys05 | started, then stopped (balance rule) | terminated, confirmed gone | ~$0.05 |
+| Vast 64402169 | the pod's sparse checkout had no `audio/energy-own` -> nothing to bake | page refused with the red banner (no silent fallback); fixed the checkout | ~$0.35 |
+| Vast 64405846 | bake (235 s, all 11 OK) + full proof | PASS, but her live face was a GREEN box: the page took the empty tile track and never asked the pod for her SoulX face | ~$0.27 |
+| Vast 64408696 | bakes from the repo + full proof | **PASS**: GOT IT swing (29.8 s) and low (36.2 s), child "Yes, I am ready." -> her live answer 1.1 s after the transcript, 12 live tile lines, live ending "Wooow! You hit FIRE 3 times! And 17 swings! Bye bye, see you next time!", 3 stars | ~$0.27 |
+Session log (Vast 64408696, `energy-own-20261206-135940-4uqm2u`): 207 lines, ended "pagehide after end", screens check > sClose >
+sDance > sClose > sResult, audio_ok true, fps median 5.0 (WASM replay in the pod's Chrome), errors none.
+Recording with sound: `~/Downloads/nova-energy-own-1206-pod-run.mp4` (mean -17.2 dB). Evidence: `/home/claude/work/energy-own/vast-6440*`.
+
+## Weak / open
+- Lip gate FIX FIRST (above); the live ending's lips move clearly at its start and weakly in its second half (mouth strip).
+- Her live answer comes ~3.5 s after the child stops (the brain split "Yes! I am ready!" into two turns and held its answer).
+- The child's 2 s pause between the intro lines and the demo cut; the close-up still shows a faint lighter square around her face.
+- Not played by a real child or on a real laptop/phone yet; star / combo thresholds unchanged (QUESTION, Energy Dance 2).
