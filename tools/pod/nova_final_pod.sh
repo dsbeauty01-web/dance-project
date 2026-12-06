@@ -24,7 +24,18 @@ WATCH=${NF_WATCH_MIN:-55}
 DL=$OUT/deadline; [ -f "$DL" ] || echo $(( $(date +%s) + WATCH * 60 )) > "$DL"
 ( while [ "$(date +%s)" -lt "$(cat $DL)" ]; do sleep 30; done
   echo "$(date -u +%H:%M:%S) WATCHDOG fired (deadline file, ${WATCH} min from the first boot)" >> $OUT/STAGES
-  for i in 1 2 3 4 5 6; do runpodctl remove pod "$RUNPOD_POD_ID" && break; sleep 20; done ) >$OUT/selfstop.log 2>&1 &
+  # 2026-12-05: pod 945qnlg68lj1jk ran ~9 h past this deadline (launcher died with the session; runpodctl remove did not
+  # stop it - nova-live-check skill: "the pod's own watchdog uses runpodctl / REST v1 and may NOT fire"). Now three ways,
+  # each tried in turn until one works: runpodctl, the GraphQL podTerminate with the pod's own RUNPOD_API_KEY, then
+  # podStop (stops GPU billing even if terminate is refused).
+  gq(){ curl -s -m 20 -H "Content-Type: application/json" "https://api.runpod.io/graphql?api_key=$RUNPOD_API_KEY" -d "$1"; }
+  ok(){ echo "$1"; echo "$1" | grep -q '"data"' && ! echo "$1" | grep -q '"errors"'; }
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    runpodctl remove pod "$RUNPOD_POD_ID" && break
+    ok "$(gq "{\"query\":\"mutation { podTerminate(input: {podId: \\\"$RUNPOD_POD_ID\\\"}) }\"}")" && break
+    ok "$(gq "{\"query\":\"mutation { podStop(input: {podId: \\\"$RUNPOD_POD_ID\\\"}) { id desiredStatus } }\"}")" && break
+    sleep 30
+  done ) >$OUT/selfstop.log 2>&1 &
 ( cd $OUT && nohup python3 -m http.server 8099 >/dev/null 2>&1 & )
 stage "boot (watchdog ${WATCH} min) nproc=$(nproc) $(cat /sys/fs/cgroup/cpu.max 2>/dev/null)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader >> $OUT/STAGES 2>&1

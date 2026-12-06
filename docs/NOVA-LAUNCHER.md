@@ -41,3 +41,11 @@ file. The old line fell back to the retired REST v1 DELETE.
 ## Not done
 Idle detection is the growth of the brain log, not a real "child in the room" signal. No button for the phone yet
 (hand-off change 8). GraphQL fallback: creation already goes through maya-lt's `runpod_api.py`.
+
+## 2026-12-05 incident: pod 945qnlg68lj1jk ran ~9 hours (about 8.60 USD)
+- The launcher (nova_go.py) runs on the session machine and died with the session, so its cap/idle stop never fired.
+- The pod's own watchdog (90 min) called `runpodctl remove pod`, which did not stop it (known: runpodctl / REST v1 may not fire).
+- Fix (nova_final_pod.sh): the watchdog now tries runpodctl, then GraphQL `podTerminate`, then `podStop`, and only counts a
+  reply with "data" and no "errors" as done. NOT PROVEN on a pod yet - prove it on the next start with NF_WATCH_MIN short.
+- Rule for every launch: also schedule a check from the session side (send_later at cap + 5 min) that terminates the pod by
+  id if it is still listed. Never rely on one stop.
