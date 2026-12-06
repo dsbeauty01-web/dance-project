@@ -54,7 +54,7 @@ export FACE_RENDERER_DIR=$MO
 BR=${NF_BRANCH:-nova-final}
 git clone -q --depth 1 --filter=blob:none --no-checkout -b "$BR" https://github.com/dsbeauty01-web/dance-project /root/repo \
  && cd /root/repo && git sparse-checkout set --no-cone '/beta/*.html' '/beta/*.css' '/beta/*.js' '/beta/lib/' '/beta/freeze2/' '/shared/' \
-      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
+      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/energy-own/' '/media/energy-own/' '/media/energy-own-room.jpg' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
 R=/root/repo; stage "repo $(cd $R && git rev-parse --short HEAD) body $(ls -la $R/tools/pod/assets/nova_talk_wide.mp4 | awk '{print $5}')"
 # NOVA-FASTBOOT (NF_VOLUME_DIR set by the launcher's NF_VOLUME=<id>; unset = the old boot, unchanged): the heavy parts
 # come from Nova's network volume, see tools/pod/nova_fastboot.sh and docs/NOVA-FASTBOOT.md
