@@ -665,7 +665,7 @@ async function runCloseIntro(){
    word + "let's dance!"). Nothing heard in READY_WAIT_S = her kind baked line, the game starts anyway (never stalls).
    A voice that has started extends the wait to READY_MAX_S. [CLI-FILL] 6 s (brief: "~6 s"), 10 s, her answer cap 9 s. */
 const READY_WAIT_S = 6, READY_MAX_S = 10, ANSWER_CAP_S = 9;
-function liveOk(){ const b = bridgeState(); return LIVE && b.ws && b.voice && !!LIVES && liveFrames > 10; }
+function liveOk(){ const b = bridgeState(); return LIVE && b.ws && b.voice && !!b.intro && !!LIVES && liveFrames > 10; }
 async function readyTurn(){
   const dur = $('bakeV').duration || 3;
   if (LIVE) holdMicFor((BLOB.own_i_ready ? 3.2 : dur) * 1000 + 300);     // her baked question never reaches her own ear
@@ -803,12 +803,14 @@ async function attachLive(micStream){
   addEventListener('nova:lead-played', e => log('lead-played', e.detail));
   addEventListener('nova:kid', e => log('kid', e.detail));
   setLead(true);
-  try { await attachNova({ intro: 'page-energy', echoGuard: true, micStream, micMeter: true, fastMic: true, onFace: s => { if (!LIVES && s) take(s); }, onIntro: s => take(s) }); }
+  /* ONLY her close-up track counts: the tile track (nova-face-video) carries no picture until the pod is switched to her SoulX face -
+     pod run 64405846 took it as 'live' and showed a green box, never asking for her face (face server stayed on the Ditto body) */
+  try { await attachNova({ intro: 'page-energy', echoGuard: true, micStream, micMeter: true, fastMic: true, onFace: () => {}, onIntro: s => take(s) }); }
   catch (e){ log('live-error', String(e?.message || e)); }
   routeVoice('engine'); leadHello();
   /* the pod draws her SoulX face only when asked (introface) - ask until its picture flows (as beta/freeze4.html) */
   const t0 = performance.now();
-  while (performance.now() - t0 < 60000 && !(LIVES && liveFrames > 10)){ if (bridgeState().ws) introFace(true, true, true); await sleep(1500); }
+  while (performance.now() - t0 < 90000 && !(LIVES && liveFrames > 10)){ if (bridgeState().ws) introFace(true, true, true); await sleep(1500); }
   log('live-ready', { ms: Math.round(performance.now() - t0), bridge: bridgeState(), frames: liveFrames });
   pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight);
 }
@@ -848,9 +850,9 @@ async function runEnding(){
     show('sClose'); closeState(''); $('bakeV').classList.remove('on'); $('liveV').classList.add('on'); $('idleV').classList.add('on');
     const text = endingText(stars); const t0 = performance.now(); let heard = false, done = false;
     herPlayHook = () => { heard = true; }; herEndHook = () => { if (heard) done = true; };
-    const played = new Promise(ok => addEventListener('nova:lead-played', ok, { once: true }));
+    const played = new Promise(ok => { const f = e => { if ((e.detail?.text || '') === text){ removeEventListener('nova:lead-played', f); ok(); } }; addEventListener('nova:lead-played', f); });
     liveLine(text, 'ending');
-    await Promise.race([played, new Promise(ok => { const w = () => (done || performance.now() - t0 > 14000) ? ok() : setTimeout(w, 100); w(); })]);
+    await Promise.race([played, sleep(15000)]);   // pod run 64405846: her voice's first pause ended the wait after 1.9 s - now the brain's own 'played out' for THIS line
     herPlayHook = herEndHook = null; log('ending', { live: true, text, heard, ms: Math.round(performance.now() - t0) });
     await sleep(900);
   } else {
