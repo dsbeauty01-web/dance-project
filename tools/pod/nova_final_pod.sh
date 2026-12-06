@@ -189,6 +189,7 @@ cp $R/beta/energy2.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy2 /workspace/
 # 2026-12-06 Energy Dance OWN (served at /beta/energy-own; docs/NOVA-ENERGY-OWN-2026-12-06.md): the page, its studio wall, and her
 # close-up bakes if the repo has them (else NF_PROOF_PAGE=own bakes them on this pod, tools/pod/own_bake.py)
 cp $R/beta/energy-own.html $P/beta/ 2>/dev/null; cp $R/media/energy-own-room.jpg /workspace/media/ 2>/dev/null; mkdir -p /workspace/media/energy-own
+cp -r $R/audio/energy-own /workspace/audio/energy-own 2>/dev/null   # v2: the page also loads her own line audio + lines.json (pod 78yk5gsjsjy221: missing -> the page never loaded)
 [ -d $R/media/energy-own ] && cp $R/media/energy-own/*.mp4 $R/media/energy-own/*.json $R/media/energy-own/*.jpg /workspace/media/energy-own/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
