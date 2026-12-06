@@ -119,6 +119,18 @@ def pull(iid):
     for f in ("STAGES", "vast_boot.log", "boot.log", "rtlk.log", "A.log", "face.log", "speed_face.json", "A_finish.json", "vast_ltenv.log", "vast_ditto_pack.log", "vast_weights.log", "ditto_up.log"):
         try: open(os.path.join(d, f), "w").write(get(f"https://{M['u8099']}/{f}", 60))
         except Exception: pass
+    if os.environ.get("NF_PROOF_PAGE") == "own":                                # ENERGY OWN (2026-12-06): binary files too (mp4 / png / wav)
+        try: idx = get(f"https://{M['u8099']}/", 60)
+        except Exception: idx = ""
+        try: bidx = get(f"https://{M['u8099']}/own-bake/", 60)
+        except Exception: bidx = ""
+        names = ["own-bake.log", "own-proof.log", "own-proof.mp4", "own-proof-page.json", "own_face_end.json", "kid_ready.wav"] + sorted(set(re.findall(r'(own-proof-[0-9a-z-]+\.png)', idx))) \
+            + ["own-bake/" + f for f in sorted(set(re.findall(r'([a-z_]+\.mp4|bake\.json)', bidx)))]
+        for f in names:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(f"https://{M['u8099']}/{f}", headers={"User-Agent": "nova-vast/1.0"}), timeout=300) as r: b = r.read()
+                os.makedirs(os.path.dirname(os.path.join(d, f)), exist_ok=True); open(os.path.join(d, f), "wb").write(b); say("got", f, len(b))
+            except Exception as e: say("MISS", f, str(e)[:80])
     say(">> evidence in", d)
 
 
@@ -181,7 +193,7 @@ def one_machine():
     env = {k: K[k] for k in NEED} | {"NV_SHA": SHA, "NV_SECRET": M["secret"], "NV_HARD_MIN": str(HARD), "NF_WATCH_MIN": str(HARD),
            "NF_BRANCH": os.environ.get("NF_BRANCH", "nova-lead-fast"), "NF_SKIP_W": "1", "NF_SKIP_A": "0", "NF_GAMES": "",
            "DITTO_PACK": DITTO_TAG}
-    for k in ("NF_PROOF_LANG", "DITTO_PRIME", "NF_LEAD", "NF_FACEFIX"):
+    for k in ("NF_PROOF_LANG", "DITTO_PRIME", "NF_LEAD", "NF_FACEFIX", "NF_PROOF_PAGE", "NF_ROOM", "NF_OWN_REBAKE"):   # + ENERGY OWN 2026-12-06
         if os.environ.get(k): env[k] = os.environ[k]
     if os.environ.get("NF_LIVE2") == "1": env |= {"NF_LIVE2": "1", "ELEVENLABS_API_KEY": K.get("ELEVENLABS_API_KEY", "")}
     bad = [k for k, v in env.items() if re.search(r"\s", v)]
@@ -239,6 +251,15 @@ def after_create(iid):
     if late > LIM_LATE or under > LIM_UNDER or p95 > LIM_P95:
         M["slow"].append(M["machine"]); machine_row("SLOW, thrown away", line); destroy("SLOW HOST -- the link is NOT sent"); return 5
 
+    if os.environ.get("NF_PROOF_PAGE") == "own":                                # ENERGY OWN (2026-12-06): the pod's own Chrome plays /beta/energy-own;
+        t1 = time.time()                                                        # wait for it, pull everything, destroy (no link is ever sent)
+        while time.time() - t1 < 20 * 60:
+            st = stages()
+            if "own: done" in st: break
+            time.sleep(15)
+        st = stages(); m = re.search(r"own: exit (\d+)[^\n]*", st); say(m.group(0) if m else "own proof: no exit line")
+        machine_row("own proof " + ("done" if "own: done" in st else "NOT finished"), line)
+        destroy("OWN PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
     t1 = time.time()                                                             # 3) the on-pod proof (her own browser plays)
     while time.time() - t1 < 12 * 60:
         try:
