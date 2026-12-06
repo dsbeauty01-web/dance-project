@@ -54,7 +54,7 @@ export FACE_RENDERER_DIR=$MO
 BR=${NF_BRANCH:-nova-final}
 git clone -q --depth 1 --filter=blob:none --no-checkout -b "$BR" https://github.com/dsbeauty01-web/dance-project /root/repo \
  && cd /root/repo && git sparse-checkout set --no-cone '/beta/*.html' '/beta/*.css' '/beta/*.js' '/beta/lib/' '/beta/freeze2/' '/shared/' \
-      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/audio/energy/' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
+      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
 R=/root/repo; stage "repo $(cd $R && git rev-parse --short HEAD) body $(ls -la $R/tools/pod/assets/nova_talk_wide.mp4 | awk '{print $5}')"
 # NOVA-FASTBOOT (NF_VOLUME_DIR set by the launcher's NF_VOLUME=<id>; unset = the old boot, unchanged): the heavy parts
 # come from Nova's network volume, see tools/pod/nova_fastboot.sh and docs/NOVA-FASTBOOT.md
@@ -185,6 +185,7 @@ cp $R/beta/freeze4.html $R/beta/play.css $P/beta/ && { cp $R/beta/freeze4-flags.
  && cp $R/pod/rt_lk.py /workspace/rt_lk.py
 cp $R/beta/dance.html $P/beta/ 2>/dev/null; cp $R/media/*.json /workspace/media/ 2>/dev/null   # 2026-12-05 dance-along page + its pose track (absent = no-op)
 cp $R/beta/energy.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy /workspace/audio/energy 2>/dev/null   # 2026-12-05 Energy Dance page + her pre-made lines (the move clips came with media/*.mp4 above)
+cp $R/beta/energy2.html $P/beta/ 2>/dev/null; cp -r $R/audio/energy2 /workspace/audio/energy2 2>/dev/null; cp $R/media/energy2-poster.jpg /workspace/media/ 2>/dev/null   # 2026-12-06 Energy Dance 2 (served at /beta/energy) + its baked voice; intro/outro mp4 + json came with media/*.mp4 / *.json above
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js

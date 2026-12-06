@@ -4258,12 +4258,13 @@ async def beta_dance_page(request):
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 async def beta_energy_page(request):
-    # 2026-12-05 ENERGY DANCE (docs/NOVA-ENERGY-DANCE-2026-12-05.md): the live LEAD intro, move school, the dance video + energy meter.
+    # 2026-12-06 ENERGY DANCE 2 (docs/NOVA-ENERGY-DANCE-2-2026-12-06.md): the rebuild - baked intro/outros/reactions, body
+    # check, move cards; all in the browser (no live voice). The first build (beta/energy.html) stays in the repo, not served.
     try:
-        with open("/workspace/pages/beta/energy.html", encoding="utf-8") as f:
+        with open("/workspace/pages/beta/energy2.html", encoding="utf-8") as f:
             html = f.read()
     except FileNotFoundError:
-        return web.Response(status=503, text="beta energy page not deployed")
+        return web.Response(status=503, text="beta energy2 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
 async def beta_play_css(request):
