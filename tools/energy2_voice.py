@@ -70,6 +70,11 @@ LINES = {
     "r_star":    ("[excited] A star! Yay!", "A star! Yay!"),
     "r_together": ("[excited] Together with me!", "Together with me!"),
     "r_nextmove": ("[playful] Watch me... and copy!", "Watch me and copy!"),
+    # LEAD-IN + COMBO (2026-12-06 fix pass, Refael: "no prep intro to the music and the dance", "the game doesn't feel alive"):
+    # r_ready plays as the song's warm-up bars start (before the 4-3-2-1 count on the music); r_combo when the child keeps
+    # the energy up on the beat (the combo counter). Never negative.
+    "r_ready":   ("[excited] Get ready... here we go!", "Get ready, here we go!"),
+    "r_combo":   ("[excited] Yes! On the beat!", "Yes! On the beat!"),
 }
 
 
