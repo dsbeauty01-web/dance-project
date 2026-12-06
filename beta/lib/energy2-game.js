@@ -300,8 +300,9 @@ export function novaFires(ref){ const o = { swing: [], low: [], sky: [], jump: [
 export const REACT = { gapS: 4, keyGapS: 20,
   bank: { swing: ['r_swing', 'r_swing2'], low: ['r_low', 'r_low2'], sky: ['r_sky', 'r_sky2'], fire: ['r_fire', 'r_fire2'],
     star: ['r_star'], together: ['r_together'], gold: ['r_gold'], energy: ['r_energy'], back: ['r_back'], firstcard: ['r_nextmove'],
-    jump: ['r_jump'] },      // fix 5: the baked "Whoa, big jump!" now has its detector (createDetectors2 JUMP)
-  prio: { fire: 5, star: 4, back: 4, together: 3, jump: 3, swing: 2, low: 2, sky: 2, firstcard: 2, energy: 1, gold: 1 } };
+    jump: ['r_jump'],        // fix 5: the baked "Whoa, big jump!" now has its detector (createDetectors2 JUMP)
+    combo: ['r_combo'] },    // 2026-12-06 fix pass: the combo counter's milestones (8/16/32/64 beats moving) - "Yes! On the beat!"
+  prio: { fire: 5, star: 4, back: 4, together: 3, jump: 3, combo: 3, swing: 2, low: 2, sky: 2, firstcard: 2, energy: 1, gold: 1 } };
 export function createReactions(opt = {}){
   const P = { ...REACT, ...opt }, S = { last: -1e9, lastKey: null, n: {}, said: [], pending: null, keyAt: {} };
   return { S,

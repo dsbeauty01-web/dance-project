@@ -54,8 +54,9 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 /* ── the camera box: full screen in the body check, picture-in-picture in the dance ── */
 #camBox{position:fixed;z-index:3;overflow:hidden;display:none;background:#000}
 #camBox.full{display:block;inset:0}
-#camBox.pip{display:block;right:5.2vw;bottom:2.5vh;width:41vw;height:62vh;border-radius:26px;
+#camBox.pip{display:block;border-radius:22px;   /* its rectangle: layoutDance() - the right column, bottom, 30 % of the width */
   box-shadow:0 0 0 5px var(--gold),0 0 calc(18px + 50px*var(--lvl,0)) rgba(255,200,61,calc(.35 + .5*var(--lvl,0)))}
+body.fire #camBox.pip{box-shadow:0 0 0 6px var(--gold2),0 0 60px var(--flame),0 0 120px rgba(255,138,31,.8)}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
 #camFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 /* ── BODY CHECK ── */
@@ -77,60 +78,94 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 #checkSetup{position:absolute;left:2vw;top:3vh;width:30vw;background:rgba(22,10,51,.85);border-radius:18px;padding:10px;display:none}
 /* ── INTRO / OUTRO: her video full screen ── */
 .fullVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#2a1268}
-/* ── THE DANCE (plan 10 #5: Nova ~70 %, the child a large PiP bottom right, the meter a thick bar on the edge) ── */
+/* ── THE DANCE - LAYOUT v2 (2026-12-06 fix pass; Refael's screenshot at 1884x922: his camera covered half of Nova's video and
+   hid the third dancer, the stars were cut off at the top, a dark side panel wasted space, the energy bar was barely visible).
+   Every rectangle is computed in JS (layoutDance(), test/energy2_test.mjs "layout v2" checks it at 5 sizes):
+   · Nova's video WHOLE (16:9, contain - no crop, so all three dancers show), left, as big as fits;
+   · a THICK energy bar right under her video, as wide as it;
+   · the right column (30 % of the width, task brief 28-32 %): stars + chips + the move card on top, the child's camera
+     at the bottom - the camera never covers a dancer;
+   · behind everything a blurred, darkened copy of her video (CONTEXT framing law "room-stretch = blurred self-copy
+     behind her") - no dead dark panel. Safe margin m on every side; the stars' pop (x1.2) stays on screen. ── */
 #sDance{background:#1a0b40}
-#nova,#novaHold{position:absolute;left:0;top:0;width:70vw;height:100vh;object-fit:cover;object-position:50% 50%}
-/* fix 7 (2026-12-06): the song opens on a grey frame fading in (0-0.6 s) - the 3-2-1 showed a blank grey screen. A still of
-   the first clear frame (0.9 s: the three dancers ready) covers it during 3-2-1 and the fade, then dissolves. */
-#novaHold{z-index:1;display:none;transition:opacity .35s}
-#novaHold.on{display:block}
-#meter{position:absolute;right:0;top:0;width:4.2vw;height:100vh;background:linear-gradient(#2a1268,#12062b);z-index:4;overflow:visible}
-#meterFill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--flame) 0%,var(--gold) 55%,var(--gold2) 100%);
-  box-shadow:0 0 24px var(--gold),0 0 60px rgba(255,138,31,.6);transition:height .12s linear}
-#meter .tick{position:absolute;left:0;right:0;height:3px;background:rgba(255,255,255,.35)}
+#bg{position:absolute;inset:0;width:100%;height:100%;filter:blur(28px) brightness(.5) saturate(1.3);transform:scale(1.08)}
+#nova{position:absolute;object-fit:contain;background:#000;border-radius:18px;box-shadow:0 0 0 4px rgba(255,255,255,.18),0 18px 60px rgba(0,0,0,.55);transition:filter .5s}
+body.lead #nova{filter:brightness(.55) saturate(.7)}
+body.lit #nova{animation:litUp .9s ease-out}
+@keyframes litUp{0%{filter:brightness(2.2) saturate(1.4)}100%{filter:brightness(1) saturate(1)}}
+#meter{position:absolute;z-index:4;border-radius:999px;background:linear-gradient(#2a1268,#12062b);box-shadow:inset 0 0 0 4px rgba(255,255,255,.22),0 0 24px rgba(0,0,0,.5);
+  overflow:visible;transform-origin:50% 50%;transition:transform .08s ease-out,opacity .4s}
+#meter.beat{transform:scaleY(1.14)}
+body.lead #meter{opacity:.45}
+#meterClip{position:absolute;inset:0;border-radius:999px;overflow:hidden}
+#meterFill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--flame) 0%,var(--gold) 60%,var(--gold2) 100%);
+  box-shadow:0 0 24px var(--gold),0 0 60px rgba(255,138,31,.6);transition:width .12s linear}
+#meter .tick{position:absolute;top:12%;bottom:12%;width:4px;border-radius:2px;background:rgba(255,255,255,.45)}
+#meterLbl{position:absolute;left:3%;top:50%;transform:translateY(-50%);font:800 calc(var(--bh,60px)*.42) var(--disp);color:#fff;letter-spacing:.08em;text-shadow:0 2px 0 #3a1d7a;pointer-events:none}
 #meter.paused #meterFill{filter:saturate(.4) brightness(.8)}
-#meterFlame{position:absolute;left:-1.2vw;right:-1.2vw;top:-2vh;height:16vh;display:none;font-size:6vw;text-align:center;animation:flick .25s steps(2) infinite}
-@keyframes flick{50%{transform:scale(1.12) translateY(-4px)}}
+#meterFlame{position:absolute;top:50%;transform:translate(-50%,-62%);font-size:calc(var(--bh,60px)*1.5);display:none;animation:flick .25s steps(2) infinite;pointer-events:none}
+@keyframes flick{50%{transform:translate(-50%,-66%) scale(1.12)}}
 body.fire #meterFlame{display:block}
-#stars{position:absolute;right:6vw;top:2vh;z-index:6;display:flex;gap:1.2vw}
-.star{width:8.2vw;height:8.2vw;position:relative}
+body.fire #meter{box-shadow:inset 0 0 0 4px var(--gold2),0 0 40px var(--flame),0 0 90px rgba(255,138,31,.7)}
+#stars{position:absolute;z-index:6;display:flex;justify-content:center}
+.star{position:relative}
 .star svg{position:absolute;inset:0;width:100%;height:100%}
 .star .fill{clip-path:inset(calc(100% - var(--p,0)*100%) 0 0 0);transition:clip-path .3s}
 .star.done{animation:starPop .6s cubic-bezier(.2,1.6,.4,1)}
-@keyframes starPop{0%{transform:scale(.6)}60%{transform:scale(1.3)}100%{transform:scale(1)}}
-#chips{position:absolute;right:6vw;top:calc(3vh + 8.2vw);z-index:6;display:flex;gap:.6vw}
-#chips span{font:800 clamp(14px,1.5vw,22px) var(--disp);background:rgba(22,10,51,.75);border:3px solid var(--gold);color:var(--gold);padding:3px 12px;border-radius:999px}
-#chips span.pop{animation:starPop .45s}
-/* fix 1: the card stays on Nova's side - it must end before the child's picture (left edge 53.8vw) even at its NOW
-   flash (x1.18): font 6vw, picture 7vw [layout test, test/energy2_test.mjs section 8] */
-#card{position:absolute;left:2vw;bottom:3vh;z-index:7;font:800 clamp(40px,6vw,104px)/1 var(--disp);color:#fff;padding:1.6vh 2.2vw;border-radius:28px;max-width:44vw;
-  background:linear-gradient(135deg,rgba(123,77,255,.92),rgba(58,29,122,.92));border:6px solid var(--gold);box-shadow:0 0 40px rgba(255,200,61,.55);
-  transform:translateX(-130vw);transition:transform .35s cubic-bezier(.2,1.2,.4,1);display:flex;align-items:center;gap:1.2vw}
-#card.in{transform:translateX(0)}
+@keyframes starPop{0%{transform:scale(.7)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+#flyStar{position:fixed;z-index:25;pointer-events:none;display:none;filter:drop-shadow(0 0 30px var(--gold))}
+#chips{position:absolute;z-index:6;display:flex;justify-content:center;gap:.6vw;flex-wrap:wrap}
+#chips span{font:800 var(--chipF,20px) var(--disp);background:rgba(22,10,51,.75);border:3px solid var(--gold);color:var(--gold);padding:2px 12px;border-radius:999px}
+#chips span.pop{animation:chipPop .45s}
+@keyframes chipPop{0%{transform:scale(.7)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+/* the move card: in the right column, above the camera (never over a dancer); its NOW flash (x1.15) stays inside the column */
+#card{position:fixed;z-index:7;font:800 var(--cardF,48px)/1 var(--disp);color:#fff;padding:1.2vh 1.4vw;border-radius:24px;
+  background:linear-gradient(135deg,rgba(123,77,255,.95),rgba(58,29,122,.95));border:5px solid var(--gold);box-shadow:0 0 40px rgba(255,200,61,.55);
+  opacity:0;transform:translateY(30%) scale(.8);transition:transform .3s cubic-bezier(.2,1.2,.4,1),opacity .25s;display:flex;align-items:center;justify-content:center;gap:1vw}
+#card.in{opacity:1;transform:none}
 #card.now{animation:nowFlash .5s ease-out}
-#card .pict{width:7vw;height:7vw;flex:none}
-#card .lbl{font-size:.32em;display:block;color:var(--gold2);letter-spacing:.1em}
-@keyframes nowFlash{0%{transform:scale(1);filter:brightness(1)}30%{transform:scale(1.18);filter:brightness(1.8)}100%{transform:scale(1);filter:brightness(1)}}
-/* fix 1 (2026-12-06): ONE word lane, centred on the child's picture (#camBox.pip: right 5.2vw, bottom 2.5vh, 41vw x 62vh
-   -> centre 74.3vw / 66.5vh); the move card keeps the bottom-left over Nova. lib createWordLane: one word at a time, FIRE
-   first. The words are sized to stay inside the picture (layout test: test/energy2_test.mjs section 7). */
-#pop,#fireWord{position:fixed;left:74.3vw;top:62vh;width:0;display:flex;justify-content:center;white-space:nowrap;pointer-events:none}
-#pop{z-index:8;font:800 clamp(30px,4.3vw,78px)/1 var(--disp);color:var(--gold);text-shadow:0 0 30px var(--flame),0 6px 0 #3a1d7a;opacity:0}
+#card .pict{width:1.5em;height:1.5em;flex:none}
+#card .lbl{font-size:.34em;display:block;color:var(--gold2);letter-spacing:.1em}
+@keyframes nowFlash{0%{transform:scale(1);filter:brightness(1)}30%{transform:scale(1.15);filter:brightness(1.8)}100%{transform:scale(1);filter:brightness(1)}}
+/* ONE word lane (fix 1 kept): FIRE! / the bonus word / COMBO - one at a time, centred on the child's camera (layoutDance) */
+#pop,#fireWord{position:fixed;width:0;display:flex;justify-content:center;white-space:nowrap;pointer-events:none}
+#pop{z-index:8;font:800 var(--popF,60px)/1 var(--disp);color:var(--gold);text-shadow:0 0 30px var(--flame),0 6px 0 #3a1d7a;opacity:0}
 #pop span,#fireWord span{display:block;transform-origin:50% 50%;transform:translateY(-50%)}
 #pop.on span{animation:popWord .9s cubic-bezier(.2,1.4,.4,1) forwards}
 #pop.on{opacity:1}
-#pop.big{font-size:clamp(34px,4.9vw,88px)}
+#pop.big{font-size:calc(var(--popF,60px)*1.15)}
 @keyframes popWord{0%{opacity:0;transform:translateY(-50%) scale(.4) rotate(-8deg)}25%{opacity:1;transform:translateY(-50%) scale(1.15) rotate(4deg)}70%{opacity:1;transform:translateY(-50%) scale(1) rotate(0)}100%{opacity:0;transform:translateY(-50%) translateY(-4vh) scale(1)}}
-#lost{position:fixed;z-index:8;right:16vw;bottom:8vh;font:800 clamp(22px,2.6vw,40px) var(--disp);background:var(--flame);color:#fff;padding:8px 22px;border-radius:999px;display:none}
+#lost{position:fixed;z-index:8;font:800 clamp(22px,2.6vw,40px) var(--disp);background:var(--flame);color:#fff;padding:8px 22px;border-radius:999px;display:none;transform:translate(-50%,0)}
 #lost.on{display:block}
 #pulse{position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 12vw rgba(255,138,31,0);transition:box-shadow .18s}
-body.fire #pulse.beat{box-shadow:inset 0 0 12vw rgba(255,138,31,.75)}
-#fireWord{z-index:9;font:800 clamp(56px,8.5vw,150px)/1 var(--disp);color:var(--gold2);
+body.fire #pulse{box-shadow:inset 0 0 9vw rgba(255,138,31,.35)}
+body.fire #pulse.beat{box-shadow:inset 0 0 14vw rgba(255,138,31,.85)}
+#fireWord{z-index:9;font:800 var(--fireF,110px)/1 var(--disp);color:var(--gold2);
   text-shadow:0 0 40px var(--flame),0 0 90px var(--flame),0 8px 0 #b34700;display:none}
 body.fire #fireWord{display:flex}
 body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
-#count{position:fixed;inset:0;z-index:20;display:none;align-items:center;justify-content:center;font:800 32vh var(--disp);color:var(--gold);text-shadow:0 0 60px var(--flame);background:rgba(22,10,51,.35)}
+/* combo badge on the camera (beat-pulsed); not a big word - the lane keeps one big word at a time */
+#combo{position:absolute;left:12px;top:10px;z-index:4;font:800 var(--comboF,34px)/1 var(--disp);color:#3a1d7a;background:var(--gold);padding:.12em .45em .05em;border-radius:999px;
+  box-shadow:0 0 18px var(--gold);opacity:0;transition:opacity .25s;transform-origin:0 0}
+#combo.on{opacity:1}
+#combo.beat{animation:comboBeat .22s ease-out}
+@keyframes comboBeat{0%{transform:scale(1.25)}100%{transform:scale(1)}}
+/* the lead-in count, ON the song's pulse (4 3 2 1 DANCE!) - over Nova's video */
+#count{position:fixed;z-index:20;display:none;align-items:center;justify-content:center;pointer-events:none;font:800 var(--countF,30vh)/1 var(--disp);color:var(--gold);
+  text-shadow:0 0 60px var(--flame),0 10px 0 #3a1d7a}
 #count.on{display:flex}
+#count span{display:block;animation:countHit .7s cubic-bezier(.2,1.5,.4,1) forwards}
+#count.go span{color:var(--gold2);font-size:.62em;animation:countGo 1.1s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes countHit{0%{opacity:0;transform:scale(1.9)}18%{opacity:1;transform:scale(.92)}35%{transform:scale(1.05)}100%{opacity:.0;transform:scale(1)}}
+@keyframes countGo{0%{opacity:0;transform:scale(.4) rotate(-6deg)}20%{opacity:1;transform:scale(1.2) rotate(3deg)}45%{transform:scale(1)}85%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
+#ready{position:fixed;z-index:19;display:none;pointer-events:none;font:800 var(--readyF,64px)/1 var(--disp);color:#fff;letter-spacing:.06em;text-shadow:0 0 30px var(--purple),0 6px 0 #3a1d7a;
+  transform:translate(-50%,-50%);animation:breathe 1.2s ease-in-out infinite}
+body.lead #ready{display:block}
+#flash{position:fixed;inset:0;z-index:18;pointer-events:none;background:radial-gradient(circle at 40% 45%,rgba(255,241,184,.85),rgba(255,200,61,.35) 40%,transparent 70%);opacity:0}
+#flash.on{animation:flashOut .8s ease-out}
+@keyframes flashOut{0%{opacity:1}100%{opacity:0}}
+/* the sound check (no silent failure): a red banner with ONE button that starts the sound */
+#soundFix{display:none;margin-left:14px;background:#fff;color:#c4002b;font:800 18px var(--body);padding:6px 16px;border-radius:999px}
 /* ── RESULT ── */
 #sResult{background:radial-gradient(120% 90% at 50% 20%,#5a2fd0 0%,#2a1268 55%,#12062b 100%);text-align:center}
 #sResult.on{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh}
@@ -150,7 +185,7 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 </style>
 </head>
 <body>
-<div id="banner"></div>
+<div id="banner"><span id="bannerTxt"></span><button id="soundFix">Tap to start the sound</button></div>
 
 <!-- START -->
 <section id="sStart" class="screen on">
@@ -195,7 +230,7 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 </div></section>
 
 <!-- the child's camera (full screen in BODY CHECK, picture-in-picture in THE DANCE) -->
-<div id="camBox"><video id="cam" playsinline muted></video><canvas id="camFx"></canvas></div>
+<div id="camBox"><video id="cam" playsinline muted></video><canvas id="camFx"></canvas><div id="combo"></div></div>
 
 <!-- BODY CHECK (plan 2 row 1 + 10 #1) -->
 <div id="checkUi">
@@ -211,10 +246,11 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 <section id="sIntro" class="screen"><video id="introV" class="fullVid" playsinline></video></section>
 <section id="sOutro" class="screen"><video id="outroV" class="fullVid" playsinline muted></video></section>
 
-<!-- THE DANCE -->
+<!-- THE DANCE (layout v2: layoutDance() places every piece) -->
 <section id="sDance" class="screen">
-  <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video><canvas id="novaHold" width="1280" height="720"></canvas>
-  <div id="meter"><div id="meterFill"></div><div id="meterFlame">🔥</div></div>
+  <canvas id="bg" width="64" height="36"></canvas>
+  <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
+  <div id="meter"><div id="meterClip"><div id="meterFill"></div></div><div id="meterLbl">ENERGY</div><div id="meterFlame">🔥</div></div>
   <div id="stars"></div>
   <div id="chips"><span id="cSwing">SWING</span><span id="cLow">LOW</span><span id="cSky">SKY</span><span id="cJump" style="display:none">JUMP</span></div>
 </section>
@@ -223,7 +259,10 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 <div id="lost">Step back! ⬅</div>
 <div id="pulse"></div>
 <div id="fireWord"><span>FIRE!</span></div>
+<div id="ready">GET READY!</div>
 <div id="count"></div>
+<div id="flash"></div>
+<div id="flyStar"></div>
 
 <!-- RESULT -->
 <section id="sResult" class="screen">
@@ -239,16 +278,24 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 <script type="module">
 import { BC, createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, createWordLane, bodyOf, SONG, SC, beatS, CUE } from './lib/energy2-game.js';
 import { createPose } from './lib/energy2-source.js';
+import { sessionLog } from '../shared/session-log.js';
 const BCK_CLOSE_S = BC.closeAfterS;
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const BASE = '../';
 const T0 = performance.now();
 const LOG = []; window.__e2 = { LOG, screen: 'start' };
-function log(kind, detail = ''){ const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }; LOG.push(e); console.log(`[E2] ${e.t} ${kind} ${e.detail}`); }
+/* JOB 1 (2026-12-06): every line also goes to the pod (shared/session-log.js -> POST /slog/<sid> -> Nova's volume), in batches
+   during the play and at the end/unload - Refael's play left no log at all. */
+const SL = window.__e2.SL = sessionLog('energy');
+function log(kind, detail = ''){ const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }; LOG.push(e); SL.push(e); console.log(`[E2] ${e.t} ${kind} ${e.detail}`); }
+log('page', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, ua: navigator.userAgent, sid: SL.sid });
 if (Q.get('replay')){ const t = document.createElement('div'); t.id = 'testTag'; t.textContent = 'TEST: recorded child ' + Q.get('replay'); document.body.appendChild(t); }
 /* no silent fallbacks (CLAUDE.md law 4): a missing file = a red banner and no Play */
-function fatal(msg){ const b = $('banner'); b.textContent = '⚠ ' + msg; b.style.display = 'block'; $('play').disabled = true; log('FATAL', msg); }
+function fatal(msg){ const b = $('banner'); $('bannerTxt').textContent = '⚠ ' + msg; b.style.display = 'block'; $('play').disabled = true; log('FATAL', msg); }
+/* the sound banner (fix 2): red, says what is wrong, ONE button that starts the sound - the game is not stopped for it */
+function soundBanner(msg){ const b = $('banner'); $('bannerTxt').textContent = '🔇 ' + msg; $('soundFix').style.display = 'inline-block'; b.style.display = 'block'; }
+function soundBannerOff(){ if ($('soundFix').style.display === 'inline-block'){ $('banner').style.display = 'none'; $('soundFix').style.display = 'none'; } }
 
 /* ── screens ── */
 function show(id){ for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); window.__e2.screen = id; log('screen', id); }
@@ -300,28 +347,83 @@ function gatePlay(){ $('play').disabled = !(READY && $('ok').checked); }
 $('ok').addEventListener('change', () => { log('consent', $('ok').checked ? 'grown-up OK ticked' : 'unticked'); gatePlay(); });
 if (Q.get('consent') === '1'){ $('ok').checked = true; }   // test harness only: the box ticked as a grown-up would
 
-/* ── SOUND: her baked lines (music ducked to 0.30 under a line, plan 5) + synth sfx (countdown, tick, chime, FIRE loop) ── */
+/* ── SOUND (fix 2, 2026-12-06: Refael "no sound"). Before: the song was a plain <video> started 10+ s after the Play tap with
+   nothing checking it played (a refused play() - Safari's autoplay rule - stopped the game silently, the video muted or the
+   tab's audio blocked = silence with no word on screen). Now ONE audio graph for everything:
+     song <video> + intro <video> -> their own gain -> master -> analyser -> speakers;   her lines + sfx -> master
+   · the Play tap itself (a user gesture) resumes the AudioContext AND starts+pauses every media element (unlocks them);
+   · every start is checked: play() refused, the context not running, the element muted / paused / not moving, or the
+     song's own signal silent for SOUND_CHECK_S -> a red banner with one button "Tap to start the sound" (no silent failure);
+   · the state goes to the log every 5 s (song playing / volume / context / level dB / blocked).
+   Levels (measured 2026-12-06, ffmpeg volumedetect): the song's body -18.4 dB mean, her lines -17.9 to -19.7 dB mean - the
+   same loudness. DUCK 0.55 (-5 dB) [CLI-FILL]: was 0.30 (-10.5 dB, plan 5) - with a line every 4 s the music sat at -29 dB
+   much of the time; -5 dB keeps her clear and the beat under her. ── */
+const DUCK = 0.55, SOUND_CHECK_S = 2.5, SILENT_DB = -60;   // [CLI-FILL] 2.5 s / -60 dB: the song's quietest warm-up block is -44 dB (measured 14.5-15 s)
+const master = AC.createGain(), meterA = AC.createAnalyser(); meterA.fftSize = 2048; master.connect(meterA).connect(AC.destination);
+const songGain = AC.createGain(), introGain = AC.createGain(), songA = AC.createAnalyser(); songA.fftSize = 2048;
+songGain.connect(songA); songGain.connect(master); introGain.connect(master);
+let graphOn = false;
+function graph(){ if (graphOn) return; graphOn = true;
+  try { AC.createMediaElementSource($('nova')).connect(songGain); AC.createMediaElementSource($('introV')).connect(introGain); log('audio', { graph: 'on' }); }
+  catch (e){ graphOn = 'off'; log('audio-fail', { ok: false, why: 'graph ' + (e?.message || e) }); } }   // the elements then play on their own (still checked)
+function dbOf(an){ const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(10 * Math.log10(s / b.length + 1e-12)).toFixed(1); }
+function audioState(){ const v = $('nova'); return { ctx: AC.state, song: v.paused ? 'paused' : 'playing', t: +v.currentTime.toFixed(2), muted: v.muted, vol: +v.volume.toFixed(2),
+  gain: +songGain.gain.value.toFixed(2), songDb: dbOf(songA), outDb: dbOf(meterA), graph: graphOn }; }
+/* the Play tap: everything that needs a user gesture happens HERE, before any await */
+function unlockAudio(){
+  graph(); const r = AC.resume();
+  for (const id of ['nova', 'introV', 'outroV']){ const v = $(id); v.muted = id === 'outroV'; const p = v.play(); if (p) p.then(() => { v.pause(); }).catch(e => log('audio', { unlock: id, refused: e?.name || String(e) })); }
+  return r; }
+/* start a media element with sound and PROVE it is heard: play() resolved, the context running, time moving, signal present */
+async function startSound(v, what){
+  v.muted = false; v.volume = 1;
+  try { if (AC.state !== 'running') await AC.resume(); await v.play(); }
+  catch (e){ log('audio-fail', { ok: false, what, why: 'play refused: ' + (e?.name || e), ...audioState() }); soundBanner(`The ${what} could not start (${e?.name || e}).`); return false; }
+  checkSound(v, what); return true;   // the check runs beside the game (never holds the dance up)
+}
+async function checkSound(v, what){
+  const t0 = v.currentTime, a0 = AC.currentTime; let peak = -200;
+  await new Promise(ok => { const w = () => { peak = Math.max(peak, dbOf(v === $('nova') ? songA : meterA)); if (AC.currentTime - a0 >= SOUND_CHECK_S || v.ended) return ok(); requestAnimationFrame(w); }; w(); });
+  const st = { what, ...audioState(), moved: +(v.currentTime - t0).toFixed(2), peakDb: +peak.toFixed(1) };
+  const ok = AC.state === 'running' && !v.muted && st.moved > SOUND_CHECK_S * 0.5 && (graphOn !== true || peak > SILENT_DB);
+  st.ok = ok; log(ok ? 'audio-ok' : 'audio-fail', st);
+  if (!ok) soundBanner(AC.state !== 'running' ? 'The sound is blocked by the browser.' : st.moved <= SOUND_CHECK_S * 0.5 ? `The ${what} is not playing.` : `No sound from the ${what}.`);
+  return ok;
+}
+$('soundFix').onclick = async () => { log('audio', { fix: 'tap', before: audioState() }); await AC.resume(); const v = window.__e2.screen === 'sIntro' ? $('introV') : $('nova');
+  if (['sIntro', 'sDance'].includes(window.__e2.screen) && !PAUSED){ v.muted = false; try { await v.play(); } catch (e){ log('audio-fail', { ok: false, why: 'fix tap: ' + (e?.name || e) }); return; } }
+  log('audio', { fix: 'done', after: audioState() }); soundBannerOff(); };
+SL.probe(() => ({ screen: window.__e2.screen, fps: pose.S.fedFps, detMs: +(pose.S.detMs || 0).toFixed(0), slow: pose.S.slow, songT: +(window.__e2.songT ?? 0).toFixed(1),
+  level: G ? +G.score.S.level.toFixed(2) : null, combo: G ? G.combo : null, audio: audioState(), w: innerWidth, h: innerHeight }));
+
+/* her baked lines: through the master, the song ducked to DUCK under a line (setTargetAtTime: no click) */
 const music = () => $('nova');
 let lineSrc = null, lineEndAt = 0;
 function sayLine(key, why = ''){
   const b = BUF[key]; if (!b){ fatal('missing voice line ' + key); return 0; }
   try { lineSrc?.stop(); } catch {}
-  const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; s.buffer = b; s.connect(g).connect(AC.destination); s.start();
+  const s = AC.createBufferSource(), g = AC.createGain(); g.gain.value = 1; s.buffer = b; s.connect(g).connect(master); s.start();
   lineSrc = s; lineEndAt = AC.currentTime + b.duration;
-  if (window.__e2.screen === 'sDance'){ music().volume = SONG.duck; s.onended = () => { if (AC.currentTime >= lineEndAt - 0.05) music().volume = 1; }; }
+  if (window.__e2.screen === 'sDance'){ songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); s.onended = () => { if (AC.currentTime >= lineEndAt - 0.05) songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); }; }
   log('say', `${key} "${LINES.lines[key]?.text}" ${why}`); return b.duration;
 }
-function tone(freq, dur, type = 'sine', vol = 0.25, when = 0){
-  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + when; o.type = type; o.frequency.value = freq;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(AC.destination); o.start(t); o.stop(t + dur + 0.02); }
+function tone(freq, dur, type = 'sine', vol = 0.25, when = 0, slide = 0){
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + when; o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02); }
+function noise(dur, vol, f0, f1, when = 0, type = 'bandpass'){
+  const n = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + when; s.buffer = n; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f).connect(g).connect(master); s.start(t); }
 const SFX = {
-  count(n){ tone(n ? 660 : 990, n ? 0.18 : 0.45, 'triangle', 0.3); },
-  tick(streak = 0){ tone(880 * Math.pow(2, Math.min(streak, 12) / 12), 0.09, 'square', 0.12); },     // pitch rises with the streak (skill game-cues-lights)
-  chime(){ [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.35, 'sine', 0.22, i * 0.08)); },
-  fire(){ /* FIRE loop ~2.6 s: filtered noise crackle + a rising whoosh */
-    const n = AC.createBuffer(1, AC.sampleRate * 2.6, AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.02 ? 1 : 0.25);
-    const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime; s.buffer = n; f.type = 'bandpass'; f.frequency.setValueAtTime(400, t); f.frequency.exponentialRampToValueAtTime(2400, t + 1.2);
-    g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.35, t + 0.15); g.gain.linearRampToValueAtTime(0.0, t + 2.6); s.connect(f).connect(g).connect(AC.destination); s.start(); },
+  /* the lead-in count: a punchy hit ON the song's pulse (kick + clap), DANCE! = a riser + a big hit */
+  count(n){ if (n){ tone(150, 0.18, 'sine', 0.55, 0, 0.35); noise(0.12, 0.35, 1800, 900); tone(n === 1 ? 880 : 660, 0.14, 'triangle', 0.18); }
+    else { tone(110, 0.5, 'sine', 0.7, 0, 0.3); noise(0.5, 0.45, 600, 6000, 0, 'bandpass'); [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'triangle', 0.14, i * 0.04)); } },
+  /* every move: a bright pop that rises with the streak (skill game-cues-lights: proportional feedback) + a sparkle */
+  tick(streak = 0){ const k = Math.pow(2, Math.min(streak, 12) / 12); tone(660 * k, 0.12, 'square', 0.12, 0, 1.6); tone(1320 * k, 0.18, 'sine', 0.12, 0.05); noise(0.15, 0.12, 5000, 9000, 0.02, 'highpass'); },
+  chime(){ [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.45, 'sine', 0.24, i * 0.08)); },
+  combo(n){ [0, 4, 7, 12].forEach((s, i) => tone(523 * Math.pow(2, (s + Math.min(n, 48) / 8) / 12), 0.2, 'triangle', 0.15, i * 0.05)); },
+  /* FIRE: a loop for the whole FIRE time - crackle every 0.1 s + a bass hit on every beat of the song (scheduled from the song clock) */
+  fire(beats){ noise(2.8, 0.30, 400, 2600); for (let i = 0; i < 26; i++) noise(0.05, 0.12 + 0.1 * Math.random(), 2500, 1200, i * 0.1); for (const w of beats) tone(70, 0.25, 'sine', 0.5, w, 0.5); },
   card(){ tone(523, 0.08, 'triangle', 0.15); tone(784, 0.12, 'triangle', 0.15, 0.08); },
 };
 
@@ -359,7 +461,7 @@ function drawFx(){
 function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = fx.clientWidth, H = fx.clientHeight, now = performance.now() / 1000;
   for (let i = 0; i < n; i++){ const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 380, g = () => (Math.random() + Math.random() + Math.random() - 1.5);
     SPARKS.push({ x: (at ? at[0] : W / 2) + g() * 30, y: (at ? at[1] : H * 0.4) + g() * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 200, r: 3 + Math.random() * 5, hue: hues[i % hues.length], life: 0.45 + Math.random() * 0.35, t0: now }); } }
-function camMode(m){ const b = $('camBox'); b.className = m || ''; }
+function camMode(m){ const b = $('camBox'); b.className = m || ''; for (const k of ['left', 'top', 'width', 'height']) b.style[k] = ''; if (m === 'pip' && LAY) px(b, LAY.cam); }
 
 /* ── BODY CHECK ── */
 let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null, hint: null, since: 0 }, checkDone = null;
@@ -402,7 +504,9 @@ function checkFrame(f, t){
 /* ── INTRO (baked) with the giant move cards on her words ── */
 async function runIntro(){
   camMode(''); $('checkUi').classList.remove('on'); show('sIntro'); $('ctl').classList.add('on');
-  const v = $('introV'); v.currentTime = 0; v.muted = false; await v.play();
+  placeCard();
+  const v = $('introV'); v.currentTime = 0; introGain.gain.value = 1;
+  if (!await startSound(v, 'intro')){ v.muted = true; await v.play().catch(() => {}); }   // fix 2: refused = the red banner, the intro still runs (muted)
   let ci = 0;
   await new Promise(ok => { const tick = () => { if (window.__e2.screen !== 'sIntro') return ok();
       const c = INTRO.cards[ci]; if (c && v.currentTime >= c.at){ showCard(c.move, c.word, true); log('intro-card', c.word + ' @' + v.currentTime.toFixed(2)); ci++; }
@@ -420,15 +524,85 @@ function showCard(move, word, now = false){ const c = $('card'); c.innerHTML = `
   if (now){ void c.offsetWidth; c.classList.add('now'); } SFX.card(); }
 function hideCard(){ $('card').classList.remove('in', 'now'); }
 
-/* ── 3-2-1 (clock: AudioContext time) ── */
-const SONG_CLEAR_S = 0.9, SONG_FADE_S = 1.2;   // measured on media/nova-dance-along.mp4: grey at 0 s, faded in by ~0.6 s; the still stays to 1.2 s (Run A: at 0.7 s the shown frame was still pale)
-async function countdown(){ const c = $('count'), v = music();
-  /* her first frame is painted BEFORE the screen shows (the recording of 2026-12-06 showed a grey panel under "3") */
-  v.currentTime = SONG_CLEAR_S; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
-  const hc = $('novaHold'); hc.width = v.videoWidth || 1280; hc.height = v.videoHeight || 720; hc.getContext('2d').drawImage(v, 0, 0, hc.width, hc.height); hc.style.opacity = 1; hc.classList.add('on');
-  c.classList.add('on'); show('sDance'); camMode('pip');
-  for (const n of [3, 2, 1, 0]){ c.textContent = n || 'GO!'; SFX.count(n); log('count', n || 'GO'); const t = AC.currentTime + (n ? 0.75 : 0.5); await new Promise(ok => { const w = () => AC.currentTime >= t ? ok() : requestAnimationFrame(w); w(); }); }
-  c.classList.remove('on'); }
+/* ── LAYOUT v2 (fix 4): every rectangle from the window size; the layout test in test/energy2_test.mjs runs this same function
+   (exported on window.__e2.layout) at 1920x1080, 1884x922 (Refael's), 1440x900, 1366x768, 1280x720. ── */
+const VID_AR = 16 / 9, CAM_W = 0.30;   // the song video is 1280x720; the camera column = 30 % of the width (brief: 28-32 %)
+function computeLayout(W, H, camAR = 4 / 3){
+  const m = Math.round(Math.max(12, Math.min(W, H) * 0.022)), gap = Math.round(m * 0.8);
+  const colW = Math.round(W * CAM_W), colX = W - m - colW;
+  let camW = colW, camH = Math.round(camW / camAR);
+  if (camH > H * 0.6){ camH = Math.round(H * 0.6); camW = Math.round(camH * camAR); }
+  const cam = { x: W - m - camW, y: H - m - camH, w: camW, h: camH };
+  const barH = Math.round(Math.max(40, Math.min(90, H * 0.075)));
+  const leftW = colX - gap - m, vw = Math.floor(Math.min(leftW, (H - 2 * m - gap - barH) * VID_AR)), vh = Math.round(vw / VID_AR);
+  const blockH = vh + gap + barH, vy = Math.max(m, Math.round((H - blockH) / 2)), vx = m + Math.round((leftW - vw) / 2);
+  const video = { x: vx, y: vy, w: vw, h: vh }, bar = { x: vx, y: vy + vh + gap, w: vw, h: barH };
+  /* the column above the camera: stars, chips, the move card (with room for the stars' pop x1.2 and the card's flash x1.15) */
+  const topH = cam.y - gap - m, starS = Math.round(Math.min(colW / 3.8, topH * 0.32)), pad = Math.round(starS * 0.12);
+  const stars = { x: colX, y: m + pad, w: colW, h: starS, s: starS };
+  const chipF = Math.round(Math.max(14, Math.min(24, colW * 0.04))), chips = { x: colX, y: stars.y + starS + pad + gap * 0.5, w: colW, h: Math.round(chipF * 2.4) };
+  const cardTop = chips.y + chips.h + gap, cardH = Math.max(40, cam.y - gap - cardTop);
+  const card = { cx: colX + colW / 2, cy: cardTop + cardH / 2, maxW: Math.round(colW / 1.15), maxH: Math.round(cardH / 1.15), font: Math.round(Math.min(cardH * 0.36, colW * 0.11)) };
+  return { W, H, m, gap, video, bar, cam, stars, chips, card, chipF, colX, colW };
+}
+let LAY = null;
+function px(el, r){ Object.assign(el.style, { left: r.x + 'px', top: r.y + 'px', width: r.w + 'px', height: r.h + 'px' }); }
+function layoutDance(){
+  const camAR = (pose.S.w && pose.S.h) ? pose.S.w / pose.S.h : 4 / 3;
+  const L = LAY = computeLayout(innerWidth, innerHeight, camAR), R = document.documentElement.style;
+  px($('nova'), L.video); px($('meter'), L.bar); $('meter').style.setProperty('--bh', L.bar.h + 'px');
+  px($('stars'), L.stars); for (const s of $('stars').children){ s.style.width = s.style.height = L.stars.s + 'px'; s.style.margin = `0 ${Math.round(L.stars.s * 0.08)}px`; }
+  px($('chips'), L.chips); R.setProperty('--chipF', L.chipF + 'px');
+  if ($('camBox').classList.contains('pip')) px($('camBox'), L.cam);
+  const cx = L.cam.x + L.cam.w / 2, cy = L.cam.y + L.cam.h * 0.5;
+  for (const id of ['pop', 'fireWord']) Object.assign($(id).style, { left: cx + 'px', top: cy + 'px' });
+  R.setProperty('--popF', Math.round(L.cam.w * 0.12) + 'px'); R.setProperty('--fireF', Math.round(L.cam.w * 0.24) + 'px');
+  R.setProperty('--comboF', Math.round(Math.max(20, L.cam.w * 0.065)) + 'px');
+  Object.assign($('lost').style, { left: cx + 'px', top: (L.cam.y + L.cam.h * 0.78) + 'px' });
+  Object.assign($('count').style, { left: L.video.x + 'px', top: L.video.y + 'px', width: L.video.w + 'px', height: L.video.h + 'px' }); R.setProperty('--countF', Math.round(L.video.h * 0.62) + 'px');
+  Object.assign($('ready').style, { left: (L.video.x + L.video.w / 2) + 'px', top: (L.video.y + L.video.h * 0.5) + 'px' }); R.setProperty('--readyF', Math.round(L.video.w * 0.075) + 'px');
+  placeCard();
+  for (const t of $('meter').querySelectorAll('.tick')) t.remove();
+  const tk = document.createElement('div'); tk.className = 'tick'; tk.style.left = (SC.goldLevel * 100) + '%'; $('meter').appendChild(tk);   // the gold line (stars v2: gold = level 0.5)
+  return L;
+}
+/* the move card: in the dance = the right column; in the intro = big, bottom-centre over her video */
+function placeCard(){ const c = $('card'), L = LAY;
+  if (window.__e2.screen === 'sIntro' || !L){ Object.assign(c.style, { left: '50%', top: 'auto', bottom: '6vh', maxWidth: '70vw', translate: '-50% 0' }); document.documentElement.style.setProperty('--cardF', 'clamp(48px,8vw,130px)'); return; }
+  Object.assign(c.style, { left: L.card.cx + 'px', top: L.card.cy + 'px', bottom: 'auto', maxWidth: L.card.maxW + 'px', maxHeight: L.card.maxH + 'px', translate: '-50% -50%' });
+  document.documentElement.style.setProperty('--cardF', L.card.font + 'px'); }
+addEventListener('resize', () => { if (window.__e2.screen === 'sDance') layoutDance(); });
+window.__e2.layout = computeLayout;
+/* the blurred copy of her video behind everything (8 fps is plenty for a blur) */
+let bgAt = 0; function drawBg(){ const n = performance.now(); if (n - bgAt < 125) return; bgAt = n; const v = music(); if (v.readyState >= 2) $('bg').getContext('2d').drawImage(v, 0, 0, 64, 36); }
+
+/* ── LEAD-IN (fix 3, 2026-12-06: Refael "no prep intro to the music and the dance" - before: 3 synth beeps on a still frame,
+   then the song from 0 s = 22 s of its quiet warm-up before anything happened). Now the dance starts ON the music:
+   the song starts at LEAD.from (its last warm-up phrase), the stage dim + "GET READY!" + her line r_ready, then a big
+   4 - 3 - 2 - 1 on the song's own pulse, and "DANCE!" on the drop where the meter starts - the stage lights up.
+   MEASURED on media/nova-dance-along.mp4 (2026-12-06, energy onsets, 5 ms hops): the warm-up has a dip to -44 dB at 14-15 s
+   and a pulse every 0.794 s from 15.52 s (onsets 15.52 16.35 17.16 17.95 18.66 19.55 20.32 21.03 21.87; a straight-line fit
+   is within 0.06 s of each); the drop (+25 dB rise) is at 21.87 s, the meter part starts at 22 s (SONG.meterFrom).
+   So: song from 15.5 s, count 4 3 2 1 at 18.70 19.49 20.29 21.08, DANCE! at 21.87 - all read off the song clock (clock law). */
+const LEAD = { from: 15.5, count: [18.70, 19.49, 20.29, 21.08], go: 21.87, readyAt: 15.7 };
+async function leadIn(){
+  const v = music(), c = $('count');
+  v.currentTime = LEAD.from; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
+  show('sDance'); camMode('pip'); document.body.classList.add('lead'); layoutDance(); drawBg();
+  songGain.gain.value = 1;
+  if (!await startSound(v, 'music')){ v.muted = true; await v.play().catch(() => {}); }   // the banner is up; the dance still runs on the video clock
+  log('song-start', { from: LEAD.from, perf: +(performance.now() / 1000).toFixed(3), audio: audioState() });
+  let said = false, k = 0;
+  await new Promise(ok => { const w = () => {
+    if (PAUSED) return requestAnimationFrame(w);
+    const t = v.currentTime; window.__e2.songT = t; drawBg();
+    if (!said && t >= LEAD.readyAt){ said = true; sayLine('r_ready', 'lead-in'); }
+    if (k < 4 && t >= LEAD.count[k]){ const n = 4 - k; c.innerHTML = `<span>${n}</span>`; c.className = 'on'; SFX.count(n); log('count', { n, songT: +t.toFixed(2) }); k++; }
+    if (k === 4 && t >= LEAD.go){ k++; c.innerHTML = '<span>DANCE!</span>'; c.className = 'on go'; SFX.count(0); log('count', { n: 'DANCE', songT: +t.toFixed(2) });
+      document.body.classList.remove('lead'); document.body.classList.add('lit'); const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+      burst(120, null, [42, 30, 50, 300]); setTimeout(() => { c.className = ''; document.body.classList.remove('lit'); }, 1100); return ok(); }
+    requestAnimationFrame(w); }; w(); });
+}
 
 /* ── THE DANCE ── */
 let G = null;
@@ -438,19 +612,18 @@ function mkStars(el, n = 3){ el.innerHTML = ''; for (let i = 0; i < n; i++){ con
 async function runDance(){
   const A = () => (pose.S.h || 480) / (pose.S.w || 640);
   G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode }), moves: createMoves(closeMode), react: createReactions(), lane: createWordLane(), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
-    starEls: mkStars($('stars')), starsDone: 0, card: 0, cardShown: -1, lastSongT: null, wasPaused: false, peakTier: 0, saidTier: {}, fireUntil: 0, ended: false, firstCardSaid: false };
+    starEls: mkStars($('stars')), starsDone: 0, card: 0, cardShown: -1, lastSongT: null, wasPaused: false, peakTier: 0, saidTier: {}, fireUntil: 0, ended: false, firstCardSaid: false, combo: 0, bestCombo: 0, beatI: null };
   const cal = G.score.setCalm(calmSamples.length >= 3 ? calmSamples : closeMode ? calmUpper : []); G.moves.setBase(baseFrames, A());
   log('dance-start', { closeMode, calm: cal, full: G.score.S.full, standingU: G.moves.D.S.standing != null ? +G.moves.D.S.standing.toFixed(3) : null });
   $('cSwing').textContent = 'SWING'; $('cLow').textContent = 'LOW'; $('cSky').textContent = 'SKY'; $('cJump').style.display = 'none';   // no bare zero (LAWS.md law-endings); JUMP shows once there is one
-  await countdown();
-  const v = music(); v.currentTime = 0; v.volume = 1; v.muted = false; await v.play(); log('song-start', { perf: +(performance.now() / 1000).toFixed(3) });
+  $('combo').classList.remove('on');
+  await leadIn();
   return new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
 }
 function danceFrame(f, t){
   if (!G || G.ended || PAUSED) return;
   const v = music(), songT = v.currentTime, A = (pose.S.h || 480) / (pose.S.w || 640);
   if (G.lastSongT == null){ G.lastSongT = songT; return; }
-  if (songT >= SONG_FADE_S && $('novaHold').classList.contains('on')){ const h = $('novaHold'); h.style.opacity = 0; setTimeout(() => h.classList.remove('on'), 400); }
   const dt = Math.max(0, Math.min(0.5, songT - G.lastSongT)); G.lastSongT = songT;      // clock law: the song video is the clock
   const b = f ? bodyOf(f, A) : null, seen = !!b && (closeMode || !!(b.hc));
   const e = b ? G.E.feed(f, songT, A) : null;
@@ -460,11 +633,12 @@ function danceFrame(f, t){
     $('meter').classList.toggle('paused', k.paused); $('lost').classList.toggle('on', k.paused && songT - SONG.meterFrom > SC.lostS);
     if (G.wasPaused && !k.paused){ react('back', songT); } G.wasPaused = k.paused;
     if (k.fire){ fire(songT); }
+    comboBeat(songT, seen ? e : null);
     if (k.tierUp >= 2 && !G.saidTier[k.tierUp]){ G.saidTier[k.tierUp] = 1; react(k.tierUp === 2 ? 'gold' : 'energy', songT); }
     /* stars fill */
     const fill = G.score.starFill(); G.starEls.forEach((s, i) => s.style.setProperty('--p', fill[i]));
     const done = fill.filter(x => x >= 1).length;
-    if (done > G.starsDone){ G.starsDone = done; const s = G.starEls[done - 1]; s.classList.remove('done'); void s.offsetWidth; s.classList.add('done'); SFX.chime(); if (done > 1) react('star', songT); log('star', { n: done, effort: +G.score.effort().toFixed(3), songT: +songT.toFixed(1) }); }
+    if (done > G.starsDone){ G.starsDone = done; flyStar(done - 1); if (done > 1) react('star', songT); log('star', { n: done, effort: +G.score.effort().toFixed(3), songT: +songT.toFixed(1) }); }
   }
   for (const ev of evs){
     if (songT < SONG.meterFrom - 2 || songT > SONG.meterTo) continue;
@@ -477,26 +651,60 @@ function danceFrame(f, t){
     if (!react(ev.move === 'jump' ? 'jump' : withNova ? 'together' : ev.move, songT) && withNova) react(ev.move, songT);   // "together" resting -> the move's own line
   }
 }
+/* COMBO on the beat (fix 5 "alive"): on every beat of the song grid (CUE: 99.4 BPM from 0.51 s) the child counts as moving if
+   the energy is at least a quarter of the way from standing to full effort: full body 0.45 + 0.25 x (2.0 - 0.45) = 0.84 sw/s,
+   close mode 0.3 + 0.25 x (1.5 - 0.3) = 0.60 sw/s [CLI-FILL; the floors/fulls are the cited star numbers SC/CLOSE - standing
+   sway p50 0.45 stays under, the test girl p50 1.58 is far over]. Moving = combo +1 (the badge pulses ON the beat); a still
+   beat = the badge just goes away (no word, never negative). Milestones 8 / 16 / 32 / 64 = the big word + sound + sparks + her
+   "Yes! On the beat!" (rate-limited with every other line). */
+const COMBO = { q: 0.25, marks: [8, 16, 32, 64] };
+function comboBeat(songT, e){
+  const bi = Math.floor((songT - CUE.beat0) / beatS); if (G.beatI === bi) return; const first = G.beatI == null; G.beatI = bi; if (first) return;
+  const P = closeMode ? CLOSE : SC, thr = P.effFloor + COMBO.q * (P.effFull - P.effFloor), cb = $('combo');
+  if (e != null && e >= thr){ G.combo++; G.bestCombo = Math.max(G.bestCombo, G.combo);
+    if (G.combo >= 2){ cb.textContent = `×${G.combo}`; cb.classList.add('on'); cb.classList.remove('beat'); void cb.offsetWidth; cb.classList.add('beat'); }
+    if (COMBO.marks.includes(G.combo)){ const p = $('pop');
+      if (G.lane.ask('pop', performance.now() / 1000)){ p.firstChild.textContent = `COMBO ×${G.combo}!`; p.classList.add('big'); p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); }
+      SFX.combo(G.combo); burst(70 + G.combo, [fx.clientWidth / 2, fx.clientHeight * 0.4], [42, 50, 300, 190]); react('combo', songT); log('combo', { n: G.combo, songT: +songT.toFixed(2) }); } }
+  else { if (G.combo >= 8) log('combo-end', { n: G.combo, songT: +songT.toFixed(2) }); G.combo = 0; cb.classList.remove('on'); }
+}
+/* a finished star flies from the middle of the screen into its place, then lands with the chime (fix 5) */
+function flyStar(i){ const s = G.starEls[i], r = s.getBoundingClientRect(), f = $('flyStar'), big = Math.min(innerWidth, innerHeight) * 0.35;
+  f.innerHTML = starSvg(); f.querySelector('.fill')?.style.setProperty('--p', 1); Object.assign(f.style, { display: 'block', width: big + 'px', height: big + 'px', transition: 'none',
+    left: (innerWidth * 0.4 - big / 2) + 'px', top: (innerHeight * 0.45 - big / 2) + 'px', opacity: 1, transform: 'scale(.3) rotate(-30deg)' });
+  for (const svg of f.querySelectorAll('svg')) Object.assign(svg.style, { position: 'absolute', inset: 0, width: '100%', height: '100%' });
+  SFX.count(1); void f.offsetWidth;
+  f.style.transition = 'transform .35s cubic-bezier(.2,1.6,.4,1)'; f.style.transform = 'scale(1) rotate(0)';
+  setTimeout(() => { f.style.transition = 'left .45s ease-in, top .45s ease-in, width .45s ease-in, height .45s ease-in';
+    Object.assign(f.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' }); }, 600);
+  setTimeout(() => { f.style.display = 'none'; s.style.setProperty('--p', 1); s.classList.remove('done'); void s.offsetWidth; s.classList.add('done'); SFX.chime();
+    burst(60, null, [42, 50, 55]); }, 1080); }
 function react(kind, songT){ const k = G.react.offer(kind, songT); if (k) sayLine(k, `react ${kind} @${songT.toFixed(1)}`); return k; }
 function bonusPop(move, withNova, big = false){
   /* fix 1: the bonus word shares ONE lane (over the child) with FIRE - during FIRE it is not drawn, the chip + sparks still are */
   const p = $('pop');
   if (G.lane.ask('pop', performance.now() / 1000)){ p.firstChild.textContent = (withNova ? '✨ ' : '') + LABEL[move] + '!'; p.classList.toggle('big', big); p.classList.remove('on'); void p.offsetWidth; p.classList.add('on'); }
   const chip = { swing: 'cSwing', low: 'cLow', sky: 'cSky', jump: 'cJump' }[move]; $(chip).style.display = ''; $(chip).textContent = `${LABEL[move].replace('GO ', '')} ×${G.counts[move]}`; $(chip).classList.remove('pop'); void $(chip).offsetWidth; $(chip).classList.add('pop');
-  SFX.tick(G.streak); const W = fx.clientWidth, H = fx.clientHeight; burst(big ? 110 : withNova ? 60 : 36, [W / 2, H * 0.35], big ? [42, 50, 190, 300] : undefined);
+  SFX.tick(G.streak); const W = fx.clientWidth, H = fx.clientHeight; burst(big ? 160 : withNova ? 100 : 70, [W / 2, H * 0.35], big ? [42, 50, 190, 300] : undefined);
+  const cb = $('camBox'); cb.animate([{ transform: 'scale(1.035)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });   // the picture itself bumps (impact)
   if (big) SFX.chime();
 }
 function fire(songT){
   G.lane.ask('fire', performance.now() / 1000); $('pop').classList.remove('on');   // fix 1: FIRE takes the lane; a bonus word on screen goes
   document.body.classList.remove('fire'); void document.body.offsetWidth;
-  document.body.classList.add('fire'); G.fireUntil = songT + 2.6; SFX.fire(); burst(90, null, [20, 32, 45, 55]); log('FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) });
+  document.body.classList.add('fire'); G.fireUntil = songT + 2.6;
+  const beats = []; for (let b = CUE.beat0 + Math.ceil((songT - CUE.beat0) / beatS) * beatS; b < songT + 2.6; b += beatS) beats.push(b - songT);   // the FIRE loop's bass hits ON the song's beats
+  SFX.fire(beats); burst(140, null, [20, 32, 45, 55]); log('FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) });
   react('fire', songT);
 }
 function danceLoop(){
   if (!G || G.ended) return;
   const v = music(), songT = v.currentTime; window.__e2.songT = songT;
   /* the meter, the PiP glow */
-  const lvl = G.score.S.level; $('meterFill').style.height = (lvl * 100) + '%'; glowLevel = lvl; $('camBox').style.setProperty('--lvl', lvl.toFixed(2));
+  const lvl = G.score.S.level; $('meterFill').style.width = (lvl * 100) + '%'; glowLevel = lvl; $('camBox').style.setProperty('--lvl', lvl.toFixed(2));
+  $('meterFlame').style.left = Math.max(4, lvl * 100) + '%'; drawBg();
+  /* the meter pulses ON the beat (clock = the song): the first 15 % of every beat */
+  const bph = ((songT - CUE.beat0) / beatS) % 1; $('meter').classList.toggle('beat', songT >= SONG.meterFrom && bph >= 0 && bph < 0.15);
   /* FIRE: screen pulse on the beat (clock = the song) */
   if (document.body.classList.contains('fire')){ const ph = ((songT - CUE.beat0) / beatS) % 1; $('pulse').classList.toggle('beat', ph < 0.25); if (songT > G.fireUntil) document.body.classList.remove('fire'); }
   /* move cards: slide in 2 beats before her move, NOW flash on it, gone 1.5 s after [CLI-FILL 1.5 s] */
@@ -510,7 +718,7 @@ function danceLoop(){
   if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); log('dance-end', danceSummary()); return G.done(); }
   requestAnimationFrame(danceLoop);
 }
-function danceSummary(){ return { stars: G.score.stars(), effort: +G.score.effort().toFixed(3), share: +G.score.share().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, calm: +G.score.S.calm.toFixed(2), full: +G.score.S.full.toFixed(2), raised: G.score.S.raised, pausedS: +G.score.S.pausedS.toFixed(1), closeMode, said: G.react.S.said.length }; }
+function danceSummary(){ return { bestCombo: G.bestCombo, stars: G.score.stars(), effort: +G.score.effort().toFixed(3), share: +G.score.share().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, calm: +G.score.S.calm.toFixed(2), full: +G.score.S.full.toFixed(2), raised: G.score.S.raised, pausedS: +G.score.S.pausedS.toFixed(1), closeMode, said: G.react.S.said.length }; }
 
 /* ── OUTRO (baked, by stars) + RESULT ── */
 async function runOutro(){
@@ -528,7 +736,7 @@ function showResult(stars){
   for (const m of ['swing', 'low', 'sky', 'jump']) if (G.counts[m]) F.push(`${LABEL[m]} ×${G.counts[m]}`);
   if (G.withNova) F.push(`✨ with Nova ×${G.withNova}`);
   $('resFacts').innerHTML = F.map(x => `<span>${x}</span>`).join('');   // only true facts; nothing shown is a zero (law-endings)
-  log('result', danceSummary());
+  log('result', danceSummary()); SL.end('result');
 }
 
 /* ── PAUSE / QUIT / TAB SWITCH (plan 10 #9) ── */
@@ -537,7 +745,7 @@ function pause(why){ if (PAUSED || !['sIntro', 'sDance'].includes(window.__e2.sc
   $('introV').pause(); music().pause(); try { lineSrc?.stop(); } catch {} AC.suspend(); log('pause', why); }
 function resume(){ if (!PAUSED) return; PAUSED = false; $('pauseOv').classList.remove('on'); AC.resume();
   if (window.__e2.screen === 'sIntro') $('introV').play(); else { G.lastSongT = null; music().play(); } log('resume'); }
-function quit(){ log('quit', window.__e2.screen); location.href = location.pathname + location.search.replace(/([?&])autoplay=1&?/, '$1'); }
+function quit(){ log('quit', window.__e2.screen); SL.end('quit'); location.href = location.pathname + location.search.replace(/([?&])autoplay=1&?/, '$1'); }
 $('bPause').onclick = () => pause('button'); $('resume').onclick = resume; $('bQuit').onclick = quit; $('quit2').onclick = quit;
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause('tab hidden'); });
 
@@ -546,7 +754,7 @@ let poseStarted = false;
 function onPose(f, t){ lastFrame = f; lastFrameT = performance.now() / 1000; if (checkDone) checkFrame(f, t); else danceFrame(f, t); }
 function renderLoop(){ drawFx(); requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
 async function play(){
-  $('play').disabled = true; await AC.resume(); log('play', 'tap');
+  $('play').disabled = true; const r = unlockAudio(); log('play', { tap: true, audio: audioState() }); await r;   // fix 2: inside the tap, before any await
   try { await pose.open(cam); log('camera', { perf: +(performance.now() / 1000).toFixed(3), w: pose.S.w, h: pose.S.h }); }
   catch (e){ log('camera-denied', e?.name || String(e)); $('deniedWhy').textContent = '(' + (e?.name || e) + ')';
     if (/NotFound|Overconstrained/.test(e?.name || '')) document.querySelector('#sDenied p').firstChild.textContent = 'No camera was found. Use a laptop or tablet with a camera, or plug one in, then tap '; show('sDenied'); return; }
@@ -557,6 +765,7 @@ async function play(){
   await runOutro();
 }
 $('play').onclick = play; $('retry').onclick = () => { show('sStart'); play(); };
+window.__e2.audioState = audioState;
 $('home1').onclick = $('home2').onclick = () => quit();
 $('again').onclick = async () => { pose.close(); poseStarted = false; show('sStart'); play(); };
 preload().then(() => { if (Q.get('autoplay') === '1' && READY && $('ok').checked) play(); });

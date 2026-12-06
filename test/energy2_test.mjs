@@ -124,7 +124,7 @@ check(starsFor(0, 0) === 1 && starsFor(0.05, 3) === 1 && starsFor(0.07, 0) === 2
 console.log('\n6. BAKED LINES');
 const VJ = JSON.parse(readFileSync(new URL('../audio/energy2/voice.json', import.meta.url)));
 { const L = JSON.parse(readFileSync(new URL(`../audio/energy2/${VJ.default}/lines.json`, import.meta.url)));
-  const need = ['intro', 'outro_1', 'outro_2', 'outro_3', 'bc_step_back', 'bc_closer', 'bc_found', 'bc_close_mode', 'r_swing', 'r_low', 'r_sky', 'r_fire', 'r_star', 'r_back', 'r_together', 'r_gold', 'r_energy', 'r_nextmove', 'r_jump'];
+  const need = ['intro', 'outro_1', 'outro_2', 'outro_3', 'bc_step_back', 'bc_closer', 'bc_found', 'bc_close_mode', 'r_swing', 'r_low', 'r_sky', 'r_fire', 'r_star', 'r_back', 'r_together', 'r_gold', 'r_energy', 'r_nextmove', 'r_jump', 'r_ready', 'r_combo'];
   check(need.every(k => L.lines[k]?.words_ok), `voice ${L.voice}: ${need.length} lines present, each transcribed back word for word`);
   const bad = /\b(no|wrong|bad|didn'?t|missed|fail|try again)\b/i; check(Object.values(L.lines).every(l => !bad.test(l.text)), 'no negative words in any line'); }
 
@@ -189,43 +189,63 @@ console.log('\n8. BIG WORDS - FIRE never collides with a card or a bonus word');
 { const page = readFileSync(new URL('../beta/energy2.html', import.meta.url), 'utf8');
   check(/G\.lane\.ask\('pop'/.test(page) && /G\.lane\.ask\('fire'/.test(page), 'the page asks the lane before drawing a bonus word or FIRE');
   check(/^\s*baseFrames = \[\]; closeMode = false;/m.test(page), 'fix 7: "Play again" resets close mode + the body-check frames (the reset was inside a comment)');
-  check(/SONG_CLEAR_S = 0\.9/.test(page) && /novaHold/.test(page), 'fix 7: the 3-2-1 shows a clear still of the dancers, not the song\'s grey first frame');
-  check(/checkSaid\.since >= 0\.8|t - checkSaid\.since >= 0\.8/.test(page), 'fix 7: the body-check voice waits until the request holds 0.8 s');
-  /* the layout at 4 screens: the card (bottom-left) vs the word lane (FIRE / bonus word at their biggest) vs the stars and chips */
+  check(/const LEAD = \{ from: 15\.5, count: \[18\.70, 19\.49, 20\.29, 21\.08\], go: 21\.87/.test(page) && !/novaHold/.test(page), 'fix 3: the lead-in = the song from 15.5 s, 4-3-2-1 on its measured pulse, DANCE! on the drop (21.87 s) - no beeps on a still frame');
+  check(/function checkSaid|checkSaid\.since >= 0\.8|t - checkSaid\.since >= 0\.8/.test(page), 'fix 7: the body-check voice waits until the request holds 0.8 s');
+  /* LAYOUT v2 (2026-12-06 fix pass, Refael's 1884x922 screenshot): the page's own computeLayout() + layoutDance() run in Chrome
+     on the real CSS + font at 5 sizes x 2 camera shapes */
   let chromium = null; const { createRequire } = await import('node:module'); const req = createRequire(import.meta.url);
   for (const p of ['playwright-core', '/opt/npm-tools/node_modules/playwright-core', '/opt/node-tools/node_modules/playwright-core']) { try { ({ chromium } = req(p)); break; } catch {} }
   check(!!chromium, 'playwright-core found for the layout check (no silent skip)');
+  const fnSrc = name => { const i = page.indexOf('function ' + name + '('); if (i < 0) return ''; let d = 0, j = page.indexOf('{', i); for (let k = j; k < page.length; k++){ if (page[k] === '{') d++; else if (page[k] === '}' && !--d) return page.slice(i, k + 1); } return ''; };
+  const SRC = ['const VID_AR = 16 / 9, CAM_W = 0.30; let LAY = null;', fnSrc('computeLayout'), fnSrc('px'), fnSrc('layoutDance'), fnSrc('placeCard')].join('\n');
+  check(SRC.includes('function layoutDance') && SRC.includes('function computeLayout'), 'the layout functions are found in the page');
   if (chromium){
     const html = page.replace(/<script type="module">[\s\S]*?<\/script>/, '');            // the layout only - no camera, no loading
     const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox'] });
-    for (const [w, h] of [[1280, 720], [1440, 900], [1366, 768], [1920, 1080], [1024, 768]]){
+    for (const [w, h] of [[1920, 1080], [1884, 922], [1440, 900], [1366, 768], [1280, 720], [1024, 768]]) for (const camAR of [4 / 3, 16 / 9]){
       const pg = await br.newPage({ viewport: { width: w, height: h } }); await pg.setContent(html, { waitUntil: 'load' });
       const fontOk = await pg.evaluate(async () => { await document.fonts.ready; await document.fonts.load('800 40px "Baloo 2"'); return document.fonts.check('800 40px "Baloo 2"'); });
-      if (w === 1280) check(fontOk, 'layout check uses the real font (Baloo 2 loaded)');
-      const R = await pg.evaluate(() => {
+      if (w === 1920 && camAR > 1.5) check(fontOk, 'layout check uses the real font (Baloo 2 loaded)');
+      const R = await pg.evaluate(([SRC, camAR]) => {
         const st = document.createElement('style'); st.textContent = '*{animation:none!important;transition:none!important}'; document.head.appendChild(st);
         document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === 'sDance')); document.getElementById('camBox').className = 'pip';
+        const sd = document.getElementById('stars'); for (let i = 0; i < 3; i++){ const s = document.createElement('div'); s.className = 'star'; sd.appendChild(s); }
+        window.__e2 = { screen: 'sDance' };
+        const f = new Function('$', 'pose', 'SC', 'innerWidth', 'innerHeight', SRC + '\nreturn layoutDance();');
+        const L = f(id => document.getElementById(id), { S: { w: camAR > 1.5 ? 1280 : 640, h: camAR > 1.5 ? 720 : 480 } }, { goldLevel: 0.5 }, innerWidth, innerHeight);
         const rect = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, grow = (r, k) => { const cx = (r.l + r.r) / 2, cy = (r.t + r.b) / 2, hw = (r.r - r.l) / 2 * k, hh = (r.b - r.t) / 2 * k; return { l: cx - hw, r: cx + hw, t: cy - hh, b: cy + hh }; };
-        const out = { cards: [] }; const c = document.getElementById('card');
-        c.classList.add('in'); for (const [p, wd] of [['low', 'GO LOW!'], ['swing', 'SWING!'], ['sky', 'SKY!']]){ c.innerHTML = `<svg class="pict" viewBox="0 0 100 100"></svg><div><span class="lbl">NEXT</span>${wd}</div>`; out.cards.push(grow(rect(c), 1.18)); }   /* nowFlash scales to 1.18 */
+        const out = { L, cards: [] }; const c = document.getElementById('card');
+        c.classList.add('in'); for (const wd of ['GO LOW!', 'SWING!', 'SKY!']){ c.innerHTML = `<svg class="pict" viewBox="0 0 100 100"></svg><div><span class="lbl">NEXT</span>${wd}</div>`; out.cards.push(grow(rect(c), 1.15)); }
         document.body.classList.add('fire'); out.fire = grow(rect(document.querySelector('#fireWord span')), 1.15);
-        const p = document.getElementById('pop'); p.classList.add('on', 'big'); p.firstChild.textContent = '✨ GO LOW!'; out.pop = grow(rect(p.firstChild), 1.15);
-        out.pip = rect(document.getElementById('camBox')); out.stars = rect(document.getElementById('stars')); out.chips = rect(document.getElementById('chips'));
-        document.getElementById('cJump').style.display = ''; out.chips = rect(document.getElementById('chips')); out.meter = rect(document.getElementById('meter'));
-        return out; });
-      const hit = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b, inside = (a, b, m = 0) => a.l >= b.l - m && a.r <= b.r + m && a.t >= b.t - m && a.b <= b.b + m;
-      const bad = [];
-      for (const c of R.cards){ if (hit(c, R.fire)) bad.push('card x FIRE'); if (hit(c, R.pop)) bad.push('card x bonus word'); if (hit(c, R.pip)) bad.push('card x child picture'); }
-      for (const [k, o] of [['FIRE', R.fire], ['bonus word', R.pop]]){ if (hit(o, R.stars)) bad.push(k + ' x stars'); if (hit(o, R.chips)) bad.push(k + ' x chips'); if (hit(o, R.meter)) bad.push(k + ' x meter'); }
-      check(!bad.length, `fix 1 layout ${w}x${h}: card / FIRE / bonus word / stars / chips / meter never overlap ${bad.length ? '(' + [...new Set(bad)].join(', ') + ')' : ''} (FIRE ${Math.round(R.fire.l)}-${Math.round(R.fire.r)}px, card right edge ${Math.round(Math.max(...R.cards.map(c => c.r)))}px, picture ${Math.round(R.pip.l)}px)`);
-      check(inside(R.fire, R.pip, 0.03 * w) && inside(R.pop, R.pip, 0.03 * w), `fix 1 layout ${w}x${h}: FIRE and the bonus word sit over the child's picture (FIRE ${['l', 't', 'r', 'b'].map(k => Math.round(R.fire[k])).join(',')} word ${['l', 't', 'r', 'b'].map(k => Math.round(R.pop[k])).join(',')} picture ${['l', 't', 'r', 'b'].map(k => Math.round(R.pip[k])).join(',')})`);
+        const p = document.getElementById('pop'); p.classList.add('on', 'big'); p.firstChild.textContent = 'COMBO ×16!'; out.pop = grow(rect(p.firstChild), 1.15);
+        out.cam = rect(document.getElementById('camBox')); out.video = rect(document.getElementById('nova')); out.meter = rect(document.getElementById('meter'));
+        const ss = [...document.querySelectorAll('#stars .star')].map(x => grow(rect(x), 1.2));   /* each star pops to x1.2 */
+        out.stars = { l: Math.min(...ss.map(r => r.l)), t: Math.min(...ss.map(r => r.t)), r: Math.max(...ss.map(r => r.r)), b: Math.max(...ss.map(r => r.b)) };
+        document.getElementById('cJump').style.display = ''; out.chips = rect(document.getElementById('chips'));
+        out.chipsScroll = document.getElementById('chips').scrollHeight <= document.getElementById('chips').clientHeight + 2;
+        out.count = rect(document.getElementById('count'));
+        return out; }, [SRC, camAR]);
+      const hit = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5, inside = (a, b, m = 0) => a.l >= b.l - m && a.r <= b.r + m && a.t >= b.t - m && a.b <= b.b + m;
+      const scr = { l: 0, t: 0, r: w, b: h }, bad = [], tag = `${w}x${h} cam ${camAR > 1.5 ? '16:9' : '4:3'}`;
+      const vw = R.video.r - R.video.l, vh = R.video.b - R.video.t;
+      if (Math.abs(vw / vh - 16 / 9) > 0.02) bad.push('video not 16:9 (cropped)');
+      for (const [k, o] of [['camera', R.cam], ['stars', R.stars], ['chips', R.chips], ['meter', R.meter], ...R.cards.map(c => ['card', c])]) if (hit(o, R.video)) bad.push(k + ' over Nova\'s video');
+      for (const [k, o] of [['video', R.video], ['camera', R.cam], ['stars (pop x1.2)', R.stars], ['chips', R.chips], ['meter', R.meter], ...R.cards.map(c => ['card (flash)', c])]) if (!inside(o, scr, -4)) bad.push(k + ' off screen / no margin');
+      for (const c of R.cards){ if (hit(c, R.cam)) bad.push('card x camera'); if (hit(c, R.chips)) bad.push('card x chips'); if (hit(c, R.stars)) bad.push('card x stars'); }
+      if (hit(R.stars, R.chips)) bad.push('stars x chips'); if (hit(R.chips, R.cam)) bad.push('chips x camera'); if (!R.chipsScroll) bad.push('chips wrap out of their row');
+      if (!inside(R.fire, R.cam, 0.02 * w) || !inside(R.pop, R.cam, 0.02 * w)) bad.push('FIRE / word not on the camera');
+      const camShare = (R.cam.r - R.cam.l) / w; if (camShare < 0.27 || camShare > 0.33) bad.push(`camera ${Math.round(camShare * 100)} % of the width`);
+      if (R.meter.b - R.meter.t < 40 || Math.abs((R.meter.r - R.meter.l) - vw) > 2) bad.push('energy bar thin or not as wide as the video');
+      if (bad.length && process.env.LAYDBG) console.log(JSON.stringify({ L: R.L, stars: R.stars, chips: R.chips, fire: R.fire, cam: R.cam, video: R.video, pop: R.pop }));
+      check(!bad.length, `layout v2 ${tag}: whole video ${Math.round(vw)}x${Math.round(vh)} (all 3 dancers), camera ${Math.round((R.cam.r - R.cam.l) / w * 100)} % bottom-right, bar ${Math.round(R.meter.b - R.meter.t)} px, nothing over a dancer, all on screen ${bad.length ? '- ' + [...new Set(bad)].join(', ') : ''}`);
       await pg.close(); }
     await br.close(); } }
 
 /* ── 9. VOICE SWAP (fix 6): a folder per voice, one word picks it, Valf stays the default ── */
 console.log('\n9. VOICE SWAP');
 { const { existsSync } = await import('node:fs'), fsu = p => new URL('../' + p, import.meta.url);
-  check(VJ.default === 'el_valf', `the default voice is still Valf (audio/energy2/voice.json default = ${VJ.default}; Refael has not picked)`);
+  check(VJ.default === 'oai_shimmer', `the default voice = OpenAI shimmer (Refael 2026-12-06: Valf "the ugliest voice"; shimmer = the voice he chose for Nova) - default ${VJ.default}`);
+  check(existsSync(fsu('audio/energy2/el_jessica/lines.json')) && existsSync(fsu('media/energy2-intro-el_jessica.mp4')), 'Jessica is built too (&voice=el_jessica)');
   const L = JSON.parse(readFileSync(fsu(`audio/energy2/${VJ.default}/lines.json`))), I = JSON.parse(readFileSync(fsu(`media/energy2-intro-${VJ.default}.json`)));
   check(Object.keys(L.lines).every(k => existsSync(fsu(`audio/energy2/${VJ.default}/${k}.mp3`))) && existsSync(fsu(`media/energy2-intro-${VJ.default}.mp4`)), `${VJ.default}: every line + its intro video are in its own folder`);
   const w = L.lines.intro.words, card = m => I.cards.find(c => c.move === m).at;   /* tools/energy2_media.sh: swing on "Swing", low +0.45 s pause, sky/go +0.75 s */
@@ -234,5 +254,19 @@ console.log('\n9. VOICE SWAP');
   const page = readFileSync(new URL('../beta/energy2.html', import.meta.url), 'utf8');
   check(/Q\.get\('voice'\)/.test(page) && /is not built/.test(page), 'the page takes &voice=<name>, and a voice that is not built is a red banner (no silent fallback)');
   for (const v of Object.keys(VJ.voices)) console.log(`  ${v.padEnd(12)} ${existsSync(fsu(`audio/energy2/${v}/lines.json`)) ? 'BUILT' : 'sample only'} - ${VJ.voices[v]}`); }
+
+/* ── 10. SESSION LOG (job 1, 2026-12-06): every game page saves its play log on the pod ── */
+console.log('\n10. SESSION LOG - every game page saves its play log on the pod (Nova\'s volume), during the play and at unload');
+{ for (const f of ['beta/energy2.html', 'beta/freeze4.html', 'beta/dance.html']){ const pg = readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+    check(/import \{ sessionLog \} from '\.\.\/shared\/session-log\.js'/.test(pg) && /(SL|SLOG)\.push\(e\)/.test(pg), `${f}: its own log() lines go to shared/session-log.js (no second log)`); }
+  const rt = readFileSync(new URL('../pod/rt_lk.py', import.meta.url), 'utf8');
+  check(/add_post\("\/slog\/\{sid\}", slog_post\)/.test(rt) && /NOVA_SESSIONS_DIR/.test(rt), 'pod/rt_lk.py: POST /slog/<sid> -> NOVA_SESSIONS_DIR/<date>/<game>-<sid>.jsonl + .summary.json');
+  const sh = readFileSync(new URL('../tools/pod/nova_final_pod.sh', import.meta.url), 'utf8'), np = readFileSync(new URL('../tools/pod/nova_play.py', import.meta.url), 'utf8');
+  check(/NOVA_SESSIONS_DIR=\$NF_VOLUME_DIR\/nova-sessions/.test(sh) && /ln -sfn \$NOVA_SESSIONS_DIR \$OUT\/sessions/.test(sh), 'the pod keeps them on Nova\'s network volume and shows them on :8099 /sessions/');
+  check(/_NS\.pull\(pid\)/.test(np) && /C\.terminate = terminate/.test(np), 'every terminate (nova_play.py terminate, nova_go.py kill_pod) pulls the sessions first');
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync('python3', [new URL('./session_log_test.py', import.meta.url).pathname], { encoding: 'utf8', timeout: 240000 });
+  for (const l of (r.stdout || '').split('\n').filter(l => /^\s+(ok|FAIL)/.test(l))) console.log('   ' + l.trim());
+  check(r.status === 0, `end to end (test/session_log_test.py: the real pod handler + Chrome, the tab closed mid-game) ${r.status === 0 ? 'ALL PASS' : 'FAILED: ' + (r.stderr || '').slice(-300)}`); }
 
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS'); process.exit(fails ? 1 : 0);
