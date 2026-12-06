@@ -74,3 +74,51 @@ Recording with sound: `~/Downloads/nova-energy-own-1206-pod-run.mp4` (mean -17.2
 - Her live answer comes ~3.5 s after the child stops (the brain split "Yes! I am ready!" into two turns and held its answer).
 - The child's 2 s pause between the intro lines and the demo cut; the close-up still shows a faint lighter square around her face.
 - Not played by a real child or on a real laptop/phone yet; star / combo thresholds unchanged (QUESTION, Energy Dance 2).
+
+## v2 - Refael's review (2026-12-06, "go solo"; plan approved by him before any change)
+| # | fix | what changed (file) | evidence |
+|---|---|---|---|
+| 1 | READY prompt, no false promise | "Aww, I'll go easy!" -> "Aww, okay! Just wiggle with me!" (`pod/rt_lk.py` LEAD_STEP READY) | commit 622e3cd |
+| 2 | fast yes | yes / yeah / yep / okay / ready (no no / not / don't / wait / later) in the child's words (kid-delta, else the full turn) -> her live answer dropped (`leadDrop`), her baked "Yesss! Let's dance!" (f_yes) on her tile as the music starts. Other words = her live answer as before. Logged `fast-yes` {wordsMs, lineMs, voiceMs} | offline 1884x922: voice 475 ms after the words |
+| 3 | effort by seen time | `createScore({effortBy:'seen'})` = effortS / max(30 s [CLI-FILL, Refael OK], seen s). OWN only; Energy Dance 2 unchanged | `test/energy2_test.mjs` section 5: danced all 0.613 3*, left at 60 s 0.583 3*, 8 s then gone 0.165 2*; ED2 song-average left at 60 s 0.191 2*. No existing expectation changed (ED2's default path untouched) |
+| 4 | light HUD | the dance shows her video, the child's camera, the meter, FIRE, her tile + a small move card. Stars only on the result; combo badge + COMBO word + move chips + move words gone (still logged) | contact sheets in `/home/claude/work/own2/` |
+| 5 | tile talks less | TALK_GAP_S 18; only FIRE (also during a card - her FIREs come on her moves), the first move seen (retried 6 s for a quiet moment), back in the picture | |
+| 6 | shorter intro, 1 move | hello -> SWING demo (27.5-29.6 s, her line over it) -> the child's turn -> "Yes! You got it!" cuts in the moment the camera sees it -> "Are you ready to dance?" -> the dance (3-2-1 from 19.1 s; no "I see you! Yay!", no "Get ready") ; GO LOW = a card in the dance. Logged `intro-time` | offline clean run 1884x922: 14.55 s body check -> DANCE! (16.3 s from Play) |
+| 7 | faster voice | 8 new lines `f_*` (`tools/energy_own_voice.py`): shorter text, a "talk FAST" style, best of 3 takes, inner pauses cut to 0.12 s, then a pitch-kept speed-up <= x1.2 if under 3 syl/s | syl/s (lines.json's own measure): hello 2.99, swing 2.98, got 3.26, ready 3.85, start 2.85, go 2.84, turn 2.17, yes 2.09 (v1 1.54-3.27, most < 2.5). Turn / yes are long cheer words ("swiiing", "yesss"): under 3 |
+| 8 | tile face >= 200 px | her face = 49 % of the SoulX picture -> the tile grows to >= 409 px while she talks; where it cannot (phones) = her idle face + her voice, no lip claim. Logged `tile-size`, `tile-talk` | 1884x922 185 -> 409 px (face 200); 1280x720 125 -> 409; 390x844 62 px, no lip claim |
+| 9 | fps | `fps` every second of the dance; < 10 fps for 2 s -> GO LOW hold 0.3 s (`FPS_RELAX`), back at >= 12 fps for 5 s | offline headless: median 9-10 fps -> relaxed |
+| 10 | energy2.html CLOSE import | added | commit eb049bf |
+| B | sharper still, no square | `tools/pod/assets/nova_face_ref_1120.png`: Real-ESRGAN x4plus_anime_6B x4 -> 1120 px, 80/20 with the original, her pink backdrop replaced by her wall's lavender (MediaPipe selfie mask) = the "lighter square" (the pink backdrop + the page's pink glow, both gone). Page: room plate `media/energy-own/room2.jpg` (the old wall crop had a dancer's head in it) | lipcheck pre: face 527 px, PASS |
+| B | bake | pads 0.15 s in and out (were 0.4 / 0.6), lines 1.1-2.7 s (no line long enough to split), `f_idle` separate (v1 bakes kept). RunPod 78yk5gsjsjy221, all 9 OK, 123 s | `media/energy-own/bake.json` |
+
+Polish (Refael: "professional, commercial kids'-game level"): turn banner = a pill above the child's camera ("YOUR TURN! / SWING!"),
+the listening chip beside her head, her face slightly grows while she talks, the card sits just above the child's camera, a
+portrait layout for phones (her video on top, meter, camera; close-up centred). The sound check no longer raises a false red
+banner on short or cut lines.
+
+### v2 lip gate (skill ditto-lips, `lipcheck.py --mode result --canvas 1280x720`, maya-lt tools) - NOT GOLD
+| | v1 (still 560 px, pads 0.4/0.6) | v2 (still 1120 px wall-matched, pads 0.15) |
+|---|---|---|
+| lips follow the voice (corr) | i_hello 0.33, i_swing 0.53*, g_swing 0.66*, i_ready 0.50* | f_hello 0.41, f_swing 0.67, f_turn 0.64, f_start 0.24; f_ready / f_yes / f_got / f_go too short for the tool (no corr / "no speech") |
+| open frames in silence (gate: 0) | i_swing 33/82, g_swing 2/31, i_ready 21/52 | f_turn 0/23 (pass), f_yes 3/9, f_ready 11/11, f_hello 12/29, f_swing 12/30, f_start 26/26 - mostly the first 0.16 s (SoulX starts mouth-open) |
+| core silence lip motion (<= 1.2) | i_hello 1.35 | f_turn 0.34, f_start 0.55, f_hello 1.04, f_swing 1.09 (ok); f_yes 1.29, f_ready 2.39 (FIX) |
+| face sharpness @300 px (>= 80) | 9 (FIX) | 26-37 (WARN) |
+| resolution | 512 (SoulX's own size) - FIX by the tool's rule (>= 720) | same: not fixable with SoulX-FlashHead |
+(* = v1 numbers from the first build doc above.) Verdict: **FIX FIRST on every line - the gold gate FAILS.** What is better:
+sharpness x3-4, corr up on the swing lines, the lighter square gone. What is not: the mouth is open in the first ~0.16 s of a line
+(the shorter pad shows it), and SoulX delivers 512 px. QUESTION for Refael: keep 0.15 s pads (faster) or go back to 0.4 s (mouth
+closed at the start)?
+
+### v2 pod runs (RunPod balance $9.45 >= $5 -> RunPod, docs/GPU-PROVIDERS.md; cap $1.50)
+| run | what | result |
+|---|---|---|
+| RunPod mac8r9hm74cp6u | bake skipped (the RunPod launcher does not pass NF_OWN_REBAKE; v1 bake.json present) | page refused: red banner "not baked" (no silent fallback). Fixed: bake when f_hello.mp4 is missing |
+| RunPod 78yk5gsjsjy221 | bake 9 lines OK in 123 s (pulled, committed) | proof: the page never loaded - a JS syntax error of mine (portrait tile) + audio/energy-own not deployed. Both fixed |
+| RunPod gnhr8ra4k1mwu2 | full proof, live brain + live face | **PASS**: GOT IT swing (30.65 s), kid "Yes, I am ready." -> fast yes, her live answer dropped, 5 live lines, live ending, 3 stars |
+Spend: balance 9.45 -> 9.07 = about $0.38 + a few cents of OpenAI TTS. Every pod: logs + sessions pulled, terminated by id,
+confirmed gone on 2 reads.
+Session log (gnhr8ra4k1mwu2, `energy-own-20261206-151706-la0bhx`): 322 lines, 0-170 s, ended "pagehide after end", screens check >
+sClose > sDance > sClose > sResult, audio_ok true, fps median 5.5 (the pod's Chrome, WASM) -> GO LOW hold relaxed, errors 0,
+3 stars, FIRE x3. intro-time 18.65 s from the body check (20.5 s from Play): the brain's transcript of "Yes" came 4.6 s after the
+listening opened (her fast yes then 0.22 s after the words). Target 15 s missed by the speech-to-text delay; offline (words at once)
+14.6 s. Recording with sound: `~/Downloads/nova-energy-own-v2-1206-pod-run.mp4` (166 s, mean -17.7 dB).
