@@ -44,7 +44,7 @@ const marks = [
   ['check-step-back', l => l.find(e => e.kind === 'check' && /"hint":"back"/.test(e.detail) && JSON.parse(e.detail).waited > 7), 0],
   ['check-done', l => l.find(e => e.kind === 'check-done'), 250], ['camera-denied', l => l.find(e => e.kind === 'camera-denied'), 600],
   ['intro', l => l.find(e => e.kind === 'screen' && e.detail === 'sIntro'), 1200], ['intro-card-swing', l => l.find(e => e.kind === 'intro-card' && /SWING/.test(e.detail)), 300],
-  ['intro-card-sky', l => l.find(e => e.kind === 'intro-card' && /SKY/.test(e.detail)), 300], ['countdown', l => l.find(e => e.kind === 'count' && e.detail === '2'), 150],
+  ['intro-card-sky', l => l.find(e => e.kind === 'intro-card' && /SKY/.test(e.detail)), 300], ['countdown', l => l.find(e => e.kind === 'count' && /"n":2/.test(e.detail)), 120], ['lead-dance', l => l.find(e => e.kind === 'count' && /DANCE/.test(e.detail)), 200],
   ['dance-warmup', l => l.find(e => e.kind === 'dance-start'), 9000], ['dance-card', l => l.find(e => e.kind === 'card'), 400], ['dance-card-now', l => { const c = l.find(e => e.kind === 'card'); return c && l.find(e => e.kind === 'bonus' || (e.t > c.t + 1.3)); }, 0],
   ['dance-bonus', l => l.find(e => e.kind === 'bonus'), 250], ['dance-star', l => l.find(e => e.kind === 'star'), 300], ['dance-fire', l => l.find(e => e.kind === 'FIRE'), 500],
   ['outro', l => l.find(e => e.kind === 'screen' && e.detail === 'sOutro'), 1200], ['result', l => l.find(e => e.kind === 'result'), 2500],

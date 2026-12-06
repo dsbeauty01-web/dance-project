@@ -62,7 +62,7 @@ def pull(pid, dest=None, quiet=False):
     try:
         top = _links(base)
         files += [f for f in top if re.fullmatch(r"(play-[0-9A-Za-z_-]+\.mp4|energy-proof[0-9A-Za-z_.-]*\.(mp4|png|log|json)|STAGES)", urllib.request.unquote(f))]
-        if "sessions/" in top: files += ["sessions/" + f for f in _walk(base, "sessions/")]
+        if "sessions/" in top: files += list(_walk(base, "sessions/"))   # _walk already returns "sessions/<day>/<file>"
         else: print(f"nova_sessions: {pid} has no sessions/ folder (an older build, or nothing was played)", flush=True)
     except Exception as e:
         print(f"nova_sessions: {pid} results server not readable: {str(e)[:120]}", flush=True); return 0, []

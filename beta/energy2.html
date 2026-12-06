@@ -156,11 +156,12 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 #count.on{display:flex}
 #count span{display:block;animation:countHit .7s cubic-bezier(.2,1.5,.4,1) forwards}
 #count.go span{color:var(--gold2);font-size:.62em;animation:countGo 1.1s cubic-bezier(.2,1.5,.4,1) forwards}
-@keyframes countHit{0%{opacity:0;transform:scale(1.9)}18%{opacity:1;transform:scale(.92)}35%{transform:scale(1.05)}100%{opacity:.0;transform:scale(1)}}
+@keyframes countHit{0%{opacity:0;transform:scale(1.9)}15%{opacity:1;transform:scale(.92)}30%{transform:scale(1.05)}75%{opacity:1;transform:scale(1)}100%{opacity:.15;transform:scale(.96)}}
 @keyframes countGo{0%{opacity:0;transform:scale(.4) rotate(-6deg)}20%{opacity:1;transform:scale(1.2) rotate(3deg)}45%{transform:scale(1)}85%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
 #ready{position:fixed;z-index:19;display:none;pointer-events:none;font:800 var(--readyF,64px)/1 var(--disp);color:#fff;letter-spacing:.06em;text-shadow:0 0 30px var(--purple),0 6px 0 #3a1d7a;
   transform:translate(-50%,-50%);animation:breathe 1.2s ease-in-out infinite}
 body.lead #ready{display:block}
+body.counting #ready{display:none}
 #flash{position:fixed;inset:0;z-index:18;pointer-events:none;background:radial-gradient(circle at 40% 45%,rgba(255,241,184,.85),rgba(255,200,61,.35) 40%,transparent 70%);opacity:0}
 #flash.on{animation:flashOut .8s ease-out}
 @keyframes flashOut{0%{opacity:1}100%{opacity:0}}
@@ -540,7 +541,7 @@ function computeLayout(W, H, camAR = 4 / 3){
   /* the column above the camera: stars, chips, the move card (with room for the stars' pop x1.2 and the card's flash x1.15) */
   const topH = cam.y - gap - m, starS = Math.round(Math.min(colW / 3.8, topH * 0.32)), pad = Math.round(starS * 0.12);
   const stars = { x: colX, y: m + pad, w: colW, h: starS, s: starS };
-  const chipF = Math.round(Math.max(14, Math.min(24, colW * 0.04))), chips = { x: colX, y: stars.y + starS + pad + gap * 0.5, w: colW, h: Math.round(chipF * 2.4) };
+  const chipF = Math.round(Math.max(14, Math.min(30, colW * 0.045))), chips = { x: colX, y: stars.y + starS + pad + gap * 0.5, w: colW, h: Math.round(chipF * 2.4) };
   const cardTop = chips.y + chips.h + gap, cardH = Math.max(40, cam.y - gap - cardTop);
   const card = { cx: colX + colW / 2, cy: cardTop + cardH / 2, maxW: Math.round(colW / 1.15), maxH: Math.round(cardH / 1.15), font: Math.round(Math.min(cardH * 0.36, colW * 0.11)) };
   return { W, H, m, gap, video, bar, cam, stars, chips, card, chipF, colX, colW };
@@ -597,9 +598,9 @@ async function leadIn(){
     if (PAUSED) return requestAnimationFrame(w);
     const t = v.currentTime; window.__e2.songT = t; drawBg();
     if (!said && t >= LEAD.readyAt){ said = true; sayLine('r_ready', 'lead-in'); }
-    if (k < 4 && t >= LEAD.count[k]){ const n = 4 - k; c.innerHTML = `<span>${n}</span>`; c.className = 'on'; SFX.count(n); log('count', { n, songT: +t.toFixed(2) }); k++; }
+    if (k < 4 && t >= LEAD.count[k]){ const n = 4 - k; c.innerHTML = `<span>${n}</span>`; c.className = 'on'; document.body.classList.add('counting'); SFX.count(n); log('count', { n, songT: +t.toFixed(2) }); k++; }
     if (k === 4 && t >= LEAD.go){ k++; c.innerHTML = '<span>DANCE!</span>'; c.className = 'on go'; SFX.count(0); log('count', { n: 'DANCE', songT: +t.toFixed(2) });
-      document.body.classList.remove('lead'); document.body.classList.add('lit'); const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
+      document.body.classList.remove('lead', 'counting'); document.body.classList.add('lit'); const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
       burst(120, null, [42, 30, 50, 300]); setTimeout(() => { c.className = ''; document.body.classList.remove('lit'); }, 1100); return ok(); }
     requestAnimationFrame(w); }; w(); });
 }
