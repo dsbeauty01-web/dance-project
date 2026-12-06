@@ -121,10 +121,11 @@ export function createScore(opt = {}){
     share(){ const span = SONG.meterTo - SONG.meterFrom; return S.goldS / span; },
     effort(){ return S.effortS / (SONG.meterTo - SONG.meterFrom); },
     /* the 3 stars filling during the song, never going down: star 1 = dancing the song (fills over the first starOneS of
-       the meter part - the fewest is 1), star 2 = effort 0 -> star2, star 3 = star2 -> star3 (it pops only with a FIRE) */
-    starFill(){ const e = this.effort(), one = Math.min(1, S.songS / P.starOneS);
-      const two = Math.min(1, e / P.star2), three = Math.max(0, Math.min(1, (e - P.star2) / (P.star3 - P.star2)));
-      return [one, two, S.fires ? three : Math.min(three, 0.95)]; },
+       the meter part, or sooner by effort - the fewest is 1), star 2 = effort 0 -> star2, star 3 = star2 -> star3 (it pops
+       only with a FIRE) */
+    starFill(){ const e = this.effort(), one = Math.min(1, Math.max(S.songS / P.starOneS, e / (P.star2 / 2)));
+      const two = one < 1 ? 0 : Math.min(1, e / P.star2), three = two < 1 ? 0 : Math.max(0, Math.min(1, (e - P.star2) / (P.star3 - P.star2)));
+      return [one, two, S.fires ? three : Math.min(three, 0.95)]; },   // in order: a star fills only after the one before it (Run A: star 2 popped before star 1)
     stars(){ return starsFor(this.effort(), S.fires, P); },
   };
 }
@@ -294,21 +295,24 @@ export function novaFires(ref){ const o = { swing: [], low: [], sky: [], jump: [
 
 /* ── THE REACTION BANK (plan 10 #6): baked lines triggered by what the camera sees, max 1 per gapS, never the same
    line twice in a row; priority FIRE > star > together > move > tier. The words are audio/energy2/lines.json. ── */
-export const REACT = { gapS: 4,
+/* keyGapS (fix 7, 2026-12-06): the same LINE again only after 20 s [CLI-FILL] - the recorded Run A said "Together with
+   me!" 6 times in 2 minutes (one line for every "with Nova" bonus); now a kind whose lines are all resting stays quiet */
+export const REACT = { gapS: 4, keyGapS: 20,
   bank: { swing: ['r_swing', 'r_swing2'], low: ['r_low', 'r_low2'], sky: ['r_sky', 'r_sky2'], fire: ['r_fire', 'r_fire2'],
     star: ['r_star'], together: ['r_together'], gold: ['r_gold'], energy: ['r_energy'], back: ['r_back'], firstcard: ['r_nextmove'],
     jump: ['r_jump'] },      // fix 5: the baked "Whoa, big jump!" now has its detector (createDetectors2 JUMP)
   prio: { fire: 5, star: 4, back: 4, together: 3, jump: 3, swing: 2, low: 2, sky: 2, firstcard: 2, energy: 1, gold: 1 } };
 export function createReactions(opt = {}){
-  const P = { ...REACT, ...opt }, S = { last: -1e9, lastKey: null, n: {}, said: [], pending: null };
+  const P = { ...REACT, ...opt }, S = { last: -1e9, lastKey: null, n: {}, said: [], pending: null, keyAt: {} };
   return { S,
     /* offer(kind, t) -> the line key to play now, or null (rate-limited) */
     offer(kind, t){
       const list = P.bank[kind]; if (!list) return null;
       if (t - S.last < P.gapS){ if (!S.pending || P.prio[kind] > P.prio[S.pending.kind]) S.pending = { kind, t }; return null; }
-      const i = (S.n[kind] = (S.n[kind] || 0) + 1) - 1; let k = list[i % list.length]; if (k === S.lastKey && list.length > 1) k = list[(i + 1) % list.length];
-      if (k === S.lastKey) return null;
-      S.last = t; S.lastKey = k; S.pending = null; S.said.push({ t: +t.toFixed(2), kind, key: k }); return k;
+      const i = (S.n[kind] = (S.n[kind] || 0) + 1) - 1, rested = x => x !== S.lastKey && !(t - (S.keyAt[x] ?? -1e9) < P.keyGapS);
+      let k = null; for (let j = 0; j < list.length; j++){ const c = list[(i + j) % list.length]; if (rested(c)){ k = c; break; } }
+      if (!k) return null;
+      S.last = t; S.lastKey = k; S.keyAt[k] = t; S.pending = null; S.said.push({ t: +t.toFixed(2), kind, key: k }); return k;
     },
     /* a high-priority event that came during the rest gap (FIRE, a star) is said when the gap ends, if still fresh (< 2 s) */
     flush(t){ const p = S.pending; if (!p || t - S.last < P.gapS) return null; S.pending = null; if (t - p.t > 2 || P.prio[p.kind] < 4) return null; return this.offer(p.kind, t); },

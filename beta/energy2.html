@@ -78,7 +78,11 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 .fullVid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#2a1268}
 /* ── THE DANCE (plan 10 #5: Nova ~70 %, the child a large PiP bottom right, the meter a thick bar on the edge) ── */
 #sDance{background:#1a0b40}
-#nova{position:absolute;left:0;top:0;width:70vw;height:100vh;object-fit:cover;object-position:50% 50%}
+#nova,#novaHold{position:absolute;left:0;top:0;width:70vw;height:100vh;object-fit:cover;object-position:50% 50%}
+/* fix 7 (2026-12-06): the song opens on a grey frame fading in (0-0.6 s) - the 3-2-1 showed a blank grey screen. A still of
+   the first clear frame (0.9 s: the three dancers ready) covers it during 3-2-1 and the fade, then dissolves. */
+#novaHold{z-index:1;display:none;transition:opacity .35s}
+#novaHold.on{display:block}
 #meter{position:absolute;right:0;top:0;width:4.2vw;height:100vh;background:linear-gradient(#2a1268,#12062b);z-index:4;overflow:visible}
 #meterFill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(0deg,var(--flame) 0%,var(--gold) 55%,var(--gold2) 100%);
   box-shadow:0 0 24px var(--gold),0 0 60px rgba(255,138,31,.6);transition:height .12s linear}
@@ -208,7 +212,7 @@ body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
 
 <!-- THE DANCE -->
 <section id="sDance" class="screen">
-  <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
+  <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video><canvas id="novaHold" width="1280" height="720"></canvas>
   <div id="meter"><div id="meterFill"></div><div id="meterFlame">🔥</div></div>
   <div id="stars"></div>
   <div id="chips"><span id="cSwing">SWING</span><span id="cLow">LOW</span><span id="cSky">SKY</span><span id="cJump" style="display:none">JUMP</span></div>
@@ -410,9 +414,11 @@ function showCard(move, word, now = false){ const c = $('card'); c.innerHTML = `
 function hideCard(){ $('card').classList.remove('in', 'now'); }
 
 /* ── 3-2-1 (clock: AudioContext time) ── */
+const SONG_CLEAR_S = 0.9, SONG_FADE_S = 0.7;   // measured on media/nova-dance-along.mp4: grey at 0 s, faded in by ~0.6 s
 async function countdown(){ const c = $('count'), v = music();
   /* her first frame is painted BEFORE the screen shows (the recording of 2026-12-06 showed a grey panel under "3") */
-  v.currentTime = 0.04; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
+  v.currentTime = SONG_CLEAR_S; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]);
+  const hc = $('novaHold'); hc.width = v.videoWidth || 1280; hc.height = v.videoHeight || 720; hc.getContext('2d').drawImage(v, 0, 0, hc.width, hc.height); hc.style.opacity = 1; hc.classList.add('on');
   c.classList.add('on'); show('sDance'); camMode('pip');
   for (const n of [3, 2, 1, 0]){ c.textContent = n || 'GO!'; SFX.count(n); log('count', n || 'GO'); const t = AC.currentTime + (n ? 0.75 : 0.5); await new Promise(ok => { const w = () => AC.currentTime >= t ? ok() : requestAnimationFrame(w); w(); }); }
   c.classList.remove('on'); }
@@ -437,6 +443,7 @@ function danceFrame(f, t){
   if (!G || G.ended || PAUSED) return;
   const v = music(), songT = v.currentTime, A = (pose.S.h || 480) / (pose.S.w || 640);
   if (G.lastSongT == null){ G.lastSongT = songT; return; }
+  if (songT >= SONG_FADE_S && $('novaHold').classList.contains('on')){ const h = $('novaHold'); h.style.opacity = 0; setTimeout(() => h.classList.remove('on'), 400); }
   const dt = Math.max(0, Math.min(0.5, songT - G.lastSongT)); G.lastSongT = songT;      // clock law: the song video is the clock
   const b = f ? bodyOf(f, A) : null, seen = !!b && (closeMode || !!(b.hc));
   const e = b ? G.E.feed(f, songT, A) : null;
@@ -460,10 +467,10 @@ function danceFrame(f, t){
     if (withNova) G.withNova++;
     const big = ev.move === 'jump' || (ev.move === 'sky' && ev.both);                    // fix 2: both hands up = the bigger sparkle
     bonusPop(ev.move, withNova, big); log('bonus', { move: ev.move, n: G.counts[ev.move], withNova, songT: +songT.toFixed(2), close: !!ev.close, both: !!ev.both, word: G.lane.S.shown.length && G.lane.at(performance.now() / 1000) === 'pop' });
-    react(ev.move === 'jump' ? 'jump' : withNova ? 'together' : ev.move, songT);
+    if (!react(ev.move === 'jump' ? 'jump' : withNova ? 'together' : ev.move, songT) && withNova) react(ev.move, songT);   // "together" resting -> the move's own line
   }
 }
-function react(kind, songT){ const k = G.react.offer(kind, songT); if (k) sayLine(k, `react ${kind} @${songT.toFixed(1)}`); }
+function react(kind, songT){ const k = G.react.offer(kind, songT); if (k) sayLine(k, `react ${kind} @${songT.toFixed(1)}`); return k; }
 function bonusPop(move, withNova, big = false){
   /* fix 1: the bonus word shares ONE lane (over the child) with FIRE - during FIRE it is not drawn, the chip + sparks still are */
   const p = $('pop');
@@ -533,7 +540,7 @@ function onPose(f, t){ lastFrame = f; lastFrameT = performance.now() / 1000; if 
 function renderLoop(){ drawFx(); requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
 async function play(){
   $('play').disabled = true; await AC.resume(); log('play', 'tap');
-  try { await pose.open(cam); }
+  try { await pose.open(cam); log('camera', { perf: +(performance.now() / 1000).toFixed(3), w: pose.S.w, h: pose.S.h }); }
   catch (e){ log('camera-denied', e?.name || String(e)); $('deniedWhy').textContent = '(' + (e?.name || e) + ')';
     if (/NotFound|Overconstrained/.test(e?.name || '')) document.querySelector('#sDenied p').firstChild.textContent = 'No camera was found. Use a laptop or tablet with a camera, or plug one in, then tap '; show('sDenied'); return; }
   if (!poseStarted){ pose.start(onPose); poseStarted = true; }

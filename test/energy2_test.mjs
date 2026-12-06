@@ -112,6 +112,12 @@ check(starsFor(0, 0) === 1 && starsFor(0.05, 3) === 1 && starsFor(0.07, 0) === 2
   for (let t = 0; t < 20; t += 0.5){ const k = Rx.offer(t % 2 ? 'swing' : 'low', t) || Rx.flush(t); if (k) said.push([t, k]); }
   check(said.every((s, i) => !i || s[0] - said[i - 1][0] >= 4), `max 1 line per 4 s (${said.map(s => s[0] + ':' + s[1]).join(' ')})`);
   check(said.every((s, i) => !i || s[1] !== said[i - 1][1]), 'never the same line twice in a row'); }
+{ const Rx = createReactions(), said = [];
+  for (let t = 0; t < 120; t += 0.5){ const k = Rx.offer('together', t); if (k) said.push([t, k]); }
+  check(said.every((s, i) => !i || s[0] - said[i - 1][0] >= 20), `fix 7: one line again only after 20 s ("Together with me!" at ${said.map(s => s[0]).join(', ')} s - Run A had it 6x in 2 min)`); }
+{ const Sx = createScore({}); Sx.setCalm([0.25, 0.25, 0.25]); let order = true, seen = 0;
+  for (let t = 22; t < 144; t += 1 / 15){ Sx.tick(2.2, true, 1 / 15, t); const f = Sx.starFill(), n = f.filter(x => x >= 1).length; if (f.some((x, i) => i && x > 0 && f[i - 1] < 1)) order = false; seen = Math.max(seen, n); }
+  check(order && seen === 3, 'fix 7: the stars fill in order (star 2 never before star 1)'); }
 { const nf = novaFires(ref); check(nf.sky.length >= 1 && nf.low.length >= 1, `Nova's fires: swing ${nf.swing.length}, low ${nf.low.length}, sky ${nf.sky.length}`); }
 
 /* ── 6. the baked lines exist and their words were checked ── */
@@ -183,6 +189,8 @@ console.log('\n8. BIG WORDS - FIRE never collides with a card or a bonus word');
 { const page = readFileSync(new URL('../beta/energy2.html', import.meta.url), 'utf8');
   check(/G\.lane\.ask\('pop'/.test(page) && /G\.lane\.ask\('fire'/.test(page), 'the page asks the lane before drawing a bonus word or FIRE');
   check(/^\s*baseFrames = \[\]; closeMode = false;/m.test(page), 'fix 7: "Play again" resets close mode + the body-check frames (the reset was inside a comment)');
+  check(/SONG_CLEAR_S = 0\.9/.test(page) && /novaHold/.test(page), 'fix 7: the 3-2-1 shows a clear still of the dancers, not the song\'s grey first frame');
+  check(/checkSaid\.since >= 0\.8|t - checkSaid\.since >= 0\.8/.test(page), 'fix 7: the body-check voice waits until the request holds 0.8 s');
   /* the layout at 4 screens: the card (bottom-left) vs the word lane (FIRE / bonus word at their biggest) vs the stars and chips */
   let chromium = null; const { createRequire } = await import('node:module'); const req = createRequire(import.meta.url);
   for (const p of ['playwright-core', '/opt/npm-tools/node_modules/playwright-core', '/opt/node-tools/node_modules/playwright-core']) { try { ({ chromium } = req(p)); break; } catch {} }
