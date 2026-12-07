@@ -786,9 +786,10 @@ function danceLoop(){
   const v = PIC.dance, songT = v.currentTime; window.__e2.songT = songT;
   const lvl = G.score.S.level; $('meterFill').style.width = (lvl * 100) + '%';
   $('meter').classList.toggle('hot', lvl >= 0.85 && !document.body.classList.contains('fire'));
-  if (lvl >= SC.goldLevel && (G.goldBelow ?? true) && songT - (G.goldAt || -99) > 3){ G.goldAt = songT; const m = $('meter'); m.classList.remove('gold'); void m.offsetWidth; m.classList.add('gold');
+  if (lvl < SC.goldLevel - 0.08) G.goldArmed = true;
+  if (lvl >= SC.goldLevel && G.goldArmed !== false && songT - (G.goldAt || -99) > 3){ G.goldArmed = false; G.goldAt = songT; const m = $('meter'); m.classList.remove('gold'); void m.offsetWidth; m.classList.add('gold');
     tone(988, 0.12, 'triangle', 0.14); tone(1319, 0.2, 'sine', 0.12, 0.07); log('meter-gold', { songT: +songT.toFixed(1) }); }
-  G.goldBelow = lvl < SC.goldLevel - 0.08; glowLevel = lvl; document.body.style.setProperty('--lvl', lvl.toFixed(2)); $('meterFlame').style.left = Math.max(4, lvl * 100) + '%'; drawBg();
+  glowLevel = lvl; document.body.style.setProperty('--lvl', lvl.toFixed(2)); $('meterFlame').style.left = Math.max(4, lvl * 100) + '%'; drawBg();
   const bph = ((songT - CUE.beat0) / beatS) % 1; $('meter').classList.toggle('beat', songT >= SONG.meterFrom && bph >= 0 && bph < 0.15);
   if (document.body.classList.contains('fire')){ $('pulse').classList.toggle('beat', bph < 0.25); if (songT > G.fireUntil) document.body.classList.remove('fire'); }
   const c = CARDS[G.card];
