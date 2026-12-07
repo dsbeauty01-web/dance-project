@@ -150,7 +150,7 @@ def create(commit):
         # field set mirrors maya-lt maya_launch/providers/runpod.py create() (the body Maya's lives boot with)
         "name": NAME, "imageName": IMAGE, "computeType": "GPU", "gpuTypeIds": ["NVIDIA GeForce RTX 4090"], "gpuCount": 1,
         "gpuTypePriority": "custom", "cloudType": "SECURE", "containerDiskInGb": 60, "volumeInGb": 0, "volumeMountPath": "/workspace",
-        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)], "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
+        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)], "supportPublicIp": True, "containerRegistryAuthId": None if vol else registry_auth_id(),   # 2026-12-07: the fast boot (public image) needs none; the listing has no REST v2 mapping
         "dockerEntrypoint": ["/bin/bash", "-c"],
         "dockerStartCmd": [f"mkdir -p /root/out; curl -fsSL {url} -o /root/f4.sh >> /root/out/fetch.log 2>&1; "
                            f"NF_BRANCH={os.environ.get('NF_BRANCH', 'nova-final')} bash /root/f4.sh; sleep infinity"],
@@ -163,7 +163,7 @@ def create(commit):
                 **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "NF_CFACE", "NF_FACEFIX", "NF_MULTI", "NF_MULTI_FAST", "NF_MULTI_STAY", "NF_MULTI_TIMEOUT", "MULTI_PLAN", "MULTI_STAGGER_S", "MULTI_SCEN", "MULTI_FALLBACK", "MULTI_REC", "MULTI_ROUTER", "MULTI_ENGINE_ONLY", "MULTI_ENGINE_S", "MULTI_ENGINE_PLAN", "CAP_ENGINES", "CAP_NS", "CAP_NMAX", "CAP_KILL_DITTO_AT", "CAP_THREADS", "AB_PLAN", "AB_FULL", "AB_C_EXTRA", "NOVA_RT_EFFORT_KID", "AB_GAME_S", "FACE_AHEAD_VIDEO_LAG_MS", "MULTI_PAGE_EXTRA", "NF_ENERGY_PROOF", "NF_DITTO_SRC", "NF_E5_STAY") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
     }
     if vol:
-        body.pop("containerRegistryAuthId")
+        body.pop("containerRegistryAuthId", None)
         body |= {"imageName": NF_IMAGE, "networkVolumeId": vol["id"], "dataCenterIds": [vol["dataCenterId"]], "volumeMountPath": "/nfb"}
         body["env"]["NF_VOLUME_DIR"] = "/nfb"
         print("fast boot: volume", vol["id"], vol["name"], vol["size"], "GB", vol["dataCenterId"], "| image", NF_IMAGE)
