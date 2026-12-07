@@ -322,6 +322,9 @@ wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
 [ "${NF_PROOF_PAGE:-}" = own ] && export FACE_IMG=${NF_OWN_FACE:-$R/tools/pod/assets/nova_face_ref_1120.png} && stage "own: face still $FACE_IMG"
 # v2: also when the page's v2 lines are not baked yet (f_hello.mp4) - the RunPod launcher does not pass NF_OWN_REBAKE (pod
 # mac8r9hm74cp6u 2026-12-06: the v1 bake.json was there, nothing was baked, the page refused with the red banner)
+# v3 (PLAN 2026-12-07): the new hello line n_hello ("Hi! I'm Nova! Today we DANCE together!") is baked when it is missing - ONLY that
+# line (OWN_KEYS=n_hello; every other bake is left as it is)
+if [ "${NF_PROOF_PAGE:-}" = own ] && [ -s /workspace/media/energy-own/f_hello.mp4 ] && [ ! -s /workspace/media/energy-own/n_hello.mp4 ] && [ -s $R/audio/energy-own/n_hello.wav ]; then export OWN_KEYS=${OWN_KEYS:-n_hello}; NF_OWN_REBAKE=1; stage "own: v3 bake n_hello"; fi
 if [ "${NF_PROOF_PAGE:-}" = own ] && { [ "${NF_OWN_REBAKE:-0}" = 1 ] || [ ! -s /workspace/media/energy-own/bake.json ] || [ ! -s /workspace/media/energy-own/f_hello.mp4 ]; }; then
   stage "own: bake start"
   cd $R/tools/pod && OUT=$OUT timeout ${NF_OWN_BAKE_TIMEOUT:-900} $PY -u own_bake.py > $OUT/own-bake.log 2>&1; stage "own: bake exit $? | $(tail -1 $OUT/own-bake.log | cut -c1-200)"

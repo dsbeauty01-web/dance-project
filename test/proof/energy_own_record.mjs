@@ -113,7 +113,7 @@ const audioDelay0 = recMeta ? recMeta.recStartWall - v0 : null;    // the sound 
 const out = join(OUT, TAG + '.mp4');
 const crf = opt('crf') || '27';
 const mux = audioDelay => execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', join(OUT, TAG + '-frames.txt'), '-i', aud,
-  '-filter_complex', `[0:v]fps=25,scale=${VW}:${VH}:flags=lanczos,format=yuv420p[v];[1:a]aresample=48000:async=1:first_pts=0,adelay=${Math.round(audioDelay * 1000)}:all=1,apad=whole_dur=${(vEnd - v0).toFixed(2)},atrim=0:${(vEnd - v0).toFixed(2)}[a]`,
+  '-filter_complex', `[0:v]fps=25,scale=${VW}:${VH}:flags=lanczos,format=yuv420p[v];[1:a]aresample=48000:async=1:first_pts=0,${audioDelay >= 0 ? `adelay=${Math.round(audioDelay * 1000)}:all=1` : `atrim=start=${(-audioDelay).toFixed(3)},asetpts=PTS-STARTPTS`},apad=whole_dur=${(vEnd - v0).toFixed(2)},atrim=0:${(vEnd - v0).toFixed(2)}[a]`,
   '-map', '[v]', '-map', '[a]', '-t', (vEnd - v0).toFixed(2), '-c:v', 'libx264', '-preset', 'slow', '-crf', crf, '-maxrate', '1500k', '-bufsize', '3000k', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out], { stdio: 'inherit' });
 /* sync check: the 3-2-1-GO beeps (660/990 Hz, log 'count') vs the loudest onsets in the recorded sound near them */
 const beeps = L.filter(e => e.kind === 'count').map(e => ({ n: e.detail, videoS: logToWall ? logToWall(e.t) - v0 : null }));

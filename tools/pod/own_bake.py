@@ -46,7 +46,7 @@ def main():
     # v2: only the review's lines (f_*) unless OWN_KEYS says otherwise ("all" = every line); the v1 bakes stay as they are
     want = os.environ.get("OWN_KEYS", "f_")
     idle = "f_idle" if want == "f_" else "idle"                       # v2 idle = its own file: the v1 idle.mp4 is kept as it is
-    keys = [k for k in meta if want == "all" or any(k.startswith(w) for w in want.split(","))] + [idle]
+    keys = [k for k in meta if want == "all" or any(k.startswith(w) for w in want.split(","))] + ([idle] if want in ("f_", "all") else [])   # v3: OWN_KEYS=n_hello bakes that line only (no idle re-bake)
     os.environ.setdefault("SHIM_FACE", FACE)
     sys.path.insert(0, os.environ.get("FACE_RENDERER_DIR", "/opt/maya-ops/lt"))
     t0 = time.time()
