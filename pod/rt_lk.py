@@ -677,12 +677,22 @@ LEAD_GEN_E4 = {
            "Leo!'. ONE short line in one breath, no question, no 'let's dance', no time or number. Never a pet name.",
 }
 assert not any("shoulder" in v.lower() for v in LEAD_GEN_E4.values())
+# ENERGY DANCE v5 (2026-12-07, beta/energy5.html, docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): the v4 text + the rules for the v4 errors
+# Refael found (BRIEF-nova-agent-v5-real-2026-12-07.md): error 4 (a non-sequitur "Yes. I love dancing." after the child squatted),
+# error 6 (the banned "awesome"). The page writes almost every v5 line itself (clean() on the page); these rules guard her own answers.
+LEAD_V5_RULES = (
+    "\n\nV5 RULES (these outrank everything above):\n"
+    "- NEVER say these words: great job, good job, amazing, awesome, perfect, ok ok, hahah, yeah yeah, right right. Use instead: "
+    "YESSS / WHOA / BOOM / ooh / okay okay! (at most one per line).\n"
+    "- Answer ONLY what the child just said, in one short line. Never talk about yourself loving dancing; never 'I love dancing'.\n"
+    "- Never say the child did a move unless I report it. Never negative words.\n")
 def lead_gen_text(kind, variant=""):
-    return (LEAD_GEN_E4 if variant == "energy4" else LEAD_GEN).get(kind)
+    return (LEAD_GEN_E4 if variant in ("energy4", "energy5") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant=""):
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
     if variant == "energy4": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"])
+    if variant == "energy5": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES
     return LEAD_CORE + LEAD_STEP.get(step, LEAD_STEP["NAME"])
 BARGE_GUARD_S = float(os.environ.get("NOVA_BARGE_GUARD_S", "0.3"))
 TCACHE = {}        # (voice, model, text) -> pcm16 24 kHz bytes; lives for the whole process (all sessions)
@@ -1480,9 +1490,9 @@ async def relay(request):
             v2v = {"greeted": False, "await_name": False}
             if _v2v: print("[V2V-INTRO] on: the intro runs on PROMPT (greet + name, live chat); the page arms the light", flush=True)
             # NOVA-LEAD: Freeze v4, English (the Hebrew step lines are not written yet - docs/NOVA-LEAD-2026-11-26.md section 3)
-            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
+            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4", "page-energy5") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
             lead["on"] = _lead
-            lead["variant"] = "energy4" if _intro == "page-energy4" else ""   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
+            lead["variant"] = {"page-energy4": "energy4", "page-energy5": "energy5"}.get(_intro, "")   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
             def lead_intro(): return _lead and not sgate["on"] and not sgate.get("ever")
             # START RIGHT (Refael's plays 2026-11-27: a noise before the greeting was answered "Ooh, Lily! I love that name" /
             # "Ooh, Mia"): nothing from the microphone is a turn until the page's GREET line has been sent; a sound that began
@@ -2006,7 +2016,7 @@ async def relay(request):
             async def lead_kill_answer(why):
                 """Her own answer to the child's turn (held or being made) is replaced by a written step line: never heard."""
                 owe_drop("the page took the turn: " + why)
-                if lead.get("variant") == "energy4":
+                if lead.get("variant") in ("energy4", "energy5"):
                     # Energy Dance v4 pod run cnkof0ostihs8w (2026-12-07): the child's full turn ("Yes, I am ready.") was accepted while her
                     # baked "Yesss!" played; its answer waited in speak_q ("queued (busy)") and was said in the 3-2-1 ("Awesome, let's do
                     # this together!"). The page took the turn: a queued answer to the child goes too. (energy4 only - Freeze v4 unchanged)
@@ -2019,12 +2029,12 @@ async def relay(request):
                     print("[LEAD] her own answer dropped (" + why + ")", flush=True)
                     if speaking["resp_active"]: await cancel_speech("lead: " + why)
             lead_lock = asyncio.Lock()
-            async def lead_say(line, kill, step, name=None):
+            async def lead_say(line, kill, step, name=None, noname=None):
                 # ONE LINE AT A TIME, IN THE PAGE'S ORDER (pod u2sxm5up5hy5kd 2026-11-26: the light line waited 0.46 s for the
                 # second transcript and "Yes! You got it!" + the GO line overtook it - she said the light line after GO).
                 async with lead_lock:
-                    await lead_say_1(line, kill, step, name)
-            async def lead_say_1(line, kill, step, name=None):
+                    await lead_say_1(line, kill, step, name, noname)
+            async def lead_say_1(line, kill, step, name=None, noname=None):
                 """A written step line, word for word, through the one speech verb. kill = it REPLACES her answer to the
                    child's turn (name caught -> the light line). Otherwise it queues behind whatever she is saying.
                    name = the page's caught name inside this line (the LIGHT line): NAME SAFETY decides how it is said."""
@@ -2057,7 +2067,7 @@ async def relay(request):
                 await lead_apply_step()
                 spoken.discard(line.lower()); sayenf["tried"].discard(line)      # a ladder may say a line again by design
                 boundary["on"] = True; boundary["why"] = "lead-step"
-                said = LEAD_LIGHT_NONAME if ear else line                        # the page still hears "played" for ITS line text
+                said = (noname or LEAD_LIGHT_NONAME) if ear else line                        # the page still hears "played" for ITS line text
                 tr("lead.say", step or "?", said[:30].replace(" ", "_")); print("[LEAD] step line (" + (step or "?") + "):", said, flush=True)
                 spoken.discard(said.lower()); sayenf["tried"].discard(said)
                 if step == "GREET" and not lead["greeted"]:
@@ -2729,7 +2739,8 @@ async def relay(request):
                     elif t == "lead-say" and _lead:
                         _ln = (m.get("text") or "").strip()
                         if _ln: asyncio.create_task(lead_say(_ln, bool(m.get("kill")), str(m.get("step") or ""),
-                                                             (str(m.get("name"))[:20] if m.get("name") else None)))
+                                                             (str(m.get("name"))[:20] if m.get("name") else None),
+                                                             (str(m.get("noname"))[:80] if m.get("noname") else None)))
                     elif t == "lead-gen" and _lead:
                         _k = str(m.get("kind") or "")
                         if lead_gen_text(_k, lead["variant"]): asyncio.create_task(lead_gen(_k, bool(m.get("kill")), str(m.get("step") or ""), m.get("id")))
@@ -4410,6 +4421,16 @@ async def beta_energy4_page(request):
         return web.Response(status=503, text="beta energy4 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_energy5_page(request):
+    # 2026-12-07 NOVA ENERGY DANCE v5 (beta/energy5.html, docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): v4 + her silent FlashTalk gesture
+    # clips (media/energy5/) with her live voice in the air, ?intro=page-energy5 (LEAD_CORE_E4 + LEAD_V5_RULES). Needs NOVA_LEAD.
+    try:
+        with open("/workspace/pages/beta/energy5.html", encoding="utf-8") as f:
+            html = f.read()
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta energy5 page not deployed")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
 async def beta_play_css(request):
     try:
         with open("/workspace/pages/beta/play.css", encoding="utf-8") as f:
@@ -4608,6 +4629,7 @@ app.router.add_get("/beta/dance", beta_dance_page)
 app.router.add_get("/beta/energy", beta_energy_page)
 app.router.add_get("/beta/energy-own", beta_energy_own_page)
 app.router.add_get("/beta/energy4", beta_energy4_page)
+app.router.add_get("/beta/energy5", beta_energy5_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)

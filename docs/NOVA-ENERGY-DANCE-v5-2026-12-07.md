@@ -1,0 +1,53 @@
+# Nova Energy Dance v5 (2026-12-07)
+
+Base: branch `nova-lead-fast` (Energy Dance v4, pod proof PASS). Branch: `nova-v5-game`. Page: `beta/energy5.html`, pod route `/beta/energy5`.
+Inputs: Refael's verdict + the 11 v4 errors (`flashtalk-state/wg/release/lab-flashtalk/BRIEF-nova-agent-v5-real-2026-12-07.md`), the split-screen brief
+(`/home/claude/BRIEF-nova-energy-dance-v4-2026-12-07.md`), the new silent FlashTalk clips (`.../nova-v5-2026-12-07/round2|3/best`), round 4 (live Ditto lips on
+the talk body). Refael's decisions: voice stays LIVE (V2V law); moves = silent full-body clips with her live voice in the air; talking to the child = the
+close talk body with **live Ditto lips** (round-4 take: gold gate BLOCK on jitter 2.09 / 3.53, **Refael approved by eye 2026-12-07** - "her lips nice,
+perfect"; `tools/lipcheck/gold.json` unchanged).
+
+## Files
+| file | what |
+|---|---|
+| `beta/energy5.html` | the page (copy of energy4 + the v5 changes below). `?live=0` = offline stand-in brain (yellow TEST tag) |
+| `media/energy5/nova_{talk,hi,low,up,ready,listen}.mp4` | the gesture clips, web encodes (720x1280, crf 21). Sources, hashes, verdicts: `media/energy5/REGISTRY.json` (sources never deleted) |
+| `media/energy5/studio_plate.jpg`, `studio_plate_close.jpg` | her studio around the portrait clips (from her own clip's empty wall/floor; no blurred copy of her) |
+| `tools/pod/assets/nova_v5_talk_close_1080.mp4` | her Ditto talk body (round-4 input, gold_gate body PASS jitter 0.48, open 0 %). Boot: `NF_DITTO_SRC=tools/pod/assets/nova_v5_talk_close_1080.mp4` |
+| `pod/rt_lk.py` | `?intro=page-energy5` = the v4 LEAD prompt + `LEAD_V5_RULES` (banned words, no "I love dancing", no claims); `lead-say` `noname` (the line said when the name is not confirmed - before, the Freeze shoulder line); route `/beta/energy5` |
+| `shared/nova-bridge.js` | `leadSay(..., { noname })` (additive) |
+| `tools/pod/nova_final_pod.sh` | deploys energy5 + media/energy5; `NF_DITTO_SRC`; `NF_PROOF_PAGE=energy5` runs `tools/pod/e5_proof.py` |
+| `tools/pod/nova_go.py` | `NF_PROOF_PAGE=energy5`: wait the proof, pull it; `NF_E5_STAY=1` + PASS = the pod stays up with the HOST LINK (cap / idle rule); `NF_BALANCE_ASSUMED` when the GraphQL balance read fails (said in the log) |
+| `test/proof/energy5.mjs` | headless run of the whole game (recorded child + written words), screenshots, panel rectangles, checks for the v4 errors |
+
+## The 11 v4 errors -> v5
+| # | v4 error | v5 |
+|---|---|---|
+| 1 | statue while talking | new FlashTalk clips that move (wave, squat, arms up, lean-in); the talk body has its own nods/blinks. Talk body motion is still low (0.71) - see open items |
+| 2 | says "go low" but does not | `demo`: the low clip starts, the line "Can you go LOW? Like this!" is asked at 0.35 s of it, she is down in the squat at 2.56 s and holds; the gold bar is armed while she is down. One re-demo ("Watch me again! Go LOW!") at 8 s |
+| 3 | flat voice | not changed here: her live voice is the native OpenAI V2V voice (law). QUESTION for Refael: the excited eleven_v3 voice only exists as pre-rendered audio |
+| 4 | "Yes. I love dancing." after the squat | while she explains/demos and while the child tries, the child's words get NO chat answer (`L_DROP`); what she says comes from the camera fact only (win = "YESSS! So low, <name>!"); brain rules forbid the phrase |
+| 5 | name repeated unchecked | ONE written confirmation "Shuki? Hi Shuki!", said only when both transcripts agree (pod NAME SAFETY), else "Hi! I'm so happy you're here!"; the name is used later only if confirmed; bubble "You: Shuki 👋" |
+| 6 | "Awesome" | `clean()` on every page line (banned list of her persona) + `LEAD_V5_RULES` for her own answers; heard banned words are logged `BANNED-HEARD` |
+| 7 | sleepy eyes | new clips (eyes open, approved look) |
+| 8 | small 3-dancer video with blurred copies | the dance video COVERS her panel (Nova = the big centre dancer); portrait clips sit on the studio plate; no blurred copy anywhere |
+| 9 | "Talking" badge with no mouth | no Talking/Thinking pill at all; only "Listening" (her ear is open) and "Watching" (the camera checks the squat) |
+| 10 | two rooms | one purple neon studio: every clip, the plates and the dance video |
+| 11 | one line then 14 s silence | dance: one short line every 4-8 s of the song (aim 4.5-7 s [CLI-FILL]), one per gap, never the same line twice in a row (not one of the last 3); priority card cue > real event (FIRE / move seen / back) > true meter fact > neutral invitation |
+
+## Flow
+start - camera check (v4) - HELLO (wave clip from 1.4 s, greeting asked at 2.4 s, the rest on her live lips) - NAME (v4 ladder; confirmation once) -
+EXPLAIN (arms-up clip, "When the music plays, we dance and fill the ENERGY bar!") - DEMO (low clip) + gold bar on the child's camera (v4 low-beat) -
+win = flash + "SO LOW!" + her cheer on the arms-up clip / 8 s re-demo / 19 s on (nothing claimed) - READY (lean-in clip from 1.2 s, "Are you ready to
+dance?" on her lips; yes / READY button = "Yesss! Let's dance!" on the arms-up clip) - 3-2-1 - DANCE (meter at the top of her panel, move card at the top
+of the child's panel, cues every 4-8 s) - BYE (her lips: a true fact + "And you went SO low!" when the camera saw it; then the wave) - result.
+
+## Juice added (skill game-vfx-juice)
+Meter: anticipation (a shiver + brighter rim at >= 85 %), impact (squash-and-stretch pop + two-note chime when it crosses the gold tick), follow-through
+(a light sweep through the fill on gold and on FIRE). FIRE stays beat-synced (v4). The GO LOW moment keeps v4's flash + burst + "SO LOW!".
+
+## Not done / open
+- Lips on the full-body clips (Refael's extra ask): not tried. Her face in the full-body clips is ~187 px at 1080x1920 (< Ditto's 200 px band) and the
+  pod's Ditto runs one source body per boot; switching bodies live is a new engine feature. During gestures her voice is in the air.
+- Talk body is chest-up with the cap top cut in the source; it stands 92 % high with the studio above it and a soft top edge.
+- listen clip is a statue (round-3 FAIL); used only as the still "watching" pose.

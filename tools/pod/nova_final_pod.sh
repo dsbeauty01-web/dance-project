@@ -54,7 +54,7 @@ export FACE_RENDERER_DIR=$MO
 BR=${NF_BRANCH:-nova-final}
 git clone -q --depth 1 --filter=blob:none --no-checkout -b "$BR" https://github.com/dsbeauty01-web/dance-project /root/repo \
  && cd /root/repo && git sparse-checkout set --no-cone '/beta/*.html' '/beta/*.css' '/beta/*.js' '/beta/lib/' '/beta/freeze2/' '/shared/' \
-      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/energy-own/' '/media/energy-own/' '/audio/energy4/' '/media/energy4/' '/media/energy-own-room.jpg' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
+      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/energy-own/' '/media/energy-own/' '/audio/energy4/' '/media/energy4/' '/media/energy5/' '/media/energy-own-room.jpg' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
 R=/root/repo; stage "repo $(cd $R && git rev-parse --short HEAD) body $(ls -la $R/tools/pod/assets/nova_talk_wide.mp4 | awk '{print $5}')"
 # NOVA-FASTBOOT (NF_VOLUME_DIR set by the launcher's NF_VOLUME=<id>; unset = the old boot, unchanged): the heavy parts
 # come from Nova's network volume, see tools/pod/nova_fastboot.sh and docs/NOVA-FASTBOOT.md
@@ -78,6 +78,10 @@ if [ "$NF_AUDIT" = 1 ] && [ "${NF_CALM:-1}" = 1 ] && [ -s $R/tools/pod/assets/no
 #   Ditto Gold: nova_talk_calm.mp4 body BLOCK (mouth open 3.6 % of frames) -> takes BLOCK (87 open frames in silence);
 #   nova_talk_calm_closed.mp4 body PASS (open 0.0 %, jitter 0.07). The original file is kept.
 if [ "${NF_GO5:-1}" = 1 ] && [ "${NF_CLOSED:-1}" = 1 ] && [ "$(basename "$DITTO_SRC")" = nova_talk_calm.mp4 ] && [ -s $R/tools/pod/assets/nova_talk_calm_closed.mp4 ]; then export DITTO_SRC=$R/tools/pod/assets/nova_talk_calm_closed.mp4; fi
+# 2026-12-07 Energy Dance v5: NF_DITTO_SRC=<repo path> = her Ditto talk body for this boot (v5: tools/pod/assets/nova_v5_talk_close_1080.mp4 =
+#   round-3 FlashTalk talk_idle_close_s42, silent, mouth closed, Lanczos 1080x1920 + unsharp; gold_gate body PASS jitter 0.48 open 0 %;
+#   round-4 live take approved by Refael by eye 2026-12-07, release/lab-flashtalk/nova-v5-2026-12-07/round4/notes.md). Unset = unchanged.
+[ -n "${NF_DITTO_SRC:-}" ] && [ -s "$R/$NF_DITTO_SRC" ] && export DITTO_SRC=$R/$NF_DITTO_SRC
 # NOVA-LIVE2 speed (Refael 2026-11-25 "how can you reduce it to 2 s"): the face voice cushion 400 -> 200 ms under NF_LIVE2. [CLI-FILL]
 # NOVA-LIVE2 SPEED (2026-11-25, Refael "DO IT"): Zara's co-host face timing (maya-lt lane/cohost-live, 1.38 s median):
 #   no cushion, start on one full chunk (FACE_START_FULL, 120 ms idle), wait 250 ms mid-line before padding (Zara 120; offline sim
@@ -195,6 +199,8 @@ cp -r $R/audio/energy-own /workspace/audio/energy-own 2>/dev/null   # v2: the pa
 # baked lines the brain plays through her lips (pod/rt_lk.py lead-baked reads /workspace/audio/energy4/<key>.pcm)
 cp $R/beta/energy4.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy4; cp $R/media/energy4/*.mp4 /workspace/media/energy4/ 2>/dev/null
 cp -r $R/audio/energy4 /workspace/audio/energy4 2>/dev/null
+# 2026-12-07 Nova Energy Dance v5 (served at /beta/energy5; docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): the page + her silent gesture clips + the studio plates
+cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg /workspace/media/energy5/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -371,6 +377,18 @@ curl -s -m60 -X POST "http://127.0.0.1:8010/finish?tag=speed" > /dev/null
 #   result with her live brain (LEAD intro, level-drop) + her live Ditto body: the recorded test girl as the camera, the recorded child's
 #   name / chat answer / "Yes! I am ready!" into the microphone (tools/pod/e4_proof.py). Recorded with sound; the session log lands on
 #   the volume. No face is ever asked for (no SoulX in this game).
+# ENERGY DANCE v5 PROOF (2026-12-07, NF_PROOF_PAGE=energy5): as energy4, the page /beta/energy5 (tools/pod/e5_proof.py). The child also talks
+#   while it tries the squat (kid_chat "Yes! I love dancing.") - she must not answer it (v4 error 4).
+if [ "${NF_PROOF_PAGE:-}" = energy5 ]; then
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
+  export OUT; stage "e5: start (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; clips $(ls /workspace/media/energy5/*.mp4 2>/dev/null | wc -l))"
+  cd $R/tools/pod && timeout ${NF_E5_TIMEOUT:-720} $PY -u e5_proof.py > $OUT/e5-proof.log 2>&1; stage "e5: exit $? | $(tail -1 $OUT/e5-proof.log | cut -c1-400)"
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "e5: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 if [ "${NF_PROOF_PAGE:-}" = energy4 ]; then
   curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
     -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
