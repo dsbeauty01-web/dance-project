@@ -37,23 +37,62 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 #sStart{background:radial-gradient(120% 90% at 30% 20%,#5a2fd0 0%,#2a1268 55%,#12062b 100%)}
 #poster{position:absolute;left:0;top:0;width:58vw;height:100vh;object-fit:cover;object-position:50% 50%;
   -webkit-mask-image:linear-gradient(90deg,#000 70%,transparent);mask-image:linear-gradient(90deg,#000 70%,transparent)}
-#startCol{position:absolute;right:4vw;top:5vh;width:44vw;display:flex;flex-direction:column;align-items:center;gap:2.2vh}
+#startCol{position:absolute;right:4vw;top:3vh;bottom:3vh;width:44vw;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:1.2vh}   /* v3: fits 1366x768 / 1536x770 (Refael's Play sat greyed under a small box) */
 #title{font:800 clamp(34px,6.4vw,92px)/0.9 var(--disp);letter-spacing:.02em;text-align:center;color:var(--gold);
   text-shadow:0 0 30px rgba(255,200,61,.55),0 6px 0 #6b2fd6}
 #title small{display:block;font-size:.42em;color:#fff;text-shadow:none;letter-spacing:.08em}
 #setup{width:100%;background:rgba(255,255,255,.08);border-radius:24px;padding:1.4vh 1.2vw;display:flex;align-items:center;gap:1vw}
-#setup svg{width:62%;height:auto;flex:none}
+#setup svg{width:62%;height:auto;max-height:20vh;flex:none}
 #setup ol{margin:0;padding-left:1.3em;font:800 clamp(13px,1.35vw,20px)/1.35 var(--body)}
 #play{width:min(26vw,320px);height:min(26vw,320px);max-height:24vh;max-width:24vh;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe27a,var(--gold) 45%,#ff9f1c);
   color:#3a1d7a;font-size:clamp(28px,4vw,56px);font-weight:800;box-shadow:0 0 0 10px rgba(255,200,61,.25),0 0 60px rgba(255,200,61,.6);position:relative}
-#play[disabled]{filter:saturate(.35) brightness(.8);cursor:default;box-shadow:none}
+#play[disabled]{filter:saturate(.35) brightness(.8);cursor:default;box-shadow:none;font-size:clamp(16px,2vw,26px)}
 #play:not([disabled]){animation:breathe 1.6s ease-in-out infinite}
 @keyframes breathe{50%{transform:scale(1.06)}}
 #loadBar{width:70%;height:12px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
 #loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--flame));transition:width .2s}
 #loadTxt{font:700 15px var(--body);opacity:.85;margin-top:-1vh}
 #consent{display:flex;gap:10px;align-items:flex-start;max-width:100%;font:700 clamp(12px,1.1vw,15px)/1.35 var(--body);background:rgba(0,0,0,.25);padding:10px 14px;border-radius:14px}
-#consent input{width:22px;height:22px;flex:none;accent-color:var(--gold);margin-top:1px}
+#consent input{width:30px;height:30px;flex:none;accent-color:var(--gold);margin-top:1px;cursor:pointer}
+#consent{cursor:pointer;border:3px solid rgba(255,200,61,.55)}
+#consent.ask{animation:askMe .5s ease-out 2;border-color:var(--gold);box-shadow:0 0 30px var(--gold)}
+@keyframes askMe{30%{transform:translateX(-10px)}60%{transform:translateX(10px)}}
+/* v3 the grown-up's OK as ONE clear step: Play is always tappable once loaded; without the tick it opens this card */
+#okOv{position:fixed;inset:0;z-index:60;background:rgba(18,6,43,.78);display:none;align-items:center;justify-content:center}
+#okOv.on{display:flex}
+#okOv .card{max-width:min(620px,92vw);background:linear-gradient(160deg,#5a2fd0,#2a1268);border:4px solid var(--gold);border-radius:28px;padding:26px 30px;text-align:center;box-shadow:0 20px 80px rgba(0,0,0,.6)}
+#okOv h2{font:800 clamp(28px,3.4vw,44px) var(--disp);color:var(--gold);margin:0 0 8px}
+#okOv p{font:700 clamp(16px,1.6vw,21px)/1.45 var(--body);margin:0 0 18px}
+#okOv a{color:var(--gold2)}
+/* v3 every step has a visible state: the camera starting (permission + the tracker's first look) */
+#camWait{position:fixed;inset:0;z-index:55;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2.4vh;background:radial-gradient(120% 90% at 50% 30%,#5a2fd0 0%,#2a1268 55%,#12062b 100%);text-align:center}
+#camWait.on{display:flex}
+#camWait .ico{font-size:clamp(60px,10vh,110px);animation:breathe 1.2s ease-in-out infinite}
+#camWait h2{font:800 clamp(30px,4.6vw,64px) var(--disp);color:var(--gold);margin:0}
+#camWait p{font:700 clamp(16px,1.7vw,24px) var(--body);margin:0;opacity:.9}
+#camWait .bar,#camSpin .bar{width:min(420px,70vw);height:12px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
+#camWait .bar i,#camSpin .bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,var(--gold),var(--flame));animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+#camSpin{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(22,10,51,.82);font:800 clamp(16px,2vw,26px) var(--disp);color:var(--gold);text-align:center;padding:10px}
+#camSpin.on{display:flex}
+#camSpin .bar{width:70%}
+#camHint{position:absolute;left:50%;bottom:4%;translate:-50% 0;z-index:4;display:none;font:800 clamp(16px,2vw,30px) var(--disp);color:#3a1d7a;background:var(--gold);padding:.15em .8em;border-radius:999px;white-space:nowrap;box-shadow:0 0 20px rgba(255,200,61,.6)}
+#camHint.on{display:block}
+/* v3 her state badge (Lexi: Watching / Listening / Talking / Thinking) - one pill, placed on whichever picture of her is on screen */
+#badge{position:fixed;z-index:14;display:none;translate:-50% -100%;font:800 clamp(14px,1.5vw,22px) var(--disp);color:#fff;background:rgba(58,29,122,.92);padding:.2em .8em;border-radius:999px;
+  box-shadow:0 0 0 3px rgba(255,200,61,.75),0 6px 20px rgba(0,0,0,.35);white-space:nowrap;pointer-events:none;transition:background .2s,color .2s}
+#badge.on{display:block}
+#badge.listen{background:var(--gold);color:#3a1d7a;animation:breathe 1.2s ease-in-out infinite}
+#badge.talk{background:var(--pink);color:#3a1d7a}
+/* v3 the meter, shown in the intro while she explains it (under the child's camera: it is the child's energy) */
+#imeter{position:fixed;z-index:8;display:none;border-radius:999px;background:linear-gradient(#2a1268,#12062b);box-shadow:inset 0 0 0 4px rgba(255,255,255,.3),0 0 30px rgba(0,0,0,.4);overflow:visible;opacity:0;transition:opacity .25s ease-out}
+#imeter.on{display:block;opacity:1}
+#imeter .clip{position:absolute;inset:0;border-radius:999px;overflow:hidden}
+#imeter .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--flame) 0%,var(--gold) 60%,var(--gold2) 100%);box-shadow:0 0 24px var(--gold)}
+#imeter .lbl{position:absolute;left:4%;top:50%;translate:0 -50%;font:800 calc(var(--ih,50px)*.45) var(--disp);color:#fff;letter-spacing:.08em;text-shadow:0 2px 0 #3a1d7a}
+#imeter .fl{position:absolute;right:-.2em;top:50%;translate:0 -60%;font-size:calc(var(--ih,50px)*1.5);display:none}
+#imeter.fire .fl{display:block;animation:flick .25s steps(2) infinite}
+#imeter.fire{box-shadow:inset 0 0 0 4px var(--gold2),0 0 40px var(--flame),0 0 90px rgba(255,138,31,.7)}
 #consent a{color:var(--gold2)}
 /* ── CAMERA DENIED ── */
 #sDenied{background:var(--night);display:none;align-items:center;justify-content:center;text-align:center}
@@ -66,6 +105,8 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 /* ── the camera box: full screen in the body check, picture-in-picture in the dance ── */
 #camBox{position:fixed;z-index:3;overflow:hidden;display:none;background:#000}
 #camBox.full{display:block;inset:0}
+#camBox.side,#camBox.big{display:block;border-radius:26px;box-shadow:0 0 0 5px var(--gold),0 0 50px rgba(255,200,61,.45);z-index:6;
+  transition:left .25s ease-out,top .25s ease-out,width .25s ease-out,height .25s ease-out}
 #camBox.pip{display:block;border-radius:22px;   /* its rectangle: layoutDance() - the right column, bottom, 30 % of the width */
   box-shadow:0 0 0 5px var(--gold),0 0 calc(18px + 50px*var(--lvl,0)) rgba(255,200,61,calc(.35 + .5*var(--lvl,0)))}
 body.fire #camBox.pip{box-shadow:0 0 0 6px var(--gold2),0 0 60px var(--flame),0 0 120px rgba(255,138,31,.8)}
@@ -188,10 +229,12 @@ body.counting #ready{display:none}
 #resFacts{display:flex;gap:1.4vw;flex-wrap:wrap;justify-content:center}
 #resFacts span{font:800 clamp(18px,2vw,30px) var(--disp);background:rgba(255,255,255,.1);padding:8px 20px;border-radius:999px}
 /* ── pause / quit (plan 10 #9) ── */
-#ctl{position:fixed;left:1.4vw;top:2vh;z-index:30;display:none;gap:10px}
-#ctl.on{display:flex}
-#ctl button{width:56px;height:56px;border-radius:50%;background:rgba(22,10,51,.7);color:#fff;font-size:24px;border:3px solid rgba(255,255,255,.4)}
-#pauseOv{position:fixed;inset:0;z-index:40;background:rgba(22,10,51,.82);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh}
+#ctl{display:none}
+#ctl.on{display:block}
+#ctl button{position:fixed;z-index:30;top:10px;width:44px;height:44px;border-radius:50%;background:rgba(22,10,51,.6);color:#fff;font-size:18px;border:2px solid rgba(255,255,255,.45)}
+#bPause{left:10px} #bQuit{right:10px}   /* v3: small, in the two top corners */
+#pauseOv{position:fixed;inset:0;z-index:40;background:rgba(22,10,51,.82);display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;cursor:pointer}
+#pauseOv .big{font-size:clamp(28px,3.6vw,48px);padding:18px 48px;animation:breathe 1.4s ease-in-out infinite}
 #pauseOv.on{display:flex}
 #pauseOv h1{font:800 clamp(40px,7vw,100px) var(--disp);color:var(--gold);margin:0}
 /* ── OWN: her CLOSE-UP in her own studio (no window: no frame, no box - shared/face-closeup.js rules, Refael 2026-12-03:
@@ -206,7 +249,12 @@ body.counting #ready{display:none}
 #face{position:absolute;bottom:0;left:36%;width:var(--fs);height:var(--fs);translate:-50% 0;transform-origin:50% 100%;overflow:hidden;
   -webkit-mask-image:linear-gradient(to right,transparent 0,#000 20%,#000 80%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%);-webkit-mask-composite:source-in;
   mask-image:linear-gradient(to right,transparent 0,#000 20%,#000 80%,transparent 100%),linear-gradient(to bottom,transparent 0,#000 6%);mask-composite:intersect;
-  transition:left .65s cubic-bezier(.45,0,.25,1),width .65s cubic-bezier(.45,0,.25,1),height .65s cubic-bezier(.45,0,.25,1),bottom .65s cubic-bezier(.45,0,.25,1),scale .3s ease-out,filter .3s}
+  transition:left .25s ease-out,top .25s ease-out,width .25s ease-out,height .25s ease-out,scale .25s ease-out,filter .25s}
+#face{translate:0 0;bottom:auto}   /* v3: placeClose() sets left/top/width/height (one layout engine, 250 ms eased) */
+#face.round{-webkit-mask-image:radial-gradient(closest-side,#000 92%,transparent 100%);mask-image:radial-gradient(closest-side,#000 92%,transparent 100%);box-shadow:none}
+#face.round video{transform:scale(1.35);transform-origin:50% 40%}   /* her face fills more of the round picture (face = 0.66 of it) */
+#faceRing{position:absolute;z-index:3;border-radius:50%;box-shadow:0 0 0 5px var(--gold),0 0 30px rgba(255,200,61,.5);display:none;pointer-events:none;transition:left .25s ease-out,top .25s ease-out,width .25s ease-out,height .25s ease-out}
+#sClose.round #faceRing{display:block}
 #face video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .12s}
 #face video.on{opacity:1}
 #sClose{--fs:min(60vw,92vh)}
@@ -217,19 +265,18 @@ body.counting #ready{display:none}
 #demo{position:absolute;inset:0;opacity:0;transition:opacity .35s;pointer-events:none}
 #demo video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #sClose.demo #demo{opacity:1}
-#sClose.demo #face,#sClose.turn #face{left:9vh;width:22vh;height:22vh;bottom:3vh;-webkit-mask-image:radial-gradient(closest-side,#000 92%,transparent 100%);mask-image:radial-gradient(closest-side,#000 92%,transparent 100%);translate:0 0}
+
 #sClose.demo #faceGlow,#sClose.turn #faceGlow{opacity:0}
 /* the child's turn: the child's camera big (camBox.turn), her face small in the corner, a 5 s ring */
-#camBox.turn{display:block;left:50%;top:50%;translate:-50% -50%;width:min(92vw,calc(86vh*var(--car,1.333)));height:min(86vh,calc(92vw/var(--car,1.333)));border-radius:28px;
-  box-shadow:0 0 0 6px var(--gold),0 0 70px rgba(255,200,61,.6);z-index:6}
-#turnWord{position:fixed;z-index:9;left:50%;top:max(calc(.95em + 10px),calc(50% - min(43vh,calc(46vw/var(--car,1.333))) - .2em));   /* never cut at the top (a tall camera: pod run gnhr8ra4k1mwu2) */translate:-50% -50%;display:none;font:800 clamp(34px,5.4vw,84px)/.95 var(--disp);color:var(--gold);
+
+#turnWord{position:fixed;z-index:9;left:50%;top:10vh;translate:-50% -50%;display:none;font:800 clamp(30px,4.6vw,72px)/.95 var(--disp);color:var(--gold);
   text-shadow:0 0 30px rgba(0,0,0,.6),0 6px 0 #3a1d7a;white-space:nowrap;text-align:center;background:linear-gradient(135deg,rgba(123,77,255,.96),rgba(58,29,122,.96));padding:.18em .7em .12em;border-radius:999px;box-shadow:0 0 0 5px var(--gold),0 10px 40px rgba(0,0,0,.45)}
 #turnWord small{display:block;font-size:.42em;color:#fff;letter-spacing:.12em;text-shadow:none}
 #turnWord.on{display:block;animation:breathe 1.1s ease-in-out infinite}
-#turnRing{position:fixed;z-index:9;right:4vw;top:4vh;width:13vh;height:13vh;border-radius:50%;display:none;background:conic-gradient(var(--gold) calc(var(--p,0)*1%),rgba(255,255,255,.18) 0)}
+#turnRing{position:fixed;z-index:9;right:4vw;top:4vh;width:12vh;height:12vh;border-radius:50%;display:none;background:conic-gradient(var(--gold) calc(var(--p,0)*1%),rgba(255,255,255,.18) 0)}
 #turnRing::after{content:'';position:absolute;inset:16%;border-radius:50%;background:rgba(22,10,51,.85)}
 #turnRing.on{display:block}
-#got{position:fixed;z-index:12;left:50%;top:50%;translate:-50% -50%;display:none;font:800 clamp(60px,11vw,170px)/1 var(--disp);color:var(--gold2);
+#got{position:fixed;z-index:12;left:50%;top:50%;translate:-50% -50%;display:none;font:800 clamp(50px,9vw,150px)/1 var(--disp);color:var(--gold2);
   text-shadow:0 0 40px var(--gold),0 0 90px var(--flame),0 8px 0 #b34700;white-space:nowrap;pointer-events:none}
 #got.on{display:block;animation:countGo 1.3s cubic-bezier(.2,1.5,.4,1) forwards}
 #goldFlash{position:fixed;inset:0;z-index:11;pointer-events:none;background:radial-gradient(circle at 50% 50%,rgba(255,241,184,.9),rgba(255,200,61,.4) 40%,transparent 72%);opacity:0}
@@ -237,25 +284,25 @@ body.counting #ready{display:none}
 /* the live turn: she listens - a soft gold ring of sound around her (no UI box), the child's words appear as they are heard */
 #ear{position:absolute;left:calc(36% + var(--fs)*.5);top:16%;display:none;font:800 clamp(22px,2.6vw,40px) var(--disp);color:#fff;
   background:rgba(58,29,122,.85);padding:.25em .9em;border-radius:999px;box-shadow:0 0 0 3px rgba(255,200,61,.7),0 10px 30px rgba(0,0,0,.3);animation:breathe 1.4s ease-in-out infinite}
-#sClose.listen #ear{display:block}
+#sClose.listen #ear{display:none}   /* v3: the Listening state is the badge on her picture */
 #sClose.heard #ear{background:var(--gold);color:#3a1d7a;box-shadow:0 0 40px var(--gold)}
-#kidWords{position:absolute;left:calc(36% + var(--fs)*.5);top:32%;max-width:min(30vw,calc(64vw - var(--fs)*.5));font:800 clamp(26px,3vw,48px)/1.15 var(--disp);color:#fff;text-shadow:0 3px 0 #3a1d7a,0 0 20px rgba(0,0,0,.4);text-align:center}
+#kidWords{position:fixed;z-index:9;translate:-50% 0;max-width:40vw;font:800 clamp(20px,2.4vw,38px)/1.15 var(--disp);color:#fff;text-shadow:0 3px 0 #3a1d7a,0 0 20px rgba(0,0,0,.4);text-align:center}
 /* her live tile in the dance: a round picture on her video's top-left corner, the gold ring glows while she talks */
 /* review fix 8: her face must be >= 200 px whenever her lips are shown. Her face = 49 % of the SoulX picture (lipcheck: 248-252 of
    512), so the tile grows to >= 409 px while she talks (--talkK, from its top-left corner over her own video); a screen where it
    cannot = her idle face + her voice, no lip claim (logged 'tile-size'). */
-#tile{position:absolute;z-index:5;border-radius:50%;overflow:hidden;box-shadow:0 0 0 4px var(--gold),0 8px 30px rgba(0,0,0,.5);transform-origin:0 0;
+#tile{position:absolute;z-index:5;border-radius:50%;overflow:hidden;box-shadow:0 0 0 4px var(--gold),0 8px 30px rgba(0,0,0,.5);transform-origin:100% 0;
   transition:transform .32s cubic-bezier(.2,1.3,.4,1),box-shadow .25s;display:none;background:#e2b8c4}
 #tile.on{display:block}
 #tile.talk{transform:scale(var(--talkK,1.14));box-shadow:0 0 0 calc(5px / var(--talkK,1.14)) var(--gold2),0 0 40px var(--gold),0 8px 30px rgba(0,0,0,.5)}
-#tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#tile video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.35);transform-origin:50% 40%}
+#tile{transition:transform .25s ease-out,box-shadow .25s}
 #tileV{opacity:0} #tile.live #tileV{opacity:1} #tile.baked #tileV,#tile.nolip #tileV{opacity:0}
 #tile.pop:not(.talk){animation:starPop .6s cubic-bezier(.2,1.6,.4,1)}
 /* review fix 4: the light HUD - no stars, no move chips, no combo badge in the dance (the stars come on the result screen) */
 #stars,#chips,#combo{display:none!important}
 /* phones held upright: her face big in the middle-bottom, the chip and the child's words above her */
-@media (orientation:portrait){ #sClose{--fs:min(100vw,64vh)} #face{left:50%} #ear{left:50%;translate:-50% 0;top:12%} #kidWords{left:50%;translate:-50% 0;top:20%;max-width:90vw}
-  #sClose.demo #face,#sClose.turn #face{left:4vw;width:18vh;height:18vh} #tile{transform-origin:100% 0} }
+@media (orientation:portrait){ #kidWords{max-width:90vw} }
 #testTag{position:fixed;left:8px;bottom:8px;z-index:98;background:#ffe600;color:#000;font:800 12px var(--body);padding:3px 8px;border-radius:6px}
 </style>
 </head>
@@ -291,8 +338,8 @@ body.counting #ready{display:none}
       </svg>
       <ol><li>Laptop on a chair</li><li>Screen upright</li><li>2 big steps back</li></ol>
     </div>
-    <label id="consent"><input type="checkbox" id="ok"><span>A grown-up should read this: Nova uses the camera to see the dance. Nothing is recorded and nothing leaves this device. <a href="../privacy.html" target="_blank">Privacy</a>. Tick to say OK.</span></label>
-    <button id="play" disabled>PLAY</button>
+    <label id="consent"><input type="checkbox" id="ok"><span><b>Grown-up:</b> Nova uses the camera and microphone to see and hear the dance. Nothing is recorded. <a href="../privacy.html" target="_blank">Privacy</a>. Tick = OK.</span></label>
+    <button id="play" disabled>LOADING</button>
     <div id="loadBar"><i></i></div><div id="loadTxt">Getting ready...</div>
   </div>
 </section>
@@ -305,7 +352,11 @@ body.counting #ready{display:none}
 </div></section>
 
 <!-- the child's camera (full screen in BODY CHECK, picture-in-picture in THE DANCE) -->
-<div id="camBox"><video id="cam" playsinline muted></video><canvas id="camFx"></canvas><div id="combo"></div></div>
+<div id="camBox"><video id="cam" playsinline muted></video><canvas id="camFx"></canvas><div id="combo"></div><div id="camHint"></div><div id="camSpin">📷 Getting the camera ready...<div class="bar"><i></i></div></div></div>
+<div id="okOv"><div class="card"><h2>Hi grown-up! 👋</h2><p>Nova uses the <b>camera and microphone</b> to see and hear your child dance.<br>Nothing is recorded. <a href="../privacy.html" target="_blank">Privacy</a></p>
+  <button class="big" id="okGo">✓ OK - let's dance!</button><button class="big alt" id="okNo">Not now</button></div></div>
+<div id="camWait"><div class="ico">📷</div><h2 id="camWaitH">Getting the camera ready...</h2><p id="camWaitP">If your browser asks, tap <b>Allow</b>.</p><div class="bar"><i></i></div></div>
+<div id="badge"></div><div id="imeter"><div class="clip"><div class="fill"></div></div><div class="lbl">ENERGY</div><div class="fl">🔥</div></div>
 
 <!-- BODY CHECK (plan 2 row 1 + 10 #1) -->
 <div id="checkUi">
@@ -322,7 +373,7 @@ body.counting #ready{display:none}
   <img id="room" alt="" src="../media/energy-own/room2.jpg"><div id="roomTint"></div>
   <div id="demo"><video id="demoV" playsinline muted></video></div>
   <div id="faceGlow"></div>
-  <div id="face"><video id="idleV" playsinline muted loop class="on"></video><video id="bakeV" playsinline></video><video id="liveV" playsinline muted></video></div>
+  <div id="faceRing"></div><div id="face"><video id="idleV" playsinline muted loop class="on"></video><video id="bakeV" playsinline></video><video id="liveV" playsinline muted></video></div>
   <div id="ear">👂 I'm listening...</div><div id="kidWords"></div>
 </section>
 <div id="turnWord"></div><div id="turnRing"></div><div id="got">GOT IT!</div><div id="goldFlash"></div>
@@ -356,7 +407,7 @@ body.counting #ready{display:none}
 </section>
 
 <div id="ctl"><button id="bPause" title="Pause">⏸</button><button id="bQuit" title="Quit">✕</button></div>
-<div id="pauseOv"><h1>Paused</h1><button class="big" id="resume">Keep dancing</button><button class="big alt" id="quit2">Quit</button></div>
+<div id="pauseOv"><h1 id="pauseH">Taking a break!</h1><button class="big" id="resume">▶ Tap to keep dancing!</button><button class="big alt" id="quit2" style="font-size:20px;animation:none">Exit</button></div>
 
 <script type="module">
 import { BC, createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, createWordLane, bodyOf, SONG, SC, CLOSE, MV, FPS_RELAX, beatS, CUE } from './lib/energy2-game.js';   // CLOSE: energy2.html uses it in comboBeat without importing it (close mode threw on every beat)
@@ -394,12 +445,14 @@ let VOICE = null;
 const ASSETS = { song: 'media/nova-dance-along.mp4', outro: 'media/energy2-outro.mp4', ref: 'media/nova-dance-ref.json', lines: null };
 /* OWN: her close-up lines, baked with real lips on the pod (tools/pod/own_bake.py -> media/energy-own/<key>.mp4). Missing = red banner. */
 /* v2 (review 2026-12-06): ONE move in the intro (SWING), shorter + faster lines, the baked fast "yes". v1 bakes stay on disk. */
-const OWN = ['f_hello', 'f_swing', 'f_turn', 'f_got', 'f_go', 'f_ready', 'f_start', 'f_yes', 'f_idle'];
+const OWN = ['f_go', 'f_ready', 'f_yes', 'f_idle', 'h_hello', 'h_meter', 'h_low', 'h_turn', 'h_got', 'h_start'];   // v3 (2026-12-07): the intro about the GAME (h_*)
 for (const k of OWN) ASSETS['own_' + k] = `media/energy-own/${k}.mp4`;
 const BLOB = {}, BUF = {}; let OWNL = null, REF = null, INTRO = null, LINES = null, CARDS = [], NOVAF = null;
 const pose = createPose({ base: BASE, q: Q, songClock: () => window.__e2.songT ?? null });
 let loadShare = { files: 0, tracker: 0 };
-function progress(){ const p = Math.round(100 * (0.8 * loadShare.files + 0.2 * loadShare.tracker)); $('loadBar').firstElementChild.style.width = p + '%'; $('loadTxt').textContent = p < 100 ? `Getting ready... ${p}%` : 'Ready!'; }
+let loadStep = 'Getting ready';
+function progress(){ const p = Math.round(100 * (0.7 * loadShare.files + 0.3 * loadShare.tracker)); $('loadBar').firstElementChild.style.width = p + '%'; $('loadTxt').textContent = p < 100 ? `${loadStep}... ${p}%` : 'Ready! Tap PLAY';
+  if (p < 100) $('play').textContent = p + '%'; }
 async function fetchProg(path, onBytes){
   const r = await fetch(BASE + path); if (!r.ok) throw new Error(`missing ${path} (HTTP ${r.status})`);
   const len = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
@@ -425,17 +478,20 @@ async function preload(){
     /* her own close-up lines as audio too (a tile too small for lips says them as voice only - fix 8) */
     const ownl = (async () => { const r = await fetch(BASE + 'audio/energy-own/lines.json'); if (!r.ok) throw new Error('missing audio/energy-own/lines.json'); OWNL = await r.json();
       await Promise.all(OWN.filter(k => k !== 'f_idle').map(async k => { const a = await fetch(`${BASE}audio/energy-own/${k}.mp3`); if (!a.ok) throw new Error(`missing audio/energy-own/${k}.mp3`); BUF[k] = await AC.decodeAudioData(await a.arrayBuffer()); })); })();
-    const trk = pose.load((step, p) => { loadShare.tracker = p; progress(); });
+    const trk = pose.load((step, p) => { loadShare.tracker = p; if (step === 'warming up') loadStep = 'Warming up the dance camera'; progress(); }, { warm: true });
     await Promise.all([...vids, json, ...aud, ownl, trk]);
     CARDS = cueSchedule(REF); NOVAF = novaFires(REF);
-    log('preload', { voice: LINES.voice, lines: lineKeys.length, cards: CARDS.map(c => c.move + '@' + c.at).join(' '), backend: pose.S.backend, kind: pose.S.kind });
-    $('tileB').src = BLOB.own_f_idle; $('nova').src = BLOB.song; $('demoV').src = BLOB.song; $('outroV').src = BLOB.outro; $('idleV').src = BLOB.own_f_idle; $('bakeV').src = BLOB.own_f_hello;
+    log('preload', { voice: LINES.voice, lines: lineKeys.length, cards: CARDS.map(c => c.move + '@' + c.at).join(' '), backend: pose.S.backend, kind: pose.S.kind, warmMs: pose.S.warmMs ?? null, ms: Math.round(performance.now() - T0) });
+    $('tileB').src = BLOB.own_f_idle; $('nova').src = BLOB.song; $('demoV').src = BLOB.song; $('outroV').src = BLOB.outro; $('idleV').src = BLOB.own_f_idle; $('bakeV').src = BLOB.own_h_hello;
     await Promise.all(['nova', 'demoV', 'outroV', 'idleV', 'bakeV'].map(id => new Promise(ok => { const v = $(id); if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); v.load(); })));
     loadShare = { files: 1, tracker: 1 }; progress(); READY = true; gatePlay();
   } catch (e){ fatal('Could not load the game: ' + (e?.message || e)); }
 }
 let READY = false;
-function gatePlay(){ $('play').disabled = !(READY && $('ok').checked); }
+/* v3 (Refael's try 1, 2026-12-07: 115 s on the start screen, Play greyed until a small box was ticked - he never found it):
+   Play is ALWAYS tappable once loaded; without the grown-up's tick it opens one clear card ("OK - let's dance!"), whose tap starts
+   the game (a user gesture: the sound unlocks there). The consent gate stays: nothing starts without the OK. */
+function gatePlay(){ $('play').disabled = !READY; if (READY) $('play').textContent = 'PLAY'; }
 $('ok').addEventListener('change', () => { log('consent', $('ok').checked ? 'grown-up OK ticked' : 'unticked'); gatePlay(); });
 if (Q.get('consent') === '1'){ $('ok').checked = true; }   // test harness only: the box ticked as a grown-up would
 
@@ -556,7 +612,7 @@ function drawFx(){
 function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = fx.clientWidth, H = fx.clientHeight, now = performance.now() / 1000;
   for (let i = 0; i < n; i++){ const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 380, g = () => (Math.random() + Math.random() + Math.random() - 1.5);
     SPARKS.push({ x: (at ? at[0] : W / 2) + g() * 30, y: (at ? at[1] : H * 0.4) + g() * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 200, r: 3 + Math.random() * 5, hue: hues[i % hues.length], life: 0.45 + Math.random() * 0.35, t0: now }); } }
-function camMode(m){ const b = $('camBox'); b.className = m || ''; for (const k of ['left', 'top', 'width', 'height']) b.style[k] = ''; if (m === 'pip' && LAY) px(b, LAY.cam); }
+function camMode(m, rect = null){ const b = $('camBox'); b.className = m || ''; if (!rect) for (const k of ['left', 'top', 'width', 'height']) b.style[k] = ''; if (m === 'pip' && LAY) px(b, LAY.cam); if (rect) px(b, rect); }
 
 /* ── BODY CHECK ── */
 let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], closeMode = false, checkSaid = { at: -99, key: null, hint: null, since: 0 }, checkDone = null;
@@ -567,7 +623,9 @@ function startCheck(){
   if (!$('checkSetup').firstChild){ const c = $('setup').cloneNode(true); c.id = 'setup2';
     c.innerHTML = c.innerHTML.replace(/id="(cone|ah)"/g, 'id="$1B"').replace(/url\(#(cone|ah)\)/g, 'url(#$1B)'); $('checkSetup').appendChild(c); }
   baseFrames = []; closeMode = false; checkSaid = { at: -99, key: null, hint: null, since: 0 };   /* fix 7: this reset sat inside the comment above, so "Play again" kept the last game's close mode and frames */
-  show(null); camMode('full'); $('checkUi').classList.add('on'); window.__e2.screen = 'check'; log('screen', 'check');
+  /* v3: no screen of its own - it runs on the child's camera beside her hello (camHint = the hint), then (if still needed) on the
+     big camera with her small face; her voice asks only when she is not talking (INTRO_TALK) */
+  log('check-start', { screen: window.__e2.screen });
   return new Promise(ok => { checkDone = ok; });
 }
 const WORDS = { none: ['STEP IN', '👋'], back: ['STEP BACK', '⬅'], closer: ['COME CLOSER', '➡'], hold: ['HOLD STILL', '✋'], ok: ['I SEE YOU!', '⭐'], close: ['ARMS DANCE!', '🙌'] };
@@ -577,7 +635,7 @@ function checkFrame(f, t){
   const ea = f ? calmArm.feed(f, t, A) : null;
   if (st.seen.upper && ea != null && calmArm.n > 0){ calmUpper.push(ea); if (calmUpper.length > 90) calmUpper.shift(); }   // close mode: calm = the child sitting/standing during the wait
   if (f && bodyOf(f, A)){ baseFrames.push(f); if (baseFrames.length > 40) baseFrames.shift(); }
-  const [w, ico] = WORDS[st.hint] || WORDS.none; $('checkWord').innerHTML = `<span class="ico">${ico}</span>${w}`;
+  const [w, ico] = WORDS[st.hint] || WORDS.none; $('checkWord').innerHTML = `<span class="ico">${ico}</span>${w}`; $('camHint').textContent = `${ico} ${w}`; $('camHint').classList.add('on');
   for (const s of document.querySelectorAll('#parts span')) s.classList.toggle('on', !!st.seen[s.dataset.p]);
   $('holdRing').style.display = st.hint === 'hold' ? 'block' : 'none'; $('holdRing').style.setProperty('--p', Math.round(st.holdP * 100));
   document.getElementById('outline').style.setProperty('--c', st.hint === 'hold' || st.hint === 'ok' ? '#ffc83d' : '#b49bff');
@@ -588,7 +646,7 @@ function checkFrame(f, t){
   if (st.hint !== checkSaid.hint){ checkSaid.hint = st.hint; checkSaid.since = t; }
   const key = st.hint === 'back' || st.hint === 'none' ? 'bc_step_back' : st.hint === 'closer' ? 'bc_closer' : null;
   const nearClose = !st.pass && st.waitedS > BCK_CLOSE_S - 3;    // fix 7 (Run B): her 3rd "Step back!" was cut off by "Okay! Just dance with your arms!" 0.1 s later
-  if (key && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
+  if (key && !INTRO_TALK && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
   if (!window.__e2.bcLog || t - window.__e2.bcLog > 1){ window.__e2.bcLog = t; log('check', { hint: st.hint, seen: Object.entries(st.seen).filter(([k, v]) => v === true).map(([k]) => k).join(','), hold: +st.holdP.toFixed(2), waited: +st.waitedS.toFixed(1), fps: pose.S.fedFps, detMs: +pose.S.detMs.toFixed(0), slow: pose.S.slow }); }
   if (st.done && checkDone){ const d = checkDone; checkDone = null; closeMode = st.closeMode;
     log('check-done', { pass: st.pass, closeMode, ankles: BCK.S.anklesSeen, waited: +st.waitedS.toFixed(1), calmN: calmSamples.length });
@@ -596,6 +654,8 @@ function checkFrame(f, t){
     const wait = Math.max(0, lineEndAt - AC.currentTime);          // let a line she is saying finish first
     /* OWN v2: no "I see you! Yay!" on a pass (2.5 s) - her close-up "Hiii!" follows at once and the gold I SEE YOU! is on screen
        (review: <= 15 s to dancing). Close mode keeps its line: it tells the child something new. */
+    $('camHint').textContent = closeMode ? '🙌 ARMS DANCE!' : '⭐ I SEE YOU!'; setTimeout(() => $('camHint').classList.remove('on'), 1500);
+    if (INTRO_TALK){ d(); return; }                                   // v3: she is talking her hello - no line over it
     setTimeout(() => setTimeout(() => d(), closeMode ? sayLine('bc_close_mode', 'close mode') * 1000 + 300 : 350), wait * 1000); }
 }
 
@@ -612,13 +672,16 @@ function checkFrame(f, t){
 /* v2 (review 2026-12-06, Refael "1 or 2 moves" -> ONE): the intro teaches SWING only; GO LOW comes as a card in the dance.
    Target <= 15 s from the end of the body check to DANCE! (logged 'intro-time'). Her "Swing your hands, like this!" plays OVER
    her demo (her small face in the corner keeps her lips), the demo window is cut to 27.5-29.6 s (her swing onset 28.3 s). */
-const DEMO = { swing: { from: 27.5, to: 29.6, word: 'SWING!', line: 'f_swing', turn: 'f_turn', got: 'f_got' } };
+const DEMO = { swing: { from: 27.5, to: 29.6, word: 'SWING!', line: 'f_swing', turn: 'f_turn', got: 'f_got' },
+  /* v3 (plan 2c): GO LOW - her demo 32.6-36.0 s (her low onset 34.9 s, energy2 doc "Move cards"; v1 used the same window) */
+  low: { from: 32.6, to: 36.0, word: 'GO LOW!', line: 'h_low', turn: 'h_turn', got: 'h_got' } };
+let INTRO_TALK = false;
 const TURN_S = 5.0;
 let TURN = null;          // the child's turn: { move, moves, t0, got }
 let LIVES = null, liveFrames = 0;
 const TIMES = { play: null, checkDone: null };   // review: "time from Play to dancing" + "body check end to dancing" (logged at DANCE!)
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-function closeState(st){ const c = $('sClose'); c.classList.remove('demo', 'turn', 'listen', 'heard'); if (st) for (const x of st.split(' ')) c.classList.add(x); log('close-state', st || 'talk'); }
+function closeState(st){ const c = $('sClose'); c.classList.remove('listen', 'heard'); if (st) for (const x of st.split(' ')) c.classList.add(x); log('close-state', st || 'talk'); }
 /* one baked line on her close-up: the bake plays over her idle loop and fades away when it ends (resolves at its end) */
 let bakeTok = 0;
 async function bake(key){
@@ -627,13 +690,13 @@ async function bake(key){
   const v = $('bakeV'), tok = ++bakeTok; v.src = BLOB['own_' + key]; v.currentTime = 0; introGain.gain.value = 1;
   await new Promise(ok => { if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); });
   if (tok !== bakeTok) return;
-  v.classList.add('on'); $('liveV').classList.remove('on'); $('face').classList.add('talk');
+  if (CL.lips) v.classList.add('on'); else v.classList.remove('on'); $('liveV').classList.remove('on'); $('face').classList.add('talk'); talkBadge(true);
   const ok = await startSound(v, 'close-up ' + key);
   if (!ok && tok === bakeTok){ v.muted = true; await v.play().catch(() => {}); }
-  log('bake', key);
+  log('bake', { key, lips: CL.lips, facePx: CL.facePx });
   await new Promise(done => { const w = () => { if (tok !== bakeTok) return done(); if (PAUSED) return requestAnimationFrame(w); if (v.ended || v.currentTime >= v.duration - 0.06) return done(); requestAnimationFrame(w); }; w(); });
   if (tok !== bakeTok){ log('bake-cut', key); return; }
-  v.classList.remove('on'); $('face').classList.remove('talk'); if (LIVES && closeLive) $('liveV').classList.add('on');
+  v.classList.remove('on'); $('face').classList.remove('talk'); talkBadge(false); if (LIVES && closeLive && CL.lips) $('liveV').classList.add('on');
 }
 let closeLive = false;
 function songTo(t){ const v = music(); v.currentTime = t; return Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), sleep(1500)]); }
@@ -643,7 +706,7 @@ async function demo(move){
      test child at 36.2 s); a move only counts once the turn is on */
   const moves = createMoves(closeMode); moves.setBase(baseFrames, A); TURN = { move, moves, t0: null, got: null, other: [] };
   await songTo(D.from); d.currentTime = D.from; songGain.gain.value = DUCK;
-  closeState('demo'); showCard(move, D.word, true); log('demo', { move, from: D.from });
+  stage('demo'); showCard(move, D.word, true); log('demo', { move, from: D.from });
   d.play().catch(() => {}); if (!await startSound(v, 'music')){ v.muted = true; await v.play().catch(() => {}); }
   const said = bake(D.line).then(() => songGain.gain.setTargetAtTime(0.9, AC.currentTime, 0.1));   // her line over her demo
   await new Promise(ok => { const w = () => { window.__e2.songT = v.currentTime; if (Math.abs(d.currentTime - v.currentTime) > 0.25) d.currentTime = v.currentTime;
@@ -654,7 +717,7 @@ async function turn(move){
   const D = DEMO[move], v = music();
   /* her "Your turn!" line over the music (ducked), the camera grows big; the song keeps the beat */
   songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.05);
-  closeState('turn'); $('demoV').pause(); camMode('turn'); document.documentElement.style.setProperty('--car', ((pose.S.w || 640) / (pose.S.h || 480)).toFixed(3));
+  $('demoV').pause(); stage('turn');
   $('turnWord').innerHTML = `<small>YOUR TURN!</small>${D.word}`; $('turnWord').classList.add('on'); $('turnRing').classList.add('on');
   TURN.t0 = v.currentTime;
   log('turn', { move, songT: +v.currentTime.toFixed(2), closeMode });
@@ -669,7 +732,7 @@ async function turn(move){
   TURN = null; if (!got) await said;
   $('turnWord').classList.remove('on'); $('turnRing').classList.remove('on');
   songGain.gain.setTargetAtTime(0.0001, AC.currentTime, 0.25); setTimeout(() => { v.pause(); songGain.gain.value = 1; }, 700);
-  camMode(''); closeState('');
+  stage('ready');                                   // v3: the camera stays big, her face 30 % - the ready question follows at once
   await (gotLine || bake('f_go'));
   return got;
 }
@@ -689,20 +752,81 @@ function gotIt(move){
   $('camBox').animate([{ scale: '1.05' }, { scale: '1' }], { duration: 300, easing: 'ease-out' });
   log('got-it', { move, songT: +music().currentTime.toFixed(2) });
 }
-async function runCloseIntro(){
-  camMode(''); $('checkUi').classList.remove('on'); show('sClose'); $('ctl').classList.add('on'); placeCard();
-  $('idleV').play().catch(() => {}); closeState('');
-  await bake('f_hello');
-  await demo('swing'); const g1 = await turn('swing');
-  log('intro-done', { swing: g1, sinceCheckS: +((performance.now() - TIMES.checkDone) / 1000).toFixed(2) });
+/* v3 INTRO about the GAME (plan approved 2026-12-07, ~20 s Play -> dancing): (a) hello - her close-up, the child's camera medium on
+   the right (the body check runs there at the same time); (b) the meter - it shows and fills to FIRE while she says it; (c) GO LOW:
+   her demo, the child's turn (camera big, 5 s ring), GOT IT + "Yes! So low!" or the neutral "Woo! Okay!"; (d) the live "Are you
+   ready?"; (e) 3-2-1, the dance. SWING = a card in the dance. */
+async function introMeter(durS){
+  const m = $('imeter'), f = m.querySelector('.fill'); m.classList.remove('fire'); f.style.transition = 'none'; f.style.width = '0%'; m.classList.add('on'); void f.offsetWidth;
+  const fillS = Math.max(1.5, durS - 1.0); f.style.transition = `width ${fillS}s cubic-bezier(.4,0,.6,1)`; f.style.width = '100%';
+  await sleep(fillS * 1000); m.classList.add('fire'); SFX.chime(); burst(90, null, [20, 32, 45, 55]); log('intro-meter', { fillS: +fillS.toFixed(2) });
 }
+async function runCloseIntro(checkP){
+  show('sClose'); stage('hello'); $('ctl').classList.add('on'); placeCard(); $('idleV').play().catch(() => {});
+  INTRO_TALK = true;
+  await bake('h_hello');
+  stage('meter'); const md = BUF.h_meter?.duration || 4.8;
+  await Promise.all([bake('h_meter'), introMeter(md)]);
+  INTRO_TALK = false; $('imeter').classList.remove('on');
+  if (checkDone){ stage('check'); log('check-wait', 'the body check still runs after her hello'); }
+  await checkP;
+  await demo('low'); const g1 = await turn('low');
+  log('intro-done', { low: g1, sinceCheckS: +((performance.now() - TIMES.checkDone) / 1000).toFixed(2), sincePlayS: +((performance.now() - TIMES.play) / 1000).toFixed(2) });
+}
+/* ── v3 ONE LAYOUT ENGINE for her close-up screens (Lexi adaptive sizing, 250 ms eased): every rectangle from the window size.
+   hello / meter / bye: her close-up (picture <= 58 % of the height = her face ~28 %, under the plan's 40 %), the wall around her,
+   the child's camera medium on the right. demo: her dancing full screen, her face a small circle. check / turn / ready: her face
+   ~30 % (a circle), the child's camera BIG. Lips only where her face is >= 200 px (else her idle face + her voice). [CLI-FILL] the
+   fractions; QUESTION for Refael's eye. */
+const PHASES = ['hello', 'meter', 'demo', 'check', 'turn', 'ready', 'bye'];
+let CL = { ph: null, lips: true, facePx: 0 };
+function stage(ph){ const c = $('sClose'); for (const p of PHASES) c.classList.remove(p); c.classList.remove('demo', 'turn', 'listen', 'heard', 'round'); c.classList.add(ph);
+  if (ph === 'demo') c.classList.add('demo'); placeClose(ph); setBadge(ph === 'demo' || ph === 'bye' ? null : ph === 'ready' ? 'watch' : ph === 'hello' || ph === 'meter' ? null : 'watch'); log('close-state', ph); }
+function placeClose(ph){
+  const W = innerWidth, H = innerHeight, P = W / H < 1.2, car = (pose.S.w || 640) / (pose.S.h || 480), m = Math.round(Math.max(10, Math.min(W, H) * 0.03));
+  let face, round = false, cam = null;
+  if (['hello', 'meter', 'bye'].includes(ph)){
+    if (!P){ const S = Math.round(Math.min(0.58 * H, 0.46 * W)); face = { x: Math.round(0.34 * W - S / 2), y: H - S, s: S };
+      if (ph !== 'bye'){ const cw = Math.round(Math.min(0.30 * W, 0.46 * H * car)), ch = Math.round(cw / car); cam = { x: W - 2 * m - cw, y: Math.round((H - ch) / 2 - 0.05 * H), w: cw, h: ch }; } }
+    else { const S = Math.round(Math.min(W, 0.5 * H)); face = { x: Math.round((W - S) / 2), y: H - S, s: S };
+      if (ph !== 'bye'){ const cw = Math.round(Math.min(0.62 * W, 0.28 * H * car)), ch = Math.round(cw / car); cam = { x: Math.round((W - cw) / 2), y: 2 * m + 44, w: cw, h: ch }; } }
+  } else if (ph === 'demo'){ const S = Math.round(Math.min(0.22 * H, 0.3 * W)); face = { x: 2 * m, y: H - S - 2 * m, s: S }; round = true; }
+  else {
+    if (!P){ const S = Math.round(Math.min(0.30 * H, 0.26 * W)), top = Math.round(0.15 * H), fx0 = 2 * m, aw = W - (fx0 + S) - 4 * m, ah = H - top - 2 * m;
+      const ch = Math.min(ah, aw / car), cw = ch * car; cam = { x: Math.round(fx0 + S + 2 * m + (aw - cw) / 2), y: Math.round(top + (ah - ch) / 2), w: Math.round(cw), h: Math.round(ch) };
+      face = { x: fx0, y: Math.round(0.5 * H - 0.6 * S), s: S }; round = true; }
+    else { const ch = Math.round(Math.min((W - 2 * m) / car, 0.52 * H)), cw = Math.round(ch * car); cam = { x: Math.round((W - cw) / 2), y: Math.round(0.13 * H), w: cw, h: ch };
+      const S = Math.round(Math.min(0.24 * H, 0.45 * W)); face = { x: 2 * m, y: H - S - 2 * m, s: S }; round = true; }
+  }
+  const fe = $('face'); Object.assign(fe.style, { left: face.x + 'px', top: face.y + 'px', width: face.s + 'px', height: face.s + 'px' }); fe.classList.toggle('round', round);
+  $('sClose').classList.toggle('round', round); Object.assign($('faceRing').style, { left: face.x + 'px', top: face.y + 'px', width: face.s + 'px', height: face.s + 'px' });
+  if (cam) camMode(ph === 'hello' || ph === 'meter' ? 'side' : 'big', cam); else camMode('');
+  if (cam){ Object.assign($('turnWord').style, { left: (cam.x + cam.w / 2) + 'px', top: Math.max(0.08 * H, cam.y) + 'px' });
+    Object.assign($('turnRing').style, { left: (cam.x + cam.w - 0.12 * H - 12) + 'px', top: (cam.y + 12) + 'px', right: 'auto' });
+    Object.assign($('got').style, { left: (cam.x + cam.w / 2) + 'px', top: (cam.y + cam.h / 2) + 'px' });
+    const ih = Math.round(Math.max(30, 0.07 * H)); Object.assign($('imeter').style, { left: cam.x + 'px', top: Math.min(H - ih - m, cam.y + cam.h + m) + 'px', width: cam.w + 'px', height: ih + 'px' }); $('imeter').style.setProperty('--ih', ih + 'px'); }
+  Object.assign($('kidWords').style, { left: (face.x + face.s / 2) + 'px', top: (face.y + face.s + 10) + 'px', maxWidth: Math.max(200, face.s * 1.6) + 'px' });
+  const facePx = Math.round((round ? 0.66 : 0.49) * face.s), lips = facePx >= FACE_MIN_PX;
+  if (CL.ph !== ph || CL.W !== W || CL.H !== H) log('layout', { ph, W, H, faceS: face.s, facePx, faceOfH: +(face.s * (round ? 0.66 : 0.49) / H).toFixed(2), lips, cam: cam ? [cam.w, cam.h] : null, camOfH: cam ? +(cam.h / H).toFixed(2) : null });
+  CL = { ph, face, cam, facePx, lips, W, H }; lipGate();
+}
+/* her picture shows her lips only where her face is >= 200 px; else her idle face stays on and only her voice plays (no lip claim) */
+function lipGate(){ if (!CL.lips){ $('bakeV').classList.remove('on'); $('liveV').classList.remove('on'); } }
+addEventListener('resize', () => { if (window.__e2.screen === 'sClose' && CL.ph) placeClose(CL.ph); });
+/* ── v3 her state badge: Watching / Listening / Thinking / Talking (one pill on her picture) ── */
+const BADGE = { watch: '👀 Watching', listen: '👂 Listening...', think: '💭 Thinking...', talk: '💬 Talking' };
+let BADGE_ST = null, BADGE_BASE = null;
+function setBadge(st, base = true){ if (base) BADGE_BASE = st; BADGE_ST = st; const b = $('badge'); b.className = st ? 'on ' + st : ''; b.textContent = st ? BADGE[st] : ''; }
+function talkBadge(on){ setBadge(on ? 'talk' : BADGE_BASE, false); }
+function placeBadge(){ if (!BADGE_ST) return; const el = window.__e2.screen === 'sDance' ? $('tile') : window.__e2.screen === 'sClose' ? $('face') : null; if (!el) return;
+  const r = el.getBoundingClientRect(), b = $('badge'); b.style.left = Math.max(70, Math.min(innerWidth - 70, r.left + r.width / 2)) + 'px'; b.style.top = Math.max(40, r.top + (window.__e2.screen === 'sDance' ? r.height + 34 : (CL.ph && ['hello', 'meter', 'bye'].includes(CL.ph) ? r.height * 0.12 : -6))) + 'px'; }
 
 /* ── THE LIVE TURN: "Are you ready?" (her live brain, pod/rt_lk.py lead step READY) ──
    Her baked question, then HER LIVE FACE (the same SoulX still, live) listens: the microphone counts from here. The child's
    first clear words (any - "yes", "yeah", "no") -> her live answer, in her own words (READY prompt: a tiny reaction to their
    word + "let's dance!"). Nothing heard in READY_WAIT_S = her kind baked line, the game starts anyway (never stalls).
    A voice that has started extends the wait to READY_MAX_S. [CLI-FILL] 6 s (brief: "~6 s"), 10 s, her answer cap 9 s. */
-const READY_WAIT_S = 6, READY_MAX_S = 10, ANSWER_CAP_S = 9;
+const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;   // v3 plan 2d: 5 s of silence -> "I think you're ready!"
 const FINAL = { key: null, t: null, rec: null };   // her last intro line, said on her tile as the dance music starts
 /* FAST YES (review 2026-12-06 fix 2): a clear yes (yes / yeah / yep / okay / ready, no "no" / "not" / "don't" with it) = her
    BAKED "Yesss! Let's dance!" (f_yes) at once - from the first recognised words (kid-delta), not after the full turn + her live
@@ -718,26 +842,26 @@ async function readyTurn(){
   if (!live){ log('live-missing', { live: LIVE, bridge: bridgeState(), stream: !!LIVES, frames: liveFrames });
     if (LIVE) soundBanner('Nova\'s live voice is not connected - she cannot hear you right now.'); }
   /* ?live=0 (offline test): the same listening code; a test can send the child's words as window events (nova:kid-delta / nova:kid) */
-  if (live){ closeLive = true; $('liveV').classList.add('on'); leadStep('READY'); }
-  closeState('listen');
+  if (live){ closeLive = true; if (CL.lips) $('liveV').classList.add('on'); leadStep('READY'); }
+  closeState('listen'); setBadge('listen');
   const t0 = performance.now(); log('ready-open', { live, bridge: bridgeState(), mic: live ? micState() : null });
   const R = { heard: false, voiceAt: null, kid: null, herAt: null, herEnd: null, fastYes: null, words: '' };
   let fastDone = null;
   const fastYes = (txt, from) => { if (R.fastYes) return; const at = performance.now() - t0;
     R.fastYes = { from, text: txt, wordsMs: Math.round(at) }; if (live) leadDrop();
     if (live) holdMicFor(2200);
-    $('sClose').classList.add('heard'); $('kidWords').textContent = txt;
+    $('sClose').classList.add('heard'); $('kidWords').textContent = '"' + txt + '"'; setBadge('talk');
     /* her "Yesss! Let's dance!" plays on her tile as the dance music starts (leadIn -> tileSay): no extra 1.8 s on the close-up */
     FINAL.key = 'f_yes'; FINAL.t = performance.now(); FINAL.rec = R.fastYes; log('fast-yes-heard', R.fastYes);
     fastDone = sleep(60); };
   const onHear = () => { if (R.voiceAt == null){ R.voiceAt = performance.now() - t0; $('sClose').classList.add('heard'); log('ready-hearing', { ms: Math.round(R.voiceAt) }); } };
-  const onDelta = e => { R.words = (R.words + ' ' + (e.detail || '')).trim().slice(-60); $('kidWords').textContent = R.words.slice(-40);
+  const onDelta = e => { R.words = (R.words + ' ' + (e.detail || '')).trim().slice(-60); $('kidWords').textContent = '"' + R.words.slice(-40) + '"';
     if (R.kid == null && isYes(R.words)) fastYes(R.words, 'delta'); };
   const onKid = e => { if (R.kid != null) return; R.kid = e.detail || ''; R.kidAt = performance.now() - t0; log('ready-kid', { text: R.kid, ms: Math.round(R.kidAt), fast: !!R.fastYes });
     if (R.fastYes){ if (live) leadDrop(); return; }          // the turn arrived after the fast yes: no second answer
     if (isYes(R.kid)) return fastYes(R.kid, 'turn');
-    if (live) leadAnswer(); $('kidWords').textContent = R.kid; };
-  const onPlay = () => { if (R.kid != null && R.herAt == null && !R.fastYes){ R.herAt = performance.now() - t0; log('ready-her-voice', { ms: Math.round(R.herAt), afterKid: Math.round(R.herAt - R.kidAt) }); $('liveV').classList.add('on'); } };
+    if (live) leadAnswer(); $('kidWords').textContent = '"' + R.kid + '"'; setBadge('think'); };
+  const onPlay = () => { if (R.kid != null && R.herAt == null && !R.fastYes){ R.herAt = performance.now() - t0; log('ready-her-voice', { ms: Math.round(R.herAt), afterKid: Math.round(R.herAt - R.kidAt) }); if (CL.lips) $('liveV').classList.add('on'); setBadge('talk'); } };
   const onSaid = () => { if (R.herAt != null && R.herEnd == null){ R.herEnd = performance.now() - t0; log('ready-her-done', { ms: Math.round(R.herEnd) }); } };
   addEventListener('nova:hearing', onHear); addEventListener('nova:kid-delta', onDelta); addEventListener('nova:kid', onKid); addEventListener('nova:said', onSaid);
   herPlayHook = onPlay; herEndHook = onSaid;
@@ -756,7 +880,7 @@ async function readyTurn(){
   R.heard = R.kid != null || !!R.fastYes; log('ready-done', R);
   if (R.herEnd != null && !R.fastYes) await sleep(250);
   closeState(''); $('kidWords').textContent = '';
-  if (!R.heard){ FINAL.key = 'f_start'; FINAL.t = performance.now(); }   // "You're ready! Let's dance!" on her tile as the music starts
+  if (!R.heard){ FINAL.key = 'h_start'; FINAL.t = performance.now(); }   // v3: "I think you're ready!" on her tile as the music starts   // "You're ready! Let's dance!" on her tile as the music starts
   return R;
 }
 const PICT = {
@@ -772,7 +896,7 @@ function hideCard(){ $('card').classList.remove('in', 'now'); }
 
 /* ── LAYOUT v2 (fix 4): every rectangle from the window size; the layout test in test/energy2_test.mjs runs this same function
    (exported on window.__e2.layout) at 1920x1080, 1884x922 (Refael's), 1440x900, 1366x768, 1280x720. ── */
-const VID_AR = 16 / 9, CAM_W = 0.30;   // the song video is 1280x720; the camera column = 30 % of the width (brief: 28-32 %)
+const VID_AR = 16 / 9, CAM_W = 0.36;   // v3: the child's camera BIG (was 0.30)   // the song video is 1280x720; the camera column = 30 % of the width (brief: 28-32 %)
 /* OWN v2 LAYOUT (review fix 4 "light HUD" + Refael 2026-12-06 "professional, commercial kids'-game level"): only her video, the
    child's camera, the meter, FIRE and her tile (+ a small move card). No stars, no chips, no combo in the dance.
    Landscape: her video whole on the left with the thick meter under it; the right column = the move card on top (small, its own
@@ -804,7 +928,8 @@ function computeLayout(W, H, camAR = 4 / 3){
   const cam = { x: colX + Math.round((colW - camW) / 2), y: colBot - camH, w: camW, h: camH };
   const zoneH = cam.y - gap - colTop, cardH = Math.round(Math.min(zoneH * 0.8, Math.max(70, H * 0.14)));
   const card = { cx: colX + colW / 2, cy: cam.y - gap - Math.round(cardH * 0.6), maxW: Math.round(colW / 1.15), maxH: cardH, font: Math.round(Math.min(cardH * 0.42, colW * 0.1)) };
-  const ts = Math.round(vh * 0.26), tile = { x: vx + Math.round(ts * 0.12), y: vy + Math.round(ts * 0.12), s: ts, maxTalk: Math.round(Math.min(vh - ts * 0.24, vw * 0.5)) };
+  /* v3 her tile: ~20 % of the screen height, top-RIGHT of her video (the Pause button owns the top-left corner); grows to ~30 % while she talks */
+  const ts = Math.round(Math.min(0.20 * H, vh * 0.42)), tile = { x: vx + vw - ts - Math.round(ts * 0.08), y: vy + Math.round(ts * 0.08), s: ts, maxTalk: Math.round(Math.min(0.30 * H, vh - ts * 0.16)) };
   return { W, H, m, gap, video, bar, cam, card, tile, colX, colW, portrait: false };
 }
 let LAY = null;
@@ -850,7 +975,7 @@ LEAD.from = 19.1; LEAD.readyAt = null; LEAD.count = LEAD.count.slice(1);   // v2
 async function leadIn(){
   const v = music(), c = $('count');
   const seeked = (v.currentTime = LEAD.from, Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), new Promise(ok => setTimeout(ok, 1500))]));
-  show('sDance'); camMode('pip'); document.body.classList.add('lead'); layoutDance(); drawBg(); $('tile').classList.add('on');
+  show('sDance'); camMode('pip'); document.body.classList.add('lead'); layoutDance(); drawBg(); $('tile').classList.add('on'); setBadge('watch');
   log('tile', { live: !!LIVES, size: TILE });
   /* her "Yesss! Let's dance!" (fast yes) / "You're ready! Let's dance!" on her tile at once, the music comes in under it */
   if (FINAL.key){ const k = FINAL.key, rec = FINAL.rec; FINAL.key = null;
@@ -920,15 +1045,15 @@ function react(kind, songT){
   $('tile').classList.remove('pop'); void $('tile').offsetWidth; $('tile').classList.add('pop');
   return k;
 }
-const FACE_K = 0.49, FACE_MIN_PX = 200;   // her face / the SoulX picture (lipcheck 248-252 px of 512); the lip gate's face size
+const FACE_K = 0.66, FACE_MIN_PX = 200;   // v3: the round picture is zoomed x1.35 on her face (0.49 x 1.35)   // her face / the SoulX picture (lipcheck 248-252 px of 512); the lip gate's face size
 let TILE = { s: 0, talkS: 0, lip: false };
 function placeTile(){ const L = LAY; if (!L) return; const s = Math.round(L.tile.s), need = Math.ceil(FACE_MIN_PX / FACE_K), room = L.tile.maxTalk;
-  const lip = need <= room, talkS = lip ? Math.max(need, Math.round(s * 1.14)) : Math.min(room, Math.round(s * 1.14));
+  const talkS = Math.max(s, room), lip = Math.round(talkS * FACE_K) >= FACE_MIN_PX;   // v3: 20 % -> 30 % of the height; lips only if her face reaches 200 px
   TILE = { s, talkS, lip }; $('tile').style.setProperty('--talkK', (talkS / s).toFixed(3));
   Object.assign($('tile').style, { left: L.tile.x + 'px', top: L.tile.y + 'px', width: s + 'px', height: s + 'px' });
   if (window.__e2.screen === 'sDance' && TILE.logged !== `${s}/${talkS}`){ TILE.logged = `${s}/${talkS}`; log('tile-size', { s, talkS, facePx: Math.round(talkS * FACE_K), lipClaim: lip, w: innerWidth, h: innerHeight }); } }
 /* her tile talks: grows (lips >= 200 px) or, where it cannot grow enough, shows her idle face (no lip claim) */
-function tileTalk(on, why){ const t = $('tile'); t.classList.toggle('talk', on); t.classList.toggle('nolip', on && !TILE.lip); if (on) log('tile-talk', { why, lip: TILE.lip, facePx: Math.round((TILE.lip ? TILE.talkS : TILE.talkS) * FACE_K) }); }
+function tileTalk(on, why){ const t = $('tile'); t.classList.toggle('talk', on); if (window.__e2.screen === 'sDance') setBadge(on ? 'talk' : 'watch'); t.classList.toggle('nolip', on && !TILE.lip); if (on) log('tile-talk', { why, lip: TILE.lip, facePx: Math.round((TILE.lip ? TILE.talkS : TILE.talkS) * FACE_K) }); }
 /* a baked line on her tile (her last intro line as the dance music starts): lips when the tile can grow, else idle face + voice */
 async function tileSay(key, onStart = null){
   const b = $('tileB'), t0 = performance.now(), tk = $('tile'); TILE.saying = true; songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04);
@@ -953,9 +1078,9 @@ function endingText(stars){
   return `${open} ${fact} Bye bye, see you next time!`;
 }
 async function runEnding(){
-  const stars = G.score.stars(); $('ctl').classList.remove('on'); camMode(''); document.body.classList.remove('fire'); hideCard(); $('tile').classList.remove('on');
+  const stars = G.score.stars(); $('ctl').classList.remove('on'); camMode(''); document.body.classList.remove('fire'); hideCard(); $('tile').classList.remove('on'); setBadge(null);
   if (liveOk()){
-    show('sClose'); closeState(''); $('bakeV').classList.remove('on'); $('liveV').classList.add('on'); $('idleV').classList.add('on');
+    show('sClose'); stage('bye'); closeState(''); $('bakeV').classList.remove('on'); if (CL.lips) $('liveV').classList.add('on'); $('idleV').classList.add('on');
     const text = endingText(stars); const t0 = performance.now(); let heard = false, done = false;
     herPlayHook = () => { heard = true; }; herEndHook = () => { if (heard) done = true; };
     const played = new Promise(ok => { const f = e => { if ((e.detail?.text || '') === text){ removeEventListener('nova:lead-played', f); ok(); } }; addEventListener('nova:lead-played', f); });
@@ -1102,7 +1227,7 @@ function danceSummary(){ return { bestCombo: G.bestCombo, stars: G.score.stars()
 
 /* ── OUTRO (baked, by stars) + RESULT ── */
 function showResult(stars){
-  show('sResult'); const els = mkStars($('resStars'));
+  show('sResult'); setBadge(null); const els = mkStars($('resStars'));
   els.forEach((s, i) => { s.style.setProperty('--p', i < stars ? 1 : 0); if (i < stars) setTimeout(() => { s.classList.add('done'); SFX.chime(); }, 400 + i * 450); });
   $('resLine').textContent = stars === 3 ? 'You were on FIRE!' : stars === 2 ? 'So much energy!' : "Let's dance again!";   // 1 star: no claim the camera did not see (truth-gate)
   const F = []; if (G.score.S.fires) F.push(`🔥 FIRE ×${G.score.S.fires}`);
@@ -1113,42 +1238,63 @@ function showResult(stars){
 }
 
 /* ── PAUSE / QUIT / TAB SWITCH (plan 10 #9) ── */
-let PAUSED = false;
-function pause(why){ if (PAUSED || !['sClose', 'sDance'].includes(window.__e2.screen)) return; PAUSED = true; $('pauseOv').classList.add('on');
-  $('bakeV').pause(); $('demoV').pause(); music().pause(); try { lineSrc?.stop(); } catch {} AC.suspend(); log('pause', why); }
-function resume(){ if (!PAUSED) return; PAUSED = false; $('pauseOv').classList.remove('on'); AC.resume();
-  if (window.__e2.screen === 'sClose'){ if ($('bakeV').classList.contains('on')) $('bakeV').play(); } else { G.lastSongT = null; music().play(); } log('resume'); }
+/* v3 (Refael's tries 2 + 3: he switched to the chat, the game paused SILENTLY and he believed it was broken): a hidden tab still
+   pauses (the camera cannot see the child), but with one big friendly "Tap to keep dancing!" - and the game RESUMES BY ITSELF when
+   the tab is back. Every media element that was playing is restarted (before: the music of a demo / turn stayed stopped). */
+let PAUSED = false, PAUSE_WHY = null, PAUSE_PLAYING = [];
+function pause(why){ if (PAUSED || !['sClose', 'sDance'].includes(window.__e2.screen)) return; PAUSED = true; PAUSE_WHY = why;
+  $('pauseH').textContent = why === 'tab hidden' ? 'Nova is waiting for you!' : 'Taking a break!'; $('pauseOv').classList.add('on');
+  PAUSE_PLAYING = ['bakeV', 'demoV', 'nova', 'tileB'].filter(id => !$(id).paused);
+  for (const id of PAUSE_PLAYING) $(id).pause(); try { lineSrc?.stop(); } catch {} AC.suspend(); log('pause', { why, playing: PAUSE_PLAYING }); }
+async function resume(how = 'tap'){ if (!PAUSED) return; PAUSED = false; $('pauseOv').classList.remove('on');
+  try { await AC.resume(); } catch {}
+  if (window.__e2.screen === 'sDance' && G) G.lastSongT = null;
+  for (const id of PAUSE_PLAYING) $(id).play().catch(e => log('audio-fail', { ok: false, why: 'resume ' + id + ' ' + (e?.name || e) }));
+  log('resume', { how, ctx: AC.state, playing: PAUSE_PLAYING });
+  if (AC.state !== 'running'){ PAUSED = true; $('pauseOv').classList.add('on'); log('resume-needs-tap'); } }
 function quit(){ log('quit', window.__e2.screen); SL.end('quit'); location.href = location.pathname + location.search.replace(/([?&])autoplay=1&?/, '$1'); }
-$('bPause').onclick = () => pause('button'); $('resume').onclick = resume; $('bQuit').onclick = quit; $('quit2').onclick = quit;
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause('tab hidden'); });
+$('bPause').onclick = () => pause('button'); $('resume').onclick = e => { e.stopPropagation(); resume('tap'); }; $('bQuit').onclick = quit; $('quit2').onclick = e => { e.stopPropagation(); quit(); };
+$('pauseOv').onclick = () => resume('tap');
+document.addEventListener('visibilitychange', () => { log('visibility', document.hidden ? 'hidden' : 'visible');
+  if (document.hidden) pause('tab hidden'); else if (PAUSED && PAUSE_WHY === 'tab hidden') setTimeout(() => resume('tab back'), 400); });
 
 /* ── THE FLOW ── */
 let poseStarted = false;
-function onPose(f, t){ lastFrame = f; lastFrameT = performance.now() / 1000; if (checkDone) checkFrame(f, t); else if (TURN) turnFrame(f, t); else danceFrame(f, t); }
-function renderLoop(){ drawFx(); requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
+let firstPose = false;
+function onPose(f, t){ if (!firstPose){ firstPose = true; $('camSpin').classList.remove('on'); log('first-pose', { msFromPlay: Math.round(performance.now() - TIMES.play), detMs: +(pose.S.detMs || 0).toFixed(0) }); }
+  lastFrame = f; lastFrameT = performance.now() / 1000; if (checkDone) checkFrame(f, t); else if (TURN) turnFrame(f, t); else danceFrame(f, t); }
+function renderLoop(){ drawFx(); placeBadge(); requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
 async function play(){
-  $('play').disabled = true; TIMES.play = performance.now(); if (LIVE) log('prime', primeAudio()); const r = unlockAudio(); log('play', { tap: true, audio: audioState() }); await r;   // fix 2: inside the tap, before any await
+  $('play').disabled = true; TIMES.play = performance.now(); if (LIVE) log('prime', primeAudio()); const r = unlockAudio(); log('play', { tap: true, audio: audioState() });
+  $('camWaitH').textContent = 'Getting the camera ready...'; $('camWaitP').innerHTML = 'If your browser asks, tap <b>Allow</b>.'; $('camWait').classList.add('on');
+  const slowAsk = setTimeout(() => { $('camWaitH').textContent = 'Tap "Allow" at the top ⬆'; $('camWaitP').innerHTML = 'Nova needs the camera to see you dance.'; log('cam-wait', 'still asking after 2.5 s'); }, 2500);
+  await r;   // fix 2: inside the tap, before any await
   let micStream = null;
   if (LIVE && !pose.S.rec){ try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: true });
       s.getVideoTracks().forEach(t => t.stop()); micStream = new MediaStream(s.getAudioTracks()); log('mic', 'one permission: camera + microphone'); }
     catch (e){ log('mic-denied', e?.name || String(e)); } }
   if (LIVE && pose.S.rec){ try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e){ log('mic-denied', e?.name || String(e)); } }
   attachLive(micStream);           // never awaited: she warms up while the child does the body check and the intro
-  try { await pose.open(cam); log('camera', { perf: +(performance.now() / 1000).toFixed(3), w: pose.S.w, h: pose.S.h }); }
-  catch (e){ log('camera-denied', e?.name || String(e)); $('deniedWhy').textContent = '(' + (e?.name || e) + ')';
+  try { await pose.open(cam); clearTimeout(slowAsk); log('camera', { perf: +(performance.now() / 1000).toFixed(3), w: pose.S.w, h: pose.S.h, msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+  catch (e){ clearTimeout(slowAsk); $('camWait').classList.remove('on'); log('camera-denied', e?.name || String(e)); $('deniedWhy').textContent = '(' + (e?.name || e) + ')';
     if (/NotFound|Overconstrained/.test(e?.name || '')) document.querySelector('#sDenied p').firstChild.textContent = 'No camera was found. Use a laptop or tablet with a camera, or plug one in, then tap '; show('sDenied'); return; }
+  if (!firstPose) $('camSpin').classList.add('on');
   if (!poseStarted){ pose.start(onPose); poseStarted = true; }
-  await startCheck();
-  await runCloseIntro();
+  const checkP = startCheck();
+  $('camWait').classList.remove('on');
+  await runCloseIntro(checkP);
   const R = await readyTurn(); log('ready', { heard: R.heard, kid: R.kid ?? null, why: R.why ?? null });
   if (LIVE) holdMicFor(30 * 60 * 1000);          // the dance: her ear is closed (the music + her own lines would be heard as the child)
   await runDance();
   await runEnding();
 }
-$('play').onclick = play; $('retry').onclick = () => { show('sStart'); play(); };
+$('play').onclick = () => { if ($('ok').checked) return play(); log('consent-ask', 'Play tapped without the tick'); $('okOv').classList.add('on'); const c = $('consent'); c.classList.remove('ask'); void c.offsetWidth; c.classList.add('ask'); };
+$('okGo').onclick = () => { $('ok').checked = true; log('consent', 'grown-up OK (card)'); $('okOv').classList.remove('on'); play(); };
+$('okNo').onclick = () => { $('okOv').classList.remove('on'); log('consent', 'not now'); };
+$('retry').onclick = () => { show('sStart'); play(); };
 window.__e2.audioState = audioState;
 $('home1').onclick = $('home2').onclick = () => quit();
-$('again').onclick = async () => { pose.close(); poseStarted = false; show('sStart'); play(); };
+$('again').onclick = async () => { pose.close(); poseStarted = false; firstPose = false; show('sStart'); play(); };
 preload().then(() => { if (Q.get('autoplay') === '1' && READY && $('ok').checked) play(); });
 </script>
 </body>

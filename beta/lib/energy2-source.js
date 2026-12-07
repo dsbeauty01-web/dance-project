@@ -24,12 +24,20 @@ export function createPose({ base = '../', q = new URLSearchParams(location.sear
 
   return { S,
     /* load the model (or the recording). progress(stepText, 0..1) */
-    async load(progress = () => {}){
+    async load(progress = () => {}, opts = {}){
       if (S.kind === 'replay'){ progress('recording', 0.5); S.rec = await (await fetch(`${base}test/clips/${replay}.json`)).json(); S.w = S.rec.w; S.h = S.rec.h; progress('recording', 1); return; }
       progress('tracker code', 0.1); await script(TF); progress('tracker code', 0.4); await script(PD);
       if (q.get('backend') === 'wasm'){ await script(WASM + 'tf-backend-wasm.min.js'); tf.wasm.setWasmPaths(WASM); await tf.setBackend('wasm'); }
       await tf.ready(); S.backend = tf.getBackend(); progress('body tracker', 0.6);
       S.det = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING, enableSmoothing: true });
+      progress('body tracker', 0.7);
+      /* PREWARM (Energy OWN v3, 2026-12-07): Refael's laptop (Windows Chrome, WebGL) took 21.5 s for its FIRST detection (shader
+         compile) and nothing said so - the child stood in front of a frozen check. The first runs now happen here, on a blank
+         640x480 canvas (the camera's own size), before Play, inside the progress bar. S.warmMs = what it cost. */
+      if (opts.warm){ const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); g.fillStyle = '#888'; g.fillRect(0, 0, 640, 480);
+        const w0 = performance.now();
+        for (let i = 0; i < 3; i++){ try { await S.det.estimatePoses(c, { flipHorizontal: false }); } catch {} progress('warming up', 0.7 + 0.1 * (i + 1)); }
+        S.warmMs = Math.round(performance.now() - w0); S.det.reset?.(); }
       progress('body tracker', 1);
     },
     /* open the camera into <video>; throws { name } on denial (NotAllowedError / NotFoundError / ...) */

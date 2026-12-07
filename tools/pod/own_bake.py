@@ -44,8 +44,9 @@ def main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(SERVE, exist_ok=True)
     meta = json.load(open(os.path.join(SRC, "lines.json")))["lines"]
     # v2: only the review's lines (f_*) unless OWN_KEYS says otherwise ("all" = every line); the v1 bakes stay as they are
-    want = os.environ.get("OWN_KEYS", "f_")
-    idle = "f_idle" if want == "f_" else "idle"                       # v2 idle = its own file: the v1 idle.mp4 is kept as it is
+    # v3 (2026-12-07): the default = the v3 lines (h_*); f_idle is re-made with them (the same still, closed mouth)
+    want = os.environ.get("OWN_KEYS", "h_")
+    idle = "idle" if want == "all" else "f_idle"                       # v2 idle = its own file: the v1 idle.mp4 is kept as it is
     keys = [k for k in meta if want == "all" or any(k.startswith(w) for w in want.split(","))] + [idle]
     os.environ.setdefault("SHIM_FACE", FACE)
     sys.path.insert(0, os.environ.get("FACE_RENDERER_DIR", "/opt/maya-ops/lt"))

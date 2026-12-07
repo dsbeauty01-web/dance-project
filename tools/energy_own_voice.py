@@ -27,6 +27,14 @@ LINES = {
     "f_ready": "Are you ready to dance?",
     "f_start": "You're ready! Let's dance!",
     "f_yes":   "Yesss! Let's dance!",                     # review fix 2: played within 0.5 s of a clear yes
+    # v3 (plan approved by Refael 2026-12-07, "intro about the GAME", ~20 s Play -> dancing): hello, the meter, ONE move (GO LOW)
+    # with the child's turn, then the live "Are you ready?" (f_ready / f_yes kept). SWING = a card in the dance.
+    "h_hello": "Hi! I'm Nova! Today we DANCE together!",
+    "h_meter": "When the music plays, you move, and this bar fills up... all the way to FIRE!",
+    "h_low":   "Can you go LOW? Like this!",
+    "h_turn":  "Your turn! Go low!",
+    "h_got":   "Yes! So low!",
+    "h_start": "I think you're ready!",
 }
 V1 = {"i_hello", "i_swing", "t_swing", "g_swing", "i_low", "t_low", "g_low", "n_next", "i_ready", "k_start"}
 # v2 voice style: the same excited shimmer girl, told to run the words together (v1 measured 1.5-2.5 syllables/s: pauses between
