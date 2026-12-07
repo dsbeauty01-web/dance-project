@@ -99,6 +99,8 @@ def confirm_gone(pid, list_fn=None, sleep=time.sleep, checks=2, gap_s=10.0, trie
 
 def volume(vid):
     """the network volume's record (id, name, size, dataCenterId) from GraphQL; refuses an unknown id"""
+    if os.environ.get("NF_VOLUME_DC"):   # 2026-12-07: this key's GraphQL answers 401 - the volume's data center given (CONTEXT.md: nova-vol in EU-RO-1)
+        return {"id": vid, "name": "given", "size": "?", "dataCenterId": os.environ["NF_VOLUME_DC"]}
     s, d = req("POST", "https://api.runpod.io/graphql", {"query": "query { myself { networkVolumes { id name size dataCenterId } } }"})
     for v in ((d or {}).get("data", {}).get("myself", {}) or {}).get("networkVolumes", []) if isinstance(d, dict) else []:
         if v["id"] == vid: return v
