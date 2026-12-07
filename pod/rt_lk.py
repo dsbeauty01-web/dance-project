@@ -2006,6 +2006,12 @@ async def relay(request):
             async def lead_kill_answer(why):
                 """Her own answer to the child's turn (held or being made) is replaced by a written step line: never heard."""
                 owe_drop("the page took the turn: " + why)
+                if lead.get("variant") == "energy4":
+                    # Energy Dance v4 pod run cnkof0ostihs8w (2026-12-07): the child's full turn ("Yes, I am ready.") was accepted while her
+                    # baked "Yesss!" played; its answer waited in speak_q ("queued (busy)") and was said in the 3-2-1 ("Awesome, let's do
+                    # this together!"). The page took the turn: a queued answer to the child goes too. (energy4 only - Freeze v4 unchanged)
+                    _n = len(speak_q); speak_q[:] = [x for x in speak_q if x[2] != "kid"]
+                    if len(speak_q) != _n: print("[LEAD] queued answer to the child dropped (" + why + ")", flush=True)
                 if resp.get("spec_hold") or (speaking["resp_active"] and (resp.get("origin") or resp.get("last_origin")) in ("kid", "sayagain")):
                     t_ = time.time()
                     while spec.get("n") is not None and not spec.get("created", True) and time.time() - t_ < 0.3: await asyncio.sleep(0.02)

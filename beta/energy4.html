@@ -409,7 +409,8 @@ const wideLive = () => !!WIDE && wideFps(1000) >= 10;
 async function attachLive(micStream){
   if (!LIVE){ log('live', 'off (test link ?live=0) - the in-page stand-in answers'); return; }
   liveTried = true;
-  onHerAudio({ playing: () => { herV.on = true; herV.startedAt = performance.now(); herState('talk'); if (window.__e2.screen === '7-dance') songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); },
+  onHerAudio({ playing: () => { herV.on = true; herV.startedAt = performance.now(); if (!/^[67]-/.test(window.__e2.screen)) herState('talk');   // the dance: voice in the air, no state pill (pod run cnkof0ostihs8w: 'Talking' stuck on the energy bar)
+ if (window.__e2.screen === '7-dance') songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); },
                ended: () => { herV.on = false; herV.endedAt = performance.now(); if (window.__e2.screen !== '7-dance') herState(LISTENING ? 'listen' : 'watch'); else songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); } });
   addEventListener('nova:lead', e => { leadAcked = !!e.detail; log('lead', { on: e.detail }); });
   addEventListener('nova:kid', e => log('kid', e.detail));
@@ -657,6 +658,10 @@ async function readyTurn(dropRes){
     if (R.kid != null && s - R.kidAt / 1000 >= ANSWER_CAP_S) return ok();
     setTimeout(w, 60); }; w(); });
   removeEventListener('nova:kid-delta', onDelta); removeEventListener('nova:kid', onKid); removeEventListener('nova:said', onSaid);
+  /* the child's FULL turn still comes from the brain after a fast yes: it gets no answer of its own (Energy OWN v2 'late' drop; pod run
+     cnkof0ostihs8w: without it her own "Awesome, let's do this together!" was said over the 3-2-1) */
+  if (R.fast && R.kid == null){ const late = e => { removeEventListener('nova:kid', late); L_DROP(); log('ready-kid', { text: e.detail || '', late: true, dropped: true }); };
+    addEventListener('nova:kid', late); setTimeout(() => removeEventListener('nova:kid', late), 6000); }
   $('readyBtn').classList.remove('on'); LISTENING = false; herState(null);
   if (R.fast){ const k = leadBakedLine('e4_yes', 'yes', { step: 'READY', kill: true }); log('ready-yes', { ...R.fast }); await leadPlayed(k, 8000); }
   else if (R.kid == null){ log('ready-silence', { s: READY_WAIT_S }); if (dropRes !== 'pass'){ const k = leadBakedLine('e4_woo', 'woo', { step: 'READY' }); await leadPlayed(k, 8000); } }
@@ -763,6 +768,7 @@ function goodbyeText(stars){
   return `${open} ${fact} Bye bye!`; }
 async function runEnding(){
   const stars = G.score.stars(); $('ctl').classList.remove('on'); document.body.classList.remove('fire', 'dancing'); hideCard(); $('meter').classList.remove('on'); $('lost').classList.remove('on');
+  window.__e2.songT = null;                                  // the song is over (the test replay clock stops following it)
   screen('8-goodbye'); TALKING_PHASE = true; talkPhase(true); if (!LIVE) novaShow('idle', 'goodbye (offline)'); else if (!wideLive()){ novaShow('idle', 'goodbye: live picture not flowing'); $('wideNote').classList.add('on'); }
   const text = goodbyeText(stars), t0 = performance.now(); log('goodbye', { text, stars, live: LIVE });
   if (LIVE){ leadSay(text, { step: 'END' }); await leadPlayed(text, 15000); } else { standinSay(text); await leadPlayed(text, 15000); }
