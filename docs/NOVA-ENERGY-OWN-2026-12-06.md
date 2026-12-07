@@ -122,3 +122,35 @@ sClose > sDance > sClose > sResult, audio_ok true, fps median 5.5 (the pod's Chr
 3 stars, FIRE x3. intro-time 18.65 s from the body check (20.5 s from Play): the brain's transcript of "Yes" came 4.6 s after the
 listening opened (her fast yes then 0.22 s after the words). Target 15 s missed by the speech-to-text delay; offline (words at once)
 14.6 s. Recording with sound: `~/Downloads/nova-energy-own-v2-1206-pod-run.mp4` (166 s, mean -17.7 dB).
+
+## v3 - "make it START" + sizes + the intro about the game (2026-12-07, plan approved by Refael)
+Why his try "didn't work" (his session logs `energy-own-20261207-03*`, Windows Chrome 1536x770 dpr 1.25):
+- try 1: 115 s on the start screen - Play stayed greyed until a small "grown-up" box was ticked; he never found the box (no `consent`, no `play` in the log).
+- try 2 + 3: the FIRST pose detection took 21.5 s (fps 0.5, WebGL shader compile) with nothing on screen; then switching to the
+  chat paused the game silently ("tab hidden"); he believed it was broken.
+
+| # | fix | file |
+|---|---|---|
+| 0a | Play is always tappable once loaded (shows the load % until then); without the tick it opens ONE card "Hi grown-up! ... OK - let's dance!" whose tap starts the game (consent gate kept; the tap is the sound unlock) | `beta/energy-own.html` |
+| 0b | tracker PREWARM: 3 detections on a blank 640x480 canvas inside the progress bar, before Play (`createPose().load(p, {warm:true})`, logged `preload.warmMs`) | `beta/lib/energy2-source.js` |
+| 0c | "Getting the camera ready..." full screen from the Play tap (after 2.5 s: "Tap Allow at the top"); a spinner on the child's camera until the first pose (`first-pose` logged) | page |
+| 0d | tab hidden = "Nova is waiting for you! / Tap to keep dancing!" and it resumes BY ITSELF when the tab is back; every element that was playing restarts | page |
+| 1 | one layout engine `placeClose(phase)` (250 ms ease-out): hello/meter/bye her picture 58 % of the height (her face ~28 %), the child's camera medium on the right; demo her face 22 % circle; check/turn/ready her face 30 % circle + the child's camera BIG (~79 % of the height); dance: the camera column 36 % (was 30), her tile top-right 20 % -> 30 % of the height while she talks. Lips only where her face >= 200 px (round pictures are zoomed x1.35 on her face: face = 0.66 of the circle), else her idle face + voice (`layout` / `bake.lips` logged) | page |
+| 2 | intro: h_hello "Hi! I'm Nova! Today we DANCE together!" (the body check runs at the same time on the side camera) -> h_meter + the meter fills to FIRE under the child's camera -> GO LOW demo (song 32.6-36.0) + turn 5 s -> h_got / f_go -> f_ready live, listening 5 s -> f_yes / h_start "I think you're ready!" -> 3-2-1. SWING = a card in the dance | page, `tools/energy_own_voice.py` (6 new shimmer lines, all word-checked) |
+| 3 | her state badge (Watching / Listening / Thinking / Talking) on her picture; the child's words echoed under her face in the ready step only; Pause top-left / Exit top-right, 44 px | page |
+
+### v3 proof
+- Headless cold starts (no consent tick: Play -> the grown-up card -> OK), Chrome fake camera = the test girl: **5/5 reached the
+  dance** (1536x770 dpr 1.25 x3, 1366x768, 1920x1080), + 1280x720, 1024x768, 844x390 to the dance, + 4 full runs to the result
+  (1536x770 with the tab hidden 4 s mid-intro -> paused with the card, resumed by itself on return; 1366x768; 1920x1080; 390x844).
+  Page errors 0. First pose 0.25-0.34 s after Play (prewarm; headless WASM). Evidence `/home/claude/work/own3/` (batch/, sizes-*.jpg).
+- Pod RunPod ecf1b5147a6o2f (balance 12.41 -> 12.27 = $0.14): bake of the 6 h_* lines + f_idle (all OK), then the full proof with
+  her live brain + face: **VERDICT PASS** - GOT IT on GO LOW at 36.26 s (0.23 s into the turn), the child's "Yes" -> fast yes,
+  4 live lines, live ending "Wooow! You hit FIRE 2 times! And 18 swings! Bye bye, see you next time!", 3 stars, errors 0.
+  Session `energy-own-20261207-061807-uwypdo`: 327 lines, 0-174 s, ended "pagehide after end", sClose > sDance > sClose > sResult,
+  audio_ok true. **Play -> DANCE 24.2 s** (the speech-to-text gave "Yes" 3.4 s after the listening opened; offline with words at
+  once ~21-22 s). Recording with sound `~/Downloads/nova-energy-own-v3-1207-pod-run.mp4` (170 s, mean -17.8 dB).
+- Lip gate (lipcheck --mode result, 1280x720) on the new SoulX bakes - NOT GOLD (same engine / still as v2): lips follow the voice
+  corr h_hello 0.51, h_meter 0.30, h_low 0.63; open frames in silence 4 / 3 / 0 (the first 0.16 s); verdict FIX FIRST. Shown with
+  lips only where her face is >= 200 px: hello / meter / bye at >= ~700 px height; elsewhere her idle face + voice.
+- QUESTION for Refael: the sizes (her face 28 % in the hello, 30 % circle in the turn / ready, tile 20 -> 30 %).

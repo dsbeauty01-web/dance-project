@@ -705,7 +705,8 @@ async function demo(move){
   /* the turn's detector starts with her demo (its history needs a few seconds - started at the turn, GO LOW was missed on the
      test child at 36.2 s); a move only counts once the turn is on */
   const moves = createMoves(closeMode); moves.setBase(baseFrames, A); TURN = { move, moves, t0: null, got: null, other: [] };
-  await songTo(D.from); d.currentTime = D.from; songGain.gain.value = DUCK;
+  /* v3: both pictures seeked BEFORE the cut (844x390 / 1024x768 runs showed a grey frame: her dance video still seeking) */
+  await Promise.all([songTo(D.from), (d.currentTime = D.from, Promise.race([new Promise(ok => d.addEventListener('seeked', ok, { once: true })), sleep(1500)]))]); songGain.gain.value = DUCK;
   stage('demo'); showCard(move, D.word, true); log('demo', { move, from: D.from });
   d.play().catch(() => {}); if (!await startSound(v, 'music')){ v.muted = true; await v.play().catch(() => {}); }
   const said = bake(D.line).then(() => songGain.gain.setTargetAtTime(0.9, AC.currentTime, 0.1));   // her line over her demo
@@ -802,7 +803,7 @@ function placeClose(ph){
   $('sClose').classList.toggle('round', round); Object.assign($('faceRing').style, { left: face.x + 'px', top: face.y + 'px', width: face.s + 'px', height: face.s + 'px' });
   if (cam) camMode(ph === 'hello' || ph === 'meter' ? 'side' : 'big', cam); else camMode('');
   if (cam){ Object.assign($('turnWord').style, { left: (cam.x + cam.w / 2) + 'px', top: Math.max(0.08 * H, cam.y) + 'px' });
-    Object.assign($('turnRing').style, { left: (cam.x + cam.w - 0.12 * H - 12) + 'px', top: (cam.y + 12) + 'px', right: 'auto' });
+    Object.assign($('turnRing').style, { left: (cam.x + cam.w - 0.12 * H - 12) + 'px', top: (cam.y + cam.h - 0.12 * H - 12) + 'px', right: 'auto' });   // bottom-right: never on the YOUR TURN pill (pod run ecf1b5147a6o2f, a narrow camera)
     Object.assign($('got').style, { left: (cam.x + cam.w / 2) + 'px', top: (cam.y + cam.h / 2) + 'px' });
     const ih = Math.round(Math.max(30, 0.07 * H)); Object.assign($('imeter').style, { left: cam.x + 'px', top: Math.min(H - ih - m, cam.y + cam.h + m) + 'px', width: cam.w + 'px', height: ih + 'px' }); $('imeter').style.setProperty('--ih', ih + 'px'); }
   Object.assign($('kidWords').style, { left: (face.x + face.s / 2) + 'px', top: (face.y + face.s + 10) + 'px', maxWidth: Math.max(200, face.s * 1.6) + 'px' });
