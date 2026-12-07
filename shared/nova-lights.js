@@ -223,10 +223,10 @@ export function createLights(host, opts = {}){
     // 12b · LEVEL BAR (2026-12-07, Energy Dance v4 level-drop challenge, beta/lib/low-beat.js): a gold bar across the whole
     //   camera picture at a picture height (y 0..1 of the video). It breathes (anticipation), brightens as the head comes down to
     //   it (p 0..1, proportional feedback), and on the hit it flares and widens out for 300 ms (impact + follow-through, skill
-    //   game-vfx-juice). Off unless levelBar() is called - no other game draws it. [CLI-FILL] widths 5 / 1.8 / 0.6 % of the height.
+    //   game-vfx-juice). Off unless levelBar() is called - no other game draws it. [CLI-FILL] widths 5 / 1.8 / 0.6 % of the height (at least 22 / 9 / 4 px: a phone panel).
     if (S.bar){ const y = map(0.5, S.bar.y).y, p = Math.max(0, Math.min(1, S.bar.p || 0)), hit = S.bar.hitAt ? Math.min(1, (t - S.bar.hitAt) / 0.3) : 0;
       const br = (0.75 + 0.25 * Math.sin(t * 5)) * (1 - 0.6 * hit), x0 = W * (0.04 - 0.04 * hit), x1 = W * (0.96 + 0.04 * hit);
-      for (const [w, a] of [[H * (0.05 + 0.05 * hit), .14 + .16 * p], [H * 0.018, .35 + .3 * p], [H * 0.006, .95]]){
+      for (const [w, a] of [[Math.max(22, H * (0.05 + 0.05 * hit)), .14 + .16 * p], [Math.max(9, H * 0.018), .35 + .3 * p], [Math.max(4, H * 0.006), .95]]){
         cx.strokeStyle = `rgba(${COL.gold},${Math.min(1, a * br + 0.5 * hit * (1 - hit))})`; cx.lineWidth = w; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(x0, y); cx.lineTo(x1, y); cx.stroke(); }
       if (!hit) for (let i = 0; i < 3; i++){ const gx = W * (0.15 + 0.7 * (((t * 0.35) + i / 3) % 1)); glow(SP.gold, gx, y, H * (0.05 + 0.04 * p), 0.55 + 0.4 * p); }
       if (S.bar.hitAt && t - S.bar.hitAt > 0.3 && S.bar.off) S.bar = null; }
