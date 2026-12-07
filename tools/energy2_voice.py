@@ -79,7 +79,7 @@ LINES = {
 
 
 def key(n):
-    v = os.environ.get(n)
+    v = (os.environ.get(n) or "").strip()   # host.env may have CRLF line ends (a \r in the header broke the request 2026-12-07)
     if not v: sys.exit(f"{n} missing (source /root/.maya/host.env)")
     return v
 

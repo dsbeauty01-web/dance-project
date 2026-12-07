@@ -27,6 +27,12 @@ LINES = {
     "f_ready": "Are you ready to dance?",
     "f_start": "You're ready! Let's dance!",
     "f_yes":   "Yesss! Let's dance!",                     # review fix 2: played within 0.5 s of a clear yes
+    # v3 = PLAN-nova-energy-dance-fix-2026-12-07 section 2 (Refael: "the intro should talk about the game, ask 'can you go low?',
+    # test it, then play"). n_hello needs a lips bake (pod); n_meter / n_low are said IN THE AIR over her dancing video
+    # (phase machine: game voice in the air, no lip claim).
+    "n_hello": "Hi! I'm Nova! Today we DANCE together!",
+    "n_meter": "When the music plays, you move, and this bar fills up... all the way to FIRE!",
+    "n_low":   "Can you go LOW? Like this!",
 }
 V1 = {"i_hello", "i_swing", "t_swing", "g_swing", "i_low", "t_low", "g_low", "n_next", "i_ready", "k_start"}
 # v2 voice style: the same excited shimmer girl, told to run the words together (v1 measured 1.5-2.5 syllables/s: pauses between
