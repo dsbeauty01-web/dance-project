@@ -457,7 +457,7 @@ async function attachLive(micStream){
   liveTried = true;
   onHerAudio({ playing: () => { herV.on = true; herV.startedAt = performance.now(); if (!/^[67]-/.test(window.__e2.screen)) herState('talk');   // the dance: voice in the air, no state pill (pod run cnkof0ostihs8w: 'Talking' stuck on the energy bar)
  if (window.__e2.screen === '7-dance') songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); },
-               ended: () => { herV.on = false; herV.endedAt = performance.now(); if (window.__e2.screen !== '7-dance') herState(LISTENING ? 'listen' : 'watch'); else songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); } });
+               ended: () => { herV.on = false; herV.endedAt = performance.now(); if (window.__e2.screen !== '7-dance') herState(LISTENING ? 'listen' : window.__e2.screen === '4-drop' && DROP && !DROP.done ? 'watch' : null); else songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); } });
   addEventListener('nova:lead', e => { leadAcked = !!e.detail; log('lead', { on: e.detail }); });
   addEventListener('nova:kid', e => log('kid', e.detail));
   setLead(true);
@@ -591,8 +591,8 @@ async function leadIntro(){
   hint(null);
   if (to === 'REFUSE'){ leadBackup('the child said no: "just watch me first"'); await leadPlayed(leadLine('refuse', clean(LEAD_L.refuse), { kill: true, step: 'GO' }), 9000); return 'refused'; }
   if (to === 'NAMED'){ const n = leadS.name; $('you').classList.remove('on'); youShow(n + ' 👋');
-    if (!LIVE) NAME_OK = n;                           // offline: the stand-in "heard" it
-    const line = clean(V5.nameOk(n)); await leadPlayed(leadLine('name-ok', line, { kill: true, step: 'NAME', name: n, noname: V5.nameNo }), 9000); }
+    NAME_OK = n;                                      // the confirmation question is the check (brief error 5); pod run l9aqc6ennysmt4: the two-transcript gate said 'ear' for a clear "Shuki"
+    const line = clean(V5.nameOk(n)); await leadPlayed(leadLine('name-ok', line, { kill: true, step: 'NAME' }), 9000); }
   else if (to !== 'GO'){ await leadPlayed(leadLine('noname', clean(LEAD_L.noname), { step: 'NAME' }), 9000); }
   /* ── EXPLAIN: a few words, arms up (up clip) ── */
   step('EXPLAIN'); kidQuiet(true);
@@ -636,14 +636,13 @@ async function leadIntro(){
     last = leadLine('win', clean(V5.win(NAME_OK)), { step: 'GO' }); window.__e2.moment = { kind: 'drop', at: performance.now() }; }
   else if (res === 'pass'){ leadStep('GO'); novaClip('talk', 'go on', { rest: 'talk' }); last = leadBakedLine('e4_woo', 'woo', { step: 'GO' }); }
   if (last) log('lead', 'drop result line played=' + await leadPlayed(last, 14000));
-  kidQuiet(false);
   log('lead', 'done: greeting -> ready ' + ms() + ' ms, drop ' + res + ', name ' + (leadS.name || '-') + ' (said: ' + (NAME_OK || '-') + '), backups ' + leadS.backups.length);
   window.__e2.drop = { res, bar: DROP?.beat?.state?.() || null };
   return res;
 }
 /* while she explains and demos, the child's words get no chat answer of their own (error 4: "Yes. I love dancing." after a squat) */
 let KID_QUIET = false; function kidQuiet(on){ KID_QUIET = on; log('kid-quiet', on); }
-addEventListener('nova:kid', () => { if (KID_QUIET && leadS.step !== 'LIGHT') L_DROP(); });
+addEventListener('nova:kid', e => { if (KID_QUIET && leadS.step !== 'LIGHT'){ L_DROP(); log('kid-dropped', { text: String(e.detail || '').slice(0, 60), step: leadS.step }); } });
 /* the real drop: the beat sees the nose under the bar for 0.2 s -> flash + pop + chime at once (her live cheer follows in leadIntro) */
 function dropFrame(f){ if (!DROP || DROP.done || DROP.won) return; const t = performance.now(); const r = DROP.beat.feed(f, t);
   lights.levelBar({ p: DROP.beat.progress() });
@@ -661,7 +660,7 @@ const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;   // plan screen 5 "5
 async function readyTurn(dropRes){
   screen('5-ready'); leadS.step = 'READY'; leadStep('READY');
   const rc = novaClip('ready', 'ready? (lean in, open hands)', { rest: 'talk', from: 1.2 }); await clipAt('ready', 2.2, 2500);
-  const q = leadLine('ready', LEAD_L.ready, { step: 'READY' }); await leadPlayed(q, 9000);
+  const q = leadLine('ready', LEAD_L.ready, { step: 'READY' }); await leadPlayed(q, 9000); kidQuiet(false);
   const t0 = performance.now(), R = { kid: null, fast: null, button: false, herAt: null, herEnd: null, words: '' }; herState('listen'); LISTENING = true;
   $('readyBtn').classList.add('on'); log('ready-open', { live: LIVE, bridge: LIVE ? bridgeState() : null, mic: LIVE ? micState() : null });
   const fastYes = (txt, from) => { if (R.fast) return; R.fast = { from, text: txt, ms: Math.round(performance.now() - t0) }; L_DROP(); log('fast-yes-heard', R.fast); };
