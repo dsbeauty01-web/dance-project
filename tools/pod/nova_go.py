@@ -92,6 +92,8 @@ def kill_pod(why):
             files += ['own-bake.log', 'own-proof.log', 'own-proof.mp4', 'own-proof-page.json', 'own_face_end.json', 'face.log', 'boot.log', 'kid_ready.wav'] + sorted(set(re.findall(r'(own-proof-[0-9a-z-]+\.png)', idx)))
             try: files += ['own-bake/' + f for f in sorted(set(re.findall(r'([a-z_]+\.mp4|bake\.json)', get(f'https://{pid}-8099.proxy.runpod.net/own-bake/', 20))))]
             except Exception as e: say('own-bake listing:', str(e)[:80])
+        if os.environ.get('NF_PROOF_PAGE') == 'energy4':   # ENERGY DANCE v4 (2026-12-07): the proof, the brain + face logs
+            files += ['e4-proof.log', 'e4-proof.mp4', 'e4-proof-page.json', 'e4_face_end.json', 'e4_ditto_end.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json'] + sorted(set(re.findall(r'(e4-proof-[0-9a-z-]+\.png)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -147,6 +149,17 @@ def one_machine():
         st = stages(); m = re.search(r"energy: exit (\d+)[^\n]*", st); say(m.group(0) if m else "energy proof: no exit line")
         machine_row("energy proof " + ("done" if "energy: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-2-2026-12-06.md")
         kill_pod("ENERGY PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
+    if os.environ.get("NF_PROOF_PAGE") == "energy4":                            # ENERGY DANCE v4 (2026-12-07): the pod's Chrome plays /beta/energy4 with
+        seen = False                                                            # her live brain + live Ditto body; wait, pull, close
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "e4: start" in st and not seen: seen = True; say("E4 PROOF started", f"after {(time.time() - POD['t0']) / 60:.1f} min", (re.findall(r"speed: [^\n]*", st) or [""])[-1][:200])
+            if "e4: done" in st or "FAILED: Ditto not ready" in st: break
+            if not seen and time.time() - POD["t0"] > 20 * 60: machine_row("never ready (20 min)", "-"); kill_pod("FAILED before the e4 proof (20 min)"); return 3
+            time.sleep(15)
+        st = stages(); m = re.search(r"e4: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e4 proof: no exit line")
+        machine_row("e4 proof " + ("done" if "e4: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v4-2026-12-07.md")
+        kill_pod("E4 PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
     if os.environ.get("NF_PROOF_PAGE") == "own":                                # ENERGY OWN (2026-12-06): bake her close-up on the pod, then the pod's
         seen = False                                                            # Chrome plays /beta/energy-own with her live brain + face; wait, pull, close
         while time.time() - POD["t0"] < CAP * 60:
