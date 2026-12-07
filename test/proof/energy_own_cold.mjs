@@ -1,4 +1,5 @@
-/* test/proof/energy_own_cold.mjs (v3, 2026-12-07, PLAN step 0 "make it START" + step 1 contact sheet): N COLD starts of
+/* (PLAY is clicked with force: its breathe animation never lets Playwright call it "stable"; the button is checked to be inside the window first)
+   test/proof/energy_own_cold.mjs (v3, 2026-12-07, PLAN step 0 "make it START" + step 1 contact sheet): N COLD starts of
    beta/energy-own.html (?live=0) at one window size - a fresh browser each time (no cache), the fake camera playing a child
    (--cam <y4m>), PLAY tapped, the child's "Yes!" sent at the ready turn. A run PASSES when the 3-2-1 reaches DANCE! with no page error.
    --shots: a screenshot at every stage of the first run (hello / explain / demo / turn / ready / dance / her tile talking / bye).
@@ -37,7 +38,7 @@ for (let run = 1; run <= RUNS; run++){
     /* the PLAY button must be inside the window (v2: below the fold at 1366x768) */
     const pb = await pg.evaluate(() => { const r = document.getElementById('play').getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: innerHeight }; });
     if (pb.bottom > pb.h || pb.top < 0) why = 'PLAY outside the window ' + JSON.stringify(pb);
-    await pg.click('#play'); const seen = new Set(); let kid = false;
+    await pg.click('#play', { force: true }); const seen = new Set(); let kid = false;
     while (Date.now() - t0 < 150000){
       L = await pg.evaluate(() => window.__e2.LOG);
       for (const e of L){ if (e.kind === 'stage'){ const ph = JSON.parse(e.detail).phase; if (!seen.has(ph)){ seen.add(ph); await pg.waitForTimeout(ph === 'hello' ? 900 : 450); await shot('1-' + ph); } } }

@@ -221,6 +221,7 @@ body.counting #ready{display:none}
   transition:left .25s ease-out,top .25s ease-out,width .25s ease-out,height .25s ease-out,opacity .25s ease-out}
 #demo video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #demo.on{opacity:1}
+#demo .badge{left:14px;top:14px;bottom:auto;translate:0 0}   /* off the meter that sits on the box's lower edge in the explain step */
 /* the meter as she explains it (step 2): under her dancing video, it fills to FIRE while she says "all the way to FIRE!" */
 #xMeter{position:absolute;opacity:0;border-radius:999px;background:linear-gradient(#2a1268,#12062b);box-shadow:inset 0 0 0 4px rgba(255,255,255,.25),0 0 24px rgba(0,0,0,.4);
   transition:opacity .25s ease-out,left .25s ease-out,top .25s ease-out,width .25s ease-out}
@@ -676,8 +677,9 @@ function stageLayout(phase, W, H, camAR = 4 / 3){
     /* phone upright: her picture on top, the box under it */
     const fs = Math.round(Math.min(H * (big ? FACE_TALK * 0.75 : FACE_HELLO * 0.8), W - 2 * m));
     face = { x: Math.round(W / 2 - fs / 2), y: ctlH, s: fs };
-    const top = face.y + fs + gap * 2 + (big ? 0 : 0), bw = W - 2 * m, bh = Math.round((H - top - m) * (big ? 1 : 0.8)), r = fit(bw, bh, boxAR);
-    box = { x: Math.round((W - r.w) / 2), y: top + Math.round((H - top - m - r.h) / 2), w: r.w, h: r.h };
+    const away = phase === 'explain' || phase === 'demo';             // her face steps away: her dancing video takes the top
+    const top = away ? ctlH + gap : face.y + fs + gap * 2, bw = W - 2 * m, bh = Math.round((H - top - m) * (big ? 1 : 0.8)), r = fit(bw, bh, boxAR);
+    box = { x: Math.round((W - r.w) / 2), y: away ? top : top + Math.round((H - top - m - r.h) / 2), w: r.w, h: r.h };
     words = { x: W / 2, y: face.y + fs + 4, w: W - 2 * m };
   }
   const meter = { x: box.x, w: box.w, h: Math.round(Math.max(26, Math.min(64, box.h * 0.1))), y: 0 };
@@ -957,6 +959,8 @@ function layoutDance(){
   Object.assign($('lost').style, { left: cx + 'px', top: (L.cam.y + L.cam.h * 0.78) + 'px' });
   Object.assign($('count').style, { left: L.video.x + 'px', top: L.video.y + 'px', width: L.video.w + 'px', height: L.video.h + 'px' }); R.setProperty('--countF', Math.round(L.video.h * 0.62) + 'px');
   Object.assign($('ready').style, { left: (L.video.x + L.video.w / 2) + 'px', top: (L.video.y + L.video.h * 0.5) + 'px' }); R.setProperty('--readyF', Math.round(L.video.w * 0.075) + 'px');
+  /* v3: her tile never sits under the Pause / Exit buttons (844x390: the video starts at the top edge) */
+  const cr = $('ctl').getBoundingClientRect(); if (cr.width && L.tile.y < cr.bottom + 4 && L.tile.x < cr.right + 8) L.tile.x = Math.round(cr.right + 8);
   placeCard(); placeTile();
   for (const t of $('meter').querySelectorAll('.tick')) t.remove();
   const tk = document.createElement('div'); tk.className = 'tick'; tk.style.left = (SC.goldLevel * 100) + '%'; $('meter').appendChild(tk);   // the gold line (stars v2: gold = level 0.5)

@@ -122,3 +122,19 @@ sClose > sDance > sClose > sResult, audio_ok true, fps median 5.5 (the pod's Chr
 3 stars, FIRE x3. intro-time 18.65 s from the body check (20.5 s from Play): the brain's transcript of "Yes" came 4.6 s after the
 listening opened (her fast yes then 0.22 s after the words). Target 15 s missed by the speech-to-text delay; offline (words at once)
 14.6 s. Recording with sound: `~/Downloads/nova-energy-own-v2-1206-pod-run.mp4` (166 s, mean -17.7 dB).
+
+## v3 - PLAN-nova-energy-dance-fix-2026-12-07 (branch nova-lead-fast-v3b, session 017Kviz; a parallel session pushed its own v3 to nova-lead-fast)
+- START: PLAY is never a dead button (lit once loaded; untapped consent = the box shakes + "A grown-up: tick the box first"); start
+  screen fits 1366x768 / 844x390 / 390x844 (v2: PLAY + bar below the fold at 1366x768). Cold starts (fresh browser, fake camera,
+  `test/proof/energy_own_cold.mjs`): 1366x768 5/5, 1920x1080 5/5, 390x844 5/5, 1280x720 / 1024x768 / 844x390 1/1, 0 page errors.
+- ONE stage layout (`stageLayout`): her picture <= 40 % of the height (hello / bye), 30 % (meter, GO LOW turn, ready; phones 22 %),
+  dance tile 20 % -> 30 % while she talks (lips only if her face is then >= 200 px, else idle face + voice); kid camera medium in
+  hello, big from the turn on; 250 ms ease-out on every size change. Contact sheet: every phase x 6 sizes.
+- INTRO: hello (bake f_hello) with the BODY CHECK running in the camera beside her -> "When the music plays, you move, and this bar
+  fills up... all the way to FIRE!" (n_meter, in the air over her dancing video, the meter fills to FIRE) -> "Can you go LOW? Like
+  this!" (n_low, in the air over her GO LOW, song 33.6-36.0 s) -> YOUR TURN (big camera, t_low, 5 s ring) -> GOT IT + g_low / "Woo!
+  Okay!" -> f_ready -> Listening (5 s) -> fast yes / f_start -> 3-2-1. n_hello ("Hi! I'm Nova! Today we DANCE together!") is voiced,
+  NOT baked yet (needs the pod; nova_final_pod.sh bakes only it when missing).
+- State badge Watching / Listening / Talking / Thinking; "Say YES!" + the child's words under her in the ready step; ui-fps logged.
+- Measured (headless, WASM tracker, screencast on): intro 24.6-25.9 s from Play (target 15 - the requested content alone is ~19 s
+  of lines + 2.8 s count: QUESTION for Refael what to cut); UI 13-20 fps in the dance (main thread shared with the WASM tracker).
