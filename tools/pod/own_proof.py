@@ -39,10 +39,10 @@ def main():
         F.shot(pg, "own-proof-0-start.png")
         pg.mouse.click(*pg.evaluate("() => { const r = document.getElementById('play').getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }"))
         # v2 (review 2026-12-06): one move (SWING), the fast yes on her tile, the light HUD
-        marks = [("check", "e.kind==='screen'&&e.detail==='check'", 1.0), ("hello", "e.kind==='bake'&&e.detail==='f_hello'", 1.4),
-                 ("demo-swing", "e.kind==='demo'&&/swing/.test(e.detail)", 1.2), ("turn-swing", "e.kind==='turn'&&/swing/.test(e.detail)", 0.5),
-                 ("got-swing", "e.kind==='got-it'&&/swing/.test(e.detail)", 0.15), ("g-swing", "e.kind==='bake'&&e.detail==='f_got'", 0.6),
-                 ("ready-q", "e.kind==='bake'&&e.detail==='f_ready'", 0.8),
+        marks = [("check", "e.kind==='check-start'", 1.0), ("hello", "e.kind==='bake'&&/h_hello/.test(e.detail)", 1.4), ("meter", "e.kind==='intro-meter'", 0.2),
+                 ("demo-low", "e.kind==='demo'&&/low/.test(e.detail)", 1.2), ("turn-low", "e.kind==='turn'&&/low/.test(e.detail)", 0.5),
+                 ("got-low", "e.kind==='got-it'&&/low/.test(e.detail)", 0.15), ("g-low", "e.kind==='bake'&&/h_got/.test(e.detail)", 0.6),
+                 ("ready-q", "e.kind==='bake'&&/f_ready/.test(e.detail)", 0.8),
                  ("listen", "e.kind==='ready-open'", 0.3), ("kid", "e.kind==='ready-kid'||e.kind==='fast-yes-heard'", 0.1), ("her-answer", "e.kind==='ready-her-voice'", 0.6),
                  ("fast-yes-tile", "e.kind==='tile-say'", 0.5), ("count", "e.kind==='count'&&/\"n\":2/.test(e.detail)", 0.0), ("tile-talk", "e.kind==='live-say'", 1.6),
                  ("fire", "e.kind==='FIRE'", 0.5), ("ending", "e.kind==='live-say'&&/ending/.test(e.detail)", 2.5), ("result", "e.kind==='result'", 2.5)]
