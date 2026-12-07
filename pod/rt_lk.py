@@ -596,6 +596,7 @@ LEAD_GEN = {
 # instead, i.e. the instruction is not reliable at minimal effort; a written line is.)
 # LEAD_NAME_WAIT_S: how long the light line waits for the second transcript. [CLI-FILL]
 LEAD_NAME_WAIT_S = float(os.environ.get("NOVA_LEAD_NAME_WAIT_S", "0.5"))
+BAKED_DIR = os.environ.get("NOVA_BAKED_DIR", "/workspace/audio/energy4")   # 2026-12-07 Energy Dance v4: lead-baked lines (tools/energy4_voice.py)
 LEAD_LIGHT_NONAME = "Ooh, magic light, lift that shoulder!"   # = the page's no-name light line (beta/freeze4.html LEAD_L)
 def _edit1(a, b):
     """True when a and b are equal or one edit apart (case-insensitive)."""
@@ -617,9 +618,71 @@ def lead_name_agrees(name, texts):
     for t in texts:
         if any(_edit1(name, w) for w in __import__("re").findall(r"[A-Za-z][A-Za-z'\-]*", t or "")): return True
     return False
-def lead_instructions(step, name=None, ear=False):
+# ENERGY DANCE v4 (2026-12-07, beta/energy4.html, plan /home/claude/work/NOVA-ENERGY-DANCE-v4-PLAN.md, approved by Refael): the
+# commercial Freeze v4 LEAD intro UNCHANGED (greet, name, echo, one tiny chat), except the shoulder-light challenge is a LEVEL-DROP
+# challenge: a gold bar on the child's camera a little below the head, "go low, under it". The page connects with
+# ?intro=page-energy4. Built from LEAD_CORE / LEAD_STEP / LEAD_GEN by replacing ONLY the shoulder sentences (each replacement
+# asserted below, so a later edit of the Freeze text cannot silently leave a shoulder line in the energy4 prompt); every other
+# prompt rule is the same text. Freeze v4 (intro=freeze4) never reads these.
+def _e4(text, pairs):
+    for a, b in pairs:
+        assert a in text, "energy4 prompt: Freeze text changed, not found: " + a[:50]
+        text = text.replace(a, b)
+    assert "shoulder" not in text.lower(), "energy4 prompt still mentions a shoulder"
+    return text
+LEAD_CORE_E4 = _e4(LEAD_CORE, [
+    ("3) Only when I tell you the light is on: ask them to lift that shoulder, once, warmly.",
+     "3) Only when I tell you the gold bar is on: ask them to go low - squat down so their head goes under the gold bar on "
+     "their screen - once, warmly."),
+    ("4) When I report a real shrug: celebrate it in five words, then 'cool, let's dance!' — the Freeze game starts by "
+     "itself. Never explain it.",
+     "4) When I report that they really went under the bar: celebrate it in five words, with their name if you heard it. "
+     "The Energy Dance comes next by itself. Never explain it."),
+    ("- the same light line every time -> new words each time: 'Lift it up!' / 'Up it goes?' / 'Lift it high!'",
+     "- the same bar line every time -> new words each time: 'Go low!' / 'Under it?' / 'Down, down!'"),
+    ("child: A lion. -> Nova: Roar! Ha! Hey, your shoulder's glowing. Lift it up?",
+     "child: A lion. -> Nova: Roar! Ha! Hey, see the gold bar? Go low, under it!"),
+    ("child: Pizza. -> Nova: Mmm, pizza! Ooh, a magic light on your shoulder. Lift it!",
+     "child: Pizza. -> Nova: Mmm, pizza! Ooh, a gold bar! Can you get under it?"),
+    ("child: I have a dog named Max. -> Nova: Max! Aww. Look, your shoulder's glowing. Up it goes?",
+     "child: I have a dog named Max. -> Nova: Max! Aww. Look, a gold bar! Duck down under it?"),
+    ("child: What now? -> Nova: Now? Magic! See the light on your shoulder? Lift it!",
+     "child: What now? -> Nova: Now? Magic! See the gold bar? Go low, under it!"),
+    ("child: Yes. -> Nova: Yay! Up, up, lift that shoulder high!",
+     "child: Yes. -> Nova: Yay! Down, down, under the gold bar!"),
+    ("child: I'm shy. -> Nova: Aww, me too sometimes. Just wiggle that shoulder?",
+     "child: I'm shy. -> Nova: Aww, me too sometimes. Just a tiny squat?")])
+LEAD_STEP_E4 = {k: _e4(v, {
+    "NAME": [("The light is NOT on yet: no light, no shoulder, no game.", "The gold bar is NOT on yet: no bar, no game.")],
+    "CHAT": [("the light goes on, on their shoulder.", "a gold bar appears on their screen, a little below their head."),
+             ("a magic light is glowing on their shoulder, can they lift it?", "a gold bar is shining on their screen, can they go low, under it?")],
+    "LIGHT": [("the light is glowing on their shoulder now (step 3). You asked, or are about to ask, them to lift that shoulder.",
+               "the gold bar is shining on their screen now (step 3). You asked, or are about to ask, them to go low, under it."),
+              ("then the shoulder again, gently,", "then the gold bar again, gently,"),
+              ("('Yay! Up, up, lift it high!')", "('Yay! Down, down, under it!')"),
+              ("never say they lifted it.", "never say they did it.")],
+    "GO": [("the Freeze dance game is starting this second.", "the Energy Dance is starting this second.")],
+}.get("NAME" if k == "GREET" else k, [])) for k, v in LEAD_STEP.items()}
+LEAD_GEN_E4 = {
+    "light": "[stage note] A gold bar is shining across the child's screen now, a little below their head. Talk TO the child: "
+             "show them the gold bar and ask them to go low, under it - a big squat. One short line in your own words ('you', "
+             "never 'they'), then wait.",
+    "selfanswer": "[stage note] The child did not answer your question. Answer it yourself in a few happy words, then talk TO "
+                  "the child: a gold bar is shining on their screen - ask them to go low, under it. One short line, no new question.",
+    "steer": "[stage note] The child has told you a lot. Talk TO the child: react to the last thing they said in a few words, "
+             "say you want to hear more after, and then: a gold bar is shining on their screen - ask them to go low, under it. "
+             "One short line.",
+    "win": "[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to five happy "
+           "words, with their name if you heard it (exactly as you heard it) - like 'Whoa, Mia! So low!' or 'Yes! Under it, "
+           "Leo!'. ONE short line in one breath, no question, no 'let's dance', no time or number. Never a pet name.",
+}
+assert not any("shoulder" in v.lower() for v in LEAD_GEN_E4.values())
+def lead_gen_text(kind, variant=""):
+    return (LEAD_GEN_E4 if variant == "energy4" else LEAD_GEN).get(kind)
+def lead_instructions(step, name=None, ear=False, variant=""):
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
+    if variant == "energy4": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"])
     return LEAD_CORE + LEAD_STEP.get(step, LEAD_STEP["NAME"])
 BARGE_GUARD_S = float(os.environ.get("NOVA_BARGE_GUARD_S", "0.3"))
 TCACHE = {}        # (voice, model, text) -> pcm16 24 kHz bytes; lives for the whole process (all sessions)
@@ -931,10 +994,10 @@ PAGE_RULES = (
     "Voice style: bright, warm, quick - never slow, never calm-narrator.")
 
 
-def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v2v=False, text_out=False, lead_step=None):
+def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v2v=False, text_out=False, lead_step=None, lead_variant=""):
     return {"type": "session.update", "session": {
         "type": "realtime", "output_modalities": (["text"] if text_out else ["audio"]),   # NOVA_TTS=eleven: text out
-        "instructions": lead_instructions(lead_step) if lead_step else   # NOVA-LEAD: the tiny per-step prompt replaces all of it
+        "instructions": lead_instructions(lead_step, variant=lead_variant) if lead_step else   # NOVA-LEAD: the tiny per-step prompt replaces all of it
                         PROMPT + (V2V_F4_RULES if v2v else PAGE_RULES if page else FREEZE_RULES if freeze else "")
                         + (LIVE2_ATTITUDE if (LIVE2 and v2v) else "")
                         + ((HEBREW_RULES + gender_line(gender)) if lang == "he" else ""),
@@ -1327,7 +1390,7 @@ async def relay(request):
     # po_* = playback truth from the face server; outbox = producer notes waiting for the safe window.
     lead = {"on": False, "step": "NAME", "name": None, "want": None, "verdict": None, "ev": asyncio.Event(), "tx": {}, "ear": False,
             "po_ok": None, "po_seq": 0, "po_voiced": False, "po_pending": False, "po_t": 0.0, "outbox": [],
-            "kid_talking": False, "kid_stop_t": 0.0, "win": None, "greeted": False, "greet_n": -1, "purge": set(), "guard": 0, "cuts": 0, "notes": {"sent": 0, "said": 0, "stale": 0}}
+            "kid_talking": False, "kid_stop_t": 0.0, "win": None, "greeted": False, "variant": "", "greet_n": -1, "purge": set(), "guard": 0, "cuts": 0, "notes": {"sent": 0, "said": 0, "stale": 0}}
     # he-13: bare create_task results get GARBAGE-COLLECTED mid-flight (documented
     # asyncio gotcha) — all 5 racers vanished silently. Pin them until done.
     race_tasks = set()
@@ -1417,8 +1480,9 @@ async def relay(request):
             v2v = {"greeted": False, "await_name": False}
             if _v2v: print("[V2V-INTRO] on: the intro runs on PROMPT (greet + name, live chat); the page arms the light", flush=True)
             # NOVA-LEAD: Freeze v4, English (the Hebrew step lines are not written yet - docs/NOVA-LEAD-2026-11-26.md section 3)
-            _lead = LEAD and _intro in ("freeze4", "page-energy") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
+            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
             lead["on"] = _lead
+            lead["variant"] = "energy4" if _intro == "page-energy4" else ""   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
             def lead_intro(): return _lead and not sgate["on"] and not sgate.get("ever")
             # START RIGHT (Refael's plays 2026-11-27: a noise before the greeting was answered "Ooh, Lily! I love that name" /
             # "Ooh, Mia"): nothing from the microphone is a turn until the page's GREET line has been sent; a sound that began
@@ -1432,7 +1496,7 @@ async def relay(request):
             await oai.send_json(session_update(freeze=_freeze_mode, voice=(_voice or (LEAD_VOICE if _lead else None)),
                                                lang=("he" if _hebrew else "en"), gender=_gender,
                                                page=_intro.startswith("page"), v2v=_v2v, text_out=_tts_eleven,
-                                               lead_step=("NAME" if _lead else None)))
+                                               lead_step=("NAME" if _lead else None), lead_variant=lead["variant"]))
             if _tts_eleven and (EL_WARM or EL_CACHE or EL_OPENERS):
                 async def _el_warm_prefill():
                     """NOVA-LIVE2: warm the TLS connection now; render her written lines into the cache once per process."""
@@ -1934,7 +1998,7 @@ async def relay(request):
                     lead["guard"] += 1; print("[LEAD] guard: session.update held - a response is active", flush=True); return
                 st, nm = lead["want"]; lead["want"] = None
                 try:
-                    await oai.send_json({"type": "session.update", "session": {"type": "realtime", "instructions": lead_instructions(st, nm, lead["ear"])}})
+                    await oai.send_json({"type": "session.update", "session": {"type": "realtime", "instructions": lead_instructions(st, nm, lead["ear"], lead["variant"])}})
                     lead["step"] = st; lead["name"] = nm
                     if nm: l2n["name"] = nm
                     tr("lead.step", st); print("[LEAD] step", st, "(name: " + (nm or "-") + ") - prompt swapped", flush=True)
@@ -2010,8 +2074,45 @@ async def relay(request):
                     await lead_apply_step()
                     boundary["on"] = True; boundary["why"] = "lead-gen"
                     tr("lead.gen", step or "?", kind); print("[LEAD] led line (" + (step or "?") + ", " + kind + ") - her own words", flush=True)
-                    await _speak_send(LEAD_GEN[kind], None, "leadgen", None, False)
+                    await _speak_send(lead_gen_text(kind, lead["variant"]), None, "leadgen", None, False)
                     asyncio.create_task(lead_line_played("gen:" + str(gid), step))
+            async def lead_baked(key, kill, step):
+                """2026-12-07 Energy Dance v4 (beta/energy4.html): a FIXED line - audio/energy4/<key>.pcm (24 kHz mono s16le, OpenAI TTS
+                   shimmer, tools/energy4_voice.py) - goes the way her own voice goes (engine_q -> the face server -> Ditto lips on her
+                   body + her voice track), so her lips move on it. One line at a time in the page's order (lead_lock), never over an
+                   active response; the page hears lead_played with text = key. A missing file is said in the log and to the page
+                   (lead_warn) - never silent."""
+                async with lead_lock:
+                    lead["verdict"] = "line"; lead["ev"].set(); owe_drop("a baked line from the page")
+                    if kill: await lead_kill_answer("a baked line replaces it (" + key + ")")
+                    if not await lead_idle():
+                        lead["guard"] += 1; lead["cuts"] += 1
+                        print("[LEAD] guard: a response was still active after 2.5 s - cancelled for the baked line", flush=True)
+                        resp["killed"] = True; audio_buf.clear(); await cancel_speech("lead: baked line"); await lead_idle(1.0)
+                    await lead_apply_step()
+                    try:
+                        with open(os.path.join(BAKED_DIR, key + ".pcm"), "rb") as _f: data = _f.read()
+                    except Exception as _e:
+                        print("[LEAD] baked line MISSING:", key, str(_e)[:80], flush=True)
+                        try: await ws_client.send_json({"type": "lead_warn", "what": "baked line missing: " + key})
+                        except Exception: pass
+                        return
+                    tr("lead.baked", step or "?", key); print("[LEAD] baked line (" + (step or "?") + "):", key, "%.2f s" % (len(data) / 48000.0), flush=True)
+                    speaking["v"] = True                                   # her voice is about to play: the anti-echo gate closes
+                    try: await ws_client.send_json({"type": "status", "speaking": True, "state": "talking"})
+                    except Exception: pass
+                    for i in range(0, len(data) // 2 * 2, FLUSH):
+                        speaking["last_chunk"] = time.time(); await engine_q.put(data[i:i+FLUSH])
+                    async def _reopen():
+                        while time.time() - speaking["last_chunk"] < GATE_COOLDOWN: await asyncio.sleep(0.15)
+                        if lead_intro(): await lead_wait_played()
+                        if speaking["resp_active"] or time.time() - speaking["last_chunk"] < GATE_COOLDOWN: return   # a newer line owns the gate
+                        speaking["v"] = False
+                        print(f"GATE OPEN: mic live ({GATE_COOLDOWN}s after last chunk, baked line)", flush=True)
+                        try: await ws_client.send_json({"type": "status", "speaking": False, "state": "listening"})
+                        except Exception: pass
+                    asyncio.create_task(_reopen())
+                    asyncio.create_task(lead_line_played(key, step))
             async def lead_line_played(line, step):
                 """Tell the page when THIS written line has played out (face-server truth; timer if it has none)."""
                 t_ = time.time()
@@ -2625,8 +2726,12 @@ async def relay(request):
                                                              (str(m.get("name"))[:20] if m.get("name") else None)))
                     elif t == "lead-gen" and _lead:
                         _k = str(m.get("kind") or "")
-                        if _k in LEAD_GEN: asyncio.create_task(lead_gen(_k, bool(m.get("kill")), str(m.get("step") or ""), m.get("id")))
+                        if lead_gen_text(_k, lead["variant"]): asyncio.create_task(lead_gen(_k, bool(m.get("kill")), str(m.get("step") or ""), m.get("id")))
                         else: print("[LEAD] unknown led line kind:", _k[:20], flush=True)
+                    elif t == "lead-baked" and _lead:
+                        _bk = str(m.get("key") or "")
+                        if __import__("re").fullmatch(r"e4_[a-z0-9_]{1,24}", _bk): asyncio.create_task(lead_baked(_bk, bool(m.get("kill")), str(m.get("step") or "")))
+                        else: print("[LEAD] bad baked line key:", _bk[:30], flush=True)
                     elif t == "lead-drop" and _lead:
                         # LEAD v2: this turn gets no answer of its own - a led line the page already asked for answers it
                         lead["verdict"] = "line"; lead["ev"].set(); asyncio.create_task(lead_kill_answer("a led line is already on its way"))
@@ -4288,6 +4393,17 @@ async def beta_energy_own_page(request):
         return web.Response(status=503, text="beta energy-own page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_energy4_page(request):
+    # 2026-12-07 NOVA ENERGY DANCE v4 (beta/energy4.html, plan /home/claude/work/NOVA-ENERGY-DANCE-v4-PLAN.md): one split screen,
+    # the Freeze v4 LEAD intro with a level-drop challenge (?intro=page-energy4, LEAD_CORE_E4), Ditto lips on her wide body in the
+    # talking phases, the Energy Dance 2 game with her voice in the air. Needs NOVA_LEAD.
+    try:
+        with open("/workspace/pages/beta/energy4.html", encoding="utf-8") as f:
+            html = f.read()
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta energy4 page not deployed")
+    return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
+
 async def beta_play_css(request):
     try:
         with open("/workspace/pages/beta/play.css", encoding="utf-8") as f:
@@ -4485,6 +4601,7 @@ app.router.add_get("/beta/freeze4", beta_freeze4_page)
 app.router.add_get("/beta/dance", beta_dance_page)
 app.router.add_get("/beta/energy", beta_energy_page)
 app.router.add_get("/beta/energy-own", beta_energy_own_page)
+app.router.add_get("/beta/energy4", beta_energy4_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)

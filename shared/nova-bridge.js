@@ -217,6 +217,9 @@ export function leadSay(text, { kill = false, step = '', name = null } = {}) { s
 export function leadAnswer() { send({ type: 'lead-answer' }); }
 export function leadDrop() { send({ type: 'lead-drop' }); }   // the child's turn gets NO answer of its own: a led line already on its way answers it
 export function leadGen(kind, { kill = false, step = '', id = null } = {}) { send({ type: 'lead-gen', kind, kill, step, id }); }   // LEAD v2: a step line in HER OWN words (pod/rt_lk.py LEAD_GEN)
+/* 2026-12-07 Energy Dance v4: a FIXED line (audio/energy4/<key>.pcm, OpenAI TTS shimmer, tools/energy4_voice.py) played through her
+   live lips exactly like her own voice (pod/rt_lk.py lead-baked); the brain answers lead_played with text = key. */
+export function leadBaked(key, { kill = false, step = '' } = {}) { send({ type: 'lead-baked', key, kill, step }); }
 export function leadNote({ fact, ttl_ms = 5000, cls = 'background', say = false } = {}) {
   if (fact) send({ type: 'lead-note', fact, t: Date.now(), ttl_ms, cls, say }); }
 export function novaFact(move) { if (move) send({ type: 'nova-fact', move }); }   // a REAL detection (truth gate) - pod/rt_lk.py nova-fact

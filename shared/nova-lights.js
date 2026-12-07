@@ -105,7 +105,7 @@ export function createLights(host, opts = {}){
 
   // ───── state of each effect ─────
   const S = { speed: false, cue: null, comet: { on: false, f: null, tail: [], seen: 0, chain: CHAIN }, parts: [], rings: [], words: [], beat: { on: false, next: null, period: 1, lead: 0.6 }, ripples: [],
-    limbs: null, pose: null, meter: null, ice: null, rail: null, halo: 0, guide: null, sparkle: null, flashes: [] };
+    limbs: null, pose: null, meter: null, ice: null, rail: null, bar: null, halo: 0, guide: null, sparkle: null, flashes: [] };
 
   function feed(k, t = now()){ for (const n of NAMES){ const p = k?.[n]; if (p) J[n].feed(p.x, p.y, p.vis ?? p.score ?? 1, t); } }
 
@@ -220,6 +220,17 @@ export function createLights(host, opts = {}){
         if (lh && rh){ cx.strokeStyle = S.rail.hipsStill === false ? `rgba(${COL.warm},.9)` : 'rgba(255,255,255,.5)'; cx.setLineDash([sc * 0.12, sc * 0.1]); cx.lineWidth = sc * 0.06;
           cx.beginPath(); cx.ellipse((lh.x + rh.x) / 2, (lh.y + rh.y) / 2, sc * 0.9, sc * 0.25, 0, 0, 7); cx.stroke(); cx.setLineDash([]); } } }
 
+    // 12b · LEVEL BAR (2026-12-07, Energy Dance v4 level-drop challenge, beta/lib/low-beat.js): a gold bar across the whole
+    //   camera picture at a picture height (y 0..1 of the video). It breathes (anticipation), brightens as the head comes down to
+    //   it (p 0..1, proportional feedback), and on the hit it flares and widens out for 300 ms (impact + follow-through, skill
+    //   game-vfx-juice). Off unless levelBar() is called - no other game draws it. [CLI-FILL] widths 5 / 1.8 / 0.6 % of the height.
+    if (S.bar){ const y = map(0.5, S.bar.y).y, p = Math.max(0, Math.min(1, S.bar.p || 0)), hit = S.bar.hitAt ? Math.min(1, (t - S.bar.hitAt) / 0.3) : 0;
+      const br = (0.75 + 0.25 * Math.sin(t * 5)) * (1 - 0.6 * hit), x0 = W * (0.04 - 0.04 * hit), x1 = W * (0.96 + 0.04 * hit);
+      for (const [w, a] of [[H * (0.05 + 0.05 * hit), .14 + .16 * p], [H * 0.018, .35 + .3 * p], [H * 0.006, .95]]){
+        cx.strokeStyle = `rgba(${COL.gold},${Math.min(1, a * br + 0.5 * hit * (1 - hit))})`; cx.lineWidth = w; cx.lineCap = 'round'; cx.beginPath(); cx.moveTo(x0, y); cx.lineTo(x1, y); cx.stroke(); }
+      if (!hit) for (let i = 0; i < 3; i++){ const gx = W * (0.15 + 0.7 * (((t * 0.35) + i / 3) % 1)); glow(SP.gold, gx, y, H * (0.05 + 0.04 * p), 0.55 + 0.4 * p); }
+      if (S.bar.hitAt && t - S.bar.hitAt > 0.3 && S.bar.off) S.bar = null; }
+
     // 13 · FLASHES — a star that snaps where a move STOPS (pops / hits) (Snapchat Star Burst)
     S.flashes = S.flashes.filter(f => (f.t += dt) < 0.32);
     for (const f of S.flashes){ const k = f.t / 0.32, a = 1 - k, L0 = sc * (1.1 + 0.9 * (1 - k)) * (k < 0.1 ? k / 0.1 : 1);
@@ -293,6 +304,10 @@ export function createLights(host, opts = {}){
     fire(on){ S.fire = !!on; },                                            // plan B: streak of 3 -> fire until a miss
     /* rail({ slide: −1..1, hipsStill }) — chest slide rail; rail(null) clears */
     rail(st){ S.rail = st || null; },
+    /* levelBar({ y, p }) — the gold level bar at picture height y (0..1, down = larger), p 0..1 = how close the head is;
+       levelBar({ hit: true }) = the flare (it then clears itself) · levelBar(null) clears. Energy Dance v4 only. */
+    levelBar(st){ if (!st){ S.bar = null; return; } if (st.hit){ if (S.bar){ S.bar.hitAt = now(); S.bar.off = true; } return; }
+      S.bar = { ...(S.bar || {}), y: st.y ?? S.bar?.y, p: st.p ?? 0, hitAt: 0, off: false }; },
     /* flash(joint | {x,y}) — the star snap where a move stops */
     flash(where){ const p = typeof where === 'string' ? pos(where, now()) : where; if (p) S.flashes.push({ x: p.x, y: p.y, t: 0 }); },
     /* sparkle(joint | null) — twinkles trailing a joint (hello wave) */
@@ -301,7 +316,7 @@ export function createLights(host, opts = {}){
     guide(state){ S.guide = state || null; },
     /* snow(joint | {x,y}) — an icy burst (a freeze well held) */
     snow(where){ burst(where, 'cyan', 60, 300); },
-    clearAll(){ S.fire = false; S.limbs = S.pose = S.meter = S.ice = S.rail = S.sparkle = S.guide = null; S.cue = null; S.comet.on = false; S.beat.on = false; S.speed = false; },
+    clearAll(){ S.fire = false; S.limbs = S.pose = S.meter = S.ice = S.rail = S.sparkle = S.guide = S.bar = null; S.cue = null; S.comet.on = false; S.beat.on = false; S.speed = false; },
     debug(on){ o.debug = !!on; },
     destroy(){ cancelAnimationFrame(raf); removeEventListener('resize', resize); ro?.disconnect(); cx.clearRect(0, 0, W, H); if (canvas !== host) canvas.remove?.(); },
   };
