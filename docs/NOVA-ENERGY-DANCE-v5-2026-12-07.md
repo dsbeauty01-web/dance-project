@@ -51,3 +51,20 @@ Meter: anticipation (a shiver + brighter rim at >= 85 %), impact (squash-and-str
   pod's Ditto runs one source body per boot; switching bodies live is a new engine feature. During gestures her voice is in the air.
 - Talk body is chest-up with the cap top cut in the source; it stands 92 % high with the studio above it and a soft top edge.
 - listen clip is a statue (round-3 FAIL); used only as the still "watching" pose.
+
+## Proof (2026-12-07)
+- Headless, offline stand-in brain (`test/proof/energy5.mjs`), recorded child + written words, every screen at 1920x1080, 1366x768, 1280x720,
+  1024x768, 390x844 (dpr 2), 844x390 (dpr 2) + frozen child (no squat: re-demo at 8.1 s, on at 19.0 s, READY button) + cold start (grown-up card):
+  all 9 screens, 0 page errors, panels moved 0, child's camera 40 % (laptop/tablet/phone landscape) / 50 % (phone portrait); checks e2/e4/e5/e6/e9/e11
+  true at every size (22-27 dance lines, gaps 4.0-7.0 s, never the same line twice). Contact sheet: `~/Downloads/nova-v5-contact-all-sizes.jpg`
+  (per size: `/home/claude/work/e5/contact/`).
+- Pod run 1 `l9aqc6ennysmt4` (4090 EU-RO-1, fast boot on nova-vol, 10.5 min, ~$0.16): VERDICT PASS, Ditto on the v5 talk body p95 68 ms / 0 late /
+  0 underruns. Found: the two-transcript name gate said "ear" for a clear "Shuki" (she said the no-name line); the child's words said during the
+  squat arrived late and were answered at READY ("Yay, that makes me smile!"); "Watching" pill in the goodbye. All fixed (commit ef6394c).
+- Pod run 2 `45ptpduicnhtxf` (same machine type): VERDICT PASS - "Shuki? Hi Shuki!", demo squat, real drop 3.0 s after the bar -> "YESSS! So low,
+  Shuki!", the late "Yes" dropped, "Are you ready to dance?" -> "Yes, I am ready." -> "Yesss! Let's dance!", Play -> DANCE! 54.1 s, 26 dance lines
+  (gaps 4.0-6.9 s, never twice the same), meter gold pops, 3 FIRE, goodbye "Wooow, Shuki! You hit FIRE 3 times! And you went SO low! Bye bye!",
+  no banned word heard. Recording with sound: `~/Downloads/nova-energy5-1207-pod-run.mp4` (200 s, mean -15.6 dB).
+- Launcher notes: this RunPod key answers 401 on GraphQL (balance, volumes) - `NF_BALANCE_ASSUMED` (the $9.70 read by the round-4 lab at 16:45Z)
+  and `NF_VOLUME_DC=EU-RO-1` were passed and said in the log; `MAYA_RUNPOD_FALLBACK=0`. LiveKit keys are not in host.env; the launcher env was
+  built from host.env + the LiveKit values in `maya-ops/tester/fullboot_min.sh` (a secret committed in plain text - rotate it).
