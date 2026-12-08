@@ -68,3 +68,16 @@ Meter: anticipation (a shiver + brighter rim at >= 85 %), impact (squash-and-str
 - Launcher notes: this RunPod key answers 401 on GraphQL (balance, volumes) - `NF_BALANCE_ASSUMED` (the $9.70 read by the round-4 lab at 16:45Z)
   and `NF_VOLUME_DC=EU-RO-1` were passed and said in the log; `MAYA_RUNPOD_FALLBACK=0`. LiveKit keys are not in host.env; the launcher env was
   built from host.env + the LiveKit values in `maya-ops/tester/fullboot_min.sh` (a secret committed in plain text - rotate it).
+
+## v5 HALF (2026-12-08, Refael after his play: no close-up, no model switch, lips on every intro line)
+- Before the game ONE picture: `media/energy5/nova_halfbody.jpg` (round-2 `nova_waist.png`, waist up, whole cap, Lanczos 1080 + unsharp) drawn
+  on a canvas with a gentle breathing scale/sway, and her LIVE SoulX-FlashHead head (`nova-intro-video`, 512) pasted back on its head square
+  every frame (soft radial edge). The pod's face still = exactly that square (`NF_FACE_IMG=tools/pod/assets/nova_v5_halfbody_face_ref.png`).
+  The page asks `introFace(true, fast)`; the reveal waits for her head >= 10 pictures/s. No gesture clips before the game (they were the
+  "switch"); the body check is silent (text only); the demo line is "Can you go LOW? Squat down under the gold bar!". `?half=0` = previous v5.
+- Pod `72xinx61p6k11x`: VERDICT PASS; head arrived 4.5 s after Play-to-hello, greeting first sound 1.8 s, Play -> DANCE! 48.9 s.
+  Seam: none visible at 1:1. Measured on the pod's screen recording (head crop, 41 s of intro): lipcheck corr 0.286 at lag 8 frames;
+  silent lip motion = speaking (1.49 vs 1.40); chin (round-4 metric) stretch frames 0, chin->nose over bar 42 (max 29 %), pump 4, shake 6.
+  The SAME recorder + tool on the Ditto close-up that Refael approved by eye gives corr 0.169 at lag 8 -> the recording carries its own
+  A/V offset; these numbers compare the two engines, not the engine against round 4's file-based 0.725.
+  Evidence: `logs/half-intro-1208/`, `~/Downloads/nova-energy5-half-intro-60s.mp4`, `~/Downloads/nova-energy5-half-pod-run.mp4`.
