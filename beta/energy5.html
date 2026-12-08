@@ -617,7 +617,7 @@ function standinSay(text, id, ms){ const d = ms ?? Math.max(900, text.split(/\s+
    is told what she said (silent note). Voice end = the measured voice_end of each clip (media/energy5/REGISTRY.json). */
 const BKV = { bk_hello: 3.4, bk_explain: 4.3, bk_ready: 1.9, bk_bye: 4.1, bk_yes: 2.9, bk_whoa: 2.3, bk_go: 2.0 };   // [CLI-FILL] voice end (s) per baked clip, measured (docs/NOVA-ENERGY-DANCE-v5)
 const BKTEXT = new Map();
-function bakedSay(key, text){
+function bakedSay(key, text, playedAs = text){
   const v = CLIP[key]; if (!v){ fatal('missing baked clip ' + key); return; }
   window.__e2.lineAskedAt = performance.now(); log('baked-say', { key, text }); herCap(text);
   v.muted = false; v.volume = 1; const done = novaClip(key, 'baked line: ' + text, { rest: 'listen' });
@@ -625,12 +625,12 @@ function bakedSay(key, text){
   if (LIVE){ try { leadNote({ fact: 'She just said (a recorded line): "' + text + '"', ttl_ms: 15000, cls: 'cue' }); } catch {} }
   BK.lastAt = performance.now();
   setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : 'watch'); if (LIVE && key === 'bk_hello') leadStep('NAME', null, true); }, (BKV[key] || 3) * 1000);   // the brain is told the greeting is out (pod/rt_lk.py lead-step greeted)
-  done.then(() => { if (herV.on){ herV.on = false; herV.endedAt = performance.now(); } dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text, src: 'baked' } })); }); }
+  done.then(() => { if (herV.on){ herV.on = false; herV.endedAt = performance.now(); } dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: playedAs, src: 'baked' } })); }); }   // playedAs = the key the intro waits for (e4_yes / e4_woo)
 const L_SAY = (text, o) => { const k = BK.on && BKTEXT.get(text); if (k) return bakedSay(k, text); return LIVE ? leadSay(text, o) : standinSay(text); };
 const L_GEN = (kind, o) => LIVE ? leadGen(kind, o) : standinSay(kind === 'win' ? STANDIN.win(leadS.name) : STANDIN[kind], 'gen:' + o.id);
 const L_ANSWER = () => { if (LIVE) return leadAnswer(); standinSay(STANDIN.answer(leadS.step, kid.text)); };
 const L_DROP = () => { if (LIVE) leadDrop(); };
-function L_BAKED(key, o = {}){ if (BK.on && (key === 'e4_yes' || key === 'e4_woo')) return bakedSay('bk_go', "Yes! Let's go!");
+function L_BAKED(key, o = {}){ if (BK.on && (key === 'e4_yes' || key === 'e4_woo')) return bakedSay('bk_go', "Yes! Let's go!", key);
   if (LIVE) return leadBaked(key, o); const d = sayLine(key, 'offline: in the air'); herV.on = true; herV.startedAt = performance.now(); herState('talk');
   setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState('watch'); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: key, src: 'standin' } })); }, d * 1000 + 100); }
 
