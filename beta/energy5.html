@@ -342,7 +342,7 @@ function halfMask(){ const c = document.createElement('canvas'); c.width = c.hei
 const BANK = { on: HALF.on && Q.get('body') !== 'half' && Q.get('body') !== 'still', v: document.createElement('video'), j: null, seg: null, idx: 0, last: -1, fade: null, fadeAt: 0, plays: [] };
 BANK.v.muted = true; BANK.v.playsInline = true; BANK.v.preload = 'auto';
 if (BANK.on){ const v = BANK.v; if (v.requestVideoFrameCallback){ const cb = (now, md) => { BANK.idx = Math.round(md.mediaTime * 25); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } }
-const herTalking = () => herV.on || (performance.now() - (herV.endedAt || 0) < 600);
+const herTalking = () => herV.on || (performance.now() - (herV.endedAt || 0) < 600) || (performance.now() - (window.__e2.lineAskedAt || 0) < 2500);   // a line just asked = she is about to talk (her voice starts ~1-1.8 s later)
 function bankNext(why){
   const J = BANK.j, want = herTalking() ? 'gesture' : 'calm', pool = J.segments.map((g, i) => ({ g, i })).filter(o => o.g.type === want && o.i !== BANK.seg);
   const pick = pool[Math.floor(Math.random() * pool.length)] || { g: J.segments[0], i: 0 };
@@ -617,7 +617,7 @@ addEventListener('nova:lead-played', e => { leadPlayedAt.set(e.detail.text, perf
 function leadBackup(what){ leadS.backups.push(what); log('lead', 'backup: ' + what); }
 function leadPush(key){ if (!/^(win|refuse|pass|ready|lower|woo|yes)$/.test(key)){ leadS.unans++; log('lead', 'push ' + leadS.unans + ' of ' + LEAD_T.pushMax + ' (' + key + ')'); } }
 function leadQuiet(){ const q = leadS.unans >= LEAD_T.pushMax; if (q && !leadS.waiting){ leadS.waiting = true; leadS.waitFrom = performance.now(); leadBackup('quiet: ' + leadS.unans + ' lines of hers unanswered - she waits silently'); hint("Say hi when you're ready! 👋"); } if (!q) leadS.waiting = false; return q; }
-function leadLine(key, text, opts = {}){ leadS.said.push(key); leadPush(key); leadPlayedAt.delete(text); L_SAY(text, opts); herState('think'); log('line', text); return text; }
+function leadLine(key, text, opts = {}){ window.__e2.lineAskedAt = performance.now(); leadS.said.push(key); leadPush(key); leadPlayedAt.delete(text); L_SAY(text, opts); herState('think'); log('line', text); return text; }
 let leadGenN = 0;
 function leadMake(kind, opts = {}){ const key = 'gen:' + (++leadGenN); leadS.said.push(kind); leadPush(kind); L_GEN(kind, { ...opts, id: leadGenN }); herState('think'); log('line', '[her own words: ' + kind + '] ' + key); return key; }
 function leadBakedLine(key, kind, opts = {}){ leadS.said.push(kind); leadPlayedAt.delete(key); L_BAKED(key, opts); log('line', '[baked through her lips] ' + key + ' "' + (E4L.lines[key]?.text || '') + '"'); return key; }
