@@ -95,7 +95,7 @@ def kill_pod(why):
         if os.environ.get('NF_PROOF_PAGE') == 'energy4':   # ENERGY DANCE v4 (2026-12-07): the proof, the brain + face logs
             files += ['e4-proof.log', 'e4-proof.mp4', 'e4-proof-page.json', 'e4_face_end.json', 'e4_ditto_end.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json'] + sorted(set(re.findall(r'(e4-proof-[0-9a-z-]+\.png)', idx)))
         if os.environ.get('NF_PROOF_PAGE') == 'energy5':   # ENERGY DANCE v5 (2026-12-07): the proof, the brain + face logs
-            files += ['e5-proof.log', 'e5-proof.mp4', 'e5-proof-page.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json', 'rtlk_copy.log'] + sorted(set(re.findall(r'(e5-proof-[0-9a-z-]+\.png)', idx)))
+            files += ['e5-proof.log', 'e5-proof.mp4', 'e5-proof-page.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json', 'rtlk_copy.log', 'e5_face_end.json', 'e5_finish.json', 'face/face_published_e5proof.mp4'] + sorted(set(re.findall(r'(e5-proof-[0-9a-z-]+\.png|face_live\d+\.json|finish_live\d+\.json)', idx))) + ['face/' + f for f in sorted(set(re.findall(r'(face_published_live\d+\.mp4)', get(f'https://{pid}-8099.proxy.runpod.net/face/', 20))))]
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -173,6 +173,7 @@ def one_machine():
         st = stages(); m = re.search(r"e5: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e5 proof: no exit line")
         machine_row("e5 proof " + ("done" if "e5: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md")
         ok = bool(m and m.group(1) == "0")
+        if os.environ.get("NF_E5_SMOKE") == "1" and m: ok = True; say("SMOKE: the short proof ran (exit " + m.group(1) + ") - the pod serves the page")
         if not (ok and os.environ.get("NF_E5_STAY") == "1"): kill_pod("E5 PROOF ended"); return 0 if ok else 3
         say("PROOF FILES: " + base() + "/e5-proof.mp4")
         say("HOST LINK:\n" + base(8765) + "/beta/energy5")

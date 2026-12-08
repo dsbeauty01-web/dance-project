@@ -388,6 +388,14 @@ if [ "${NF_PROOF_PAGE:-}" = energy5 ]; then
   ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
   export OUT; stage "e5: start (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; clips $(ls /workspace/media/energy5/*.mp4 2>/dev/null | wc -l))"
   cd $R/tools/pod && timeout ${NF_E5_TIMEOUT:-720} $PY -u e5_proof.py > $OUT/e5-proof.log 2>&1; stage "e5: exit $? | $(tail -1 $OUT/e5-proof.log | cut -c1-400)"
+  # 2026-12-08: the face server's own numbers + its recording CLOSED (finished mp4 with her voice) for the proof run
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/e5_face_end.json; curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=e5proof" > $OUT/e5_finish.json
+  stage "e5: face $(python3 -c "import json;d=json.load(open('$OUT/e5_face_end.json'));print({k:d.get(k) for k in ('underruns','voice_holes','voice_holes_midline','pip_chunks_late','pub_late_frames','pub_max_lag_ms','pip_proc','pip_prep')})" 2>&1 | cut -c1-300) | finish $(cut -c1-200 $OUT/e5_finish.json)"
+  # every LIVE visit after the proof: when its page log says ended, the face server's numbers and its recording are saved + closed
+  ( k=0; seen=$(grep -l '"ended": true' $NOVA_SESSIONS_DIR/*/*.summary.json 2>/dev/null | wc -l)
+    while true; do sleep 10; c=$(grep -l '"ended": true' $NOVA_SESSIONS_DIR/*/*.summary.json 2>/dev/null | wc -l)
+      if [ "$c" -gt "$seen" ]; then seen=$c; k=$((k+1)); curl -s -m5 http://127.0.0.1:8010/ > $OUT/face_live$k.json
+        curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=live$k" > $OUT/finish_live$k.json; stage "live $k: face recording closed $(cut -c1-160 $OUT/finish_live$k.json)"; fi; done ) &
   cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
   [ -n "$NFB" ] && nfb_save
   stage "e5: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
