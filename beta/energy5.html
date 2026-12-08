@@ -22,7 +22,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
 <style>
 :root{ --purple:#7b4dff; --night:#160a33; --gold:#ffc83d; --gold2:#fff1b8; --flame:#ff8a1f; --pink:#ff7ad9; --cyan:#7df0ff; --ink:#fff;
-  --disp:'Baloo 2',Nunito,system-ui,sans-serif; --body:Nunito,system-ui,sans-serif; --xf:300ms }
+  --disp:'Baloo 2',Nunito,system-ui,sans-serif; --body:Nunito,system-ui,sans-serif; --xf:200ms }
 *{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font-family:var(--body)}
 button{font-family:var(--disp);cursor:pointer;border:0}
 #banner{position:fixed;left:0;right:0;top:0;z-index:99;background:#c4002b;color:#fff;font:800 18px var(--body);padding:10px 16px;display:none}
@@ -206,6 +206,8 @@ body.fire #fireWord{display:flex} body.fire #fireWord span{animation:popWord 2.6
     <video id="clip_talk" class="clip close" playsinline muted loop></video><video id="clip_listen" class="clip" playsinline muted loop></video>
     <video id="clip_hi" class="clip" playsinline muted></video><video id="clip_low" class="clip" playsinline muted></video>
     <video id="clip_up" class="clip" playsinline muted></video><video id="clip_ready" class="clip" playsinline muted></video>
+    <video id="clip_bk_hello" class="clip" playsinline></video><video id="clip_bk_explain" class="clip" playsinline></video><video id="clip_bk_ready" class="clip" playsinline></video>
+    <video id="clip_bk_bye" class="clip" playsinline></video><video id="clip_bk_yes" class="clip" playsinline></video><video id="clip_bk_whoa" class="clip" playsinline></video><video id="clip_bk_go" class="clip" playsinline></video>
     <video id="novaWide" class="clip close" playsinline muted autoplay></video>
     <canvas id="novaHalf"></canvas><video id="novaHead" playsinline muted autoplay></video>
     <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
@@ -262,7 +264,7 @@ import { standingBar, createLowBeat, LOW } from './lib/low-beat.js';
 import { catchName } from './lib/name-catch.js';
 import { createLights } from '../shared/nova-lights.js';
 import { sessionLog } from '../shared/session-log.js';
-import { introFace, attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, novaFact, holdMicFor, pageLog, onHerAudio, micState } from '../shared/nova-bridge.js';
+import { introFace, attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, leadNote, novaFact, holdMicFor, pageLog, onHerAudio, micState } from '../shared/nova-bridge.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), BASE = '../';
 const T0 = performance.now(), LOG = []; window.__e2 = { LOG, screen: 'start', T0 };
@@ -280,18 +282,24 @@ function screen(id){ window.__e2.screen = id; log('screen', id); }
 
 /* ── NOVA'S PANEL (v5): her silent gesture clips (media/energy5/, FlashTalk, mouth closed, chainable neutral pose) or the dance video.
    Panels never move; the pictures crossfade 300 ms (CSS --xf). ── */
+/* BAKED (Refael 2026-12-08, option A, DECIDED): her SCRIPTED talking lines (hello, explain, ready, yes/go, bye) are ONE FlashTalk video each
+   (voice + lips + body from one model, media/energy5/nova_bk_*.mp4, WITH its audio, neutral start/end, same studio and framing). Everything
+   that answers the child stays her LIVE voice over a calm silent clip (no lips); the squat demo and the dance are silent clips + voice in the air.
+   Refael knowingly bends 'live voice only' for these lines. ?baked=0 / ?half=1 = the older modes (silent clips / live head paste). */
+const BK = { on: Q.get('half') !== '1' && Q.get('baked') !== '0', keys: ['bk_hello', 'bk_explain', 'bk_ready', 'bk_bye', 'bk_yes', 'bk_whoa', 'bk_go'] };
 const PIC = { wide: $('novaWide'), dance: $('nova') };
-const CLIP = { talk: $('clip_talk'), listen: $('clip_listen'), hi: $('clip_hi'), low: $('clip_low'), up: $('clip_up'), ready: $('clip_ready') };
+const CLIP = { talk: $('clip_talk'), listen: $('clip_listen'), hi: $('clip_hi'), low: $('clip_low'), up: $('clip_up'), ready: $('clip_ready'), ...(BK.on ? Object.fromEntries(BK.keys.map(k => [k, $('clip_' + k)])) : {}) };
 /* the clips' measured marks (round 2/3 notes, nova-v5-2026-12-07): low = squat 2.56-5.04 s held, going down from 1.32 s; up (hold edit)
    = arms up ~2.3-3.9 s; hi = right hand high 2.44-3.08 s; ready = lean-in with open hands ~2.2-3.4 s */
-const CLIP_FRAME = { talk: 'close', wide: 'close', listen: 'full', hi: 'full', low: 'full', up: 'full', ready: 'full' };
-let clipNow = null, clipRest = 'talk', clipEndCb = null;
+const CLIP_FRAME = { talk: 'close', wide: 'close', listen: 'full', hi: 'full', low: 'full', up: 'full', ready: 'full', bk_hello: 'full', bk_explain: 'full', bk_ready: 'full', bk_bye: 'full', bk_yes: 'full', bk_whoa: 'full', bk_go: 'full' };
+let clipNow = null, clipRest = BK.on ? 'listen' : 'talk', clipEndCb = null;
 function novaShow(which, why = ''){ const p = $('novaPanel'); if (p.dataset.show === which) return; p.dataset.show = which; log('nova-show', { which, why });
   if (which === 'dance'){ p.dataset.frame = 'none'; if (clipNow === 'half') clipNow = null; for (const v of Object.values(CLIP)){ v.classList.remove('on'); v.pause(); } clipNow = null; } }
 /* play one clip (from `from` s); a one-shot clip goes back to the rest clip (talk / listen) at its end. Resolves at the end.
    'talk' = her LIVE Ditto lips on the chest-up talk body when that picture flows (Refael approved the round-4 take by eye, 2026-12-07);
    if it does not flow, the same body as a local clip + the amber line (never a silent swap). */
 function novaClip(name, why = '', { rest = null, from = 0 } = {}){
+  if (BK.on && name === 'talk') name = 'listen'; if (BK.on && rest === 'talk') rest = 'listen';   // baked: one full-frame family, no close-up switch
   if (rest) clipRest = rest;
   if (HALF.on && TALKING_PHASE && BANK.on && BANK.j){ const p = $('novaPanel'); p.dataset.show = 'half'; p.dataset.frame = BODY.frame;
     if (clipNow && clipNow !== 'half'){ const o = clipNow === 'wide' ? PIC.wide : CLIP[clipNow]; o?.classList.remove('on'); } clipNow = 'half';
@@ -325,7 +333,7 @@ function drawBg(){}
    The pod's SoulX face still (tools/pod/assets/nova_v5_halfbody_face_ref.png) is EXACTLY the square HEAD of this still (x 9.13 %,
    y 0, 81.73 % of the width), so her live 512 head is drawn back on that square with a soft edge. The body breathes (a gentle scale
    and sway, the head rides on it). Offline (?live=0) = the still alone. ?half=0 = the v5 clips as before. ── */
-const HALF = { on: Q.get('half') !== '0', img: new Image(), head: $('novaHead'), stream: null, times: [], body: null, bodyKey: '', mask: null, hc: null };
+const HALF = { on: Q.get('half') === '1', img: new Image(), head: $('novaHead'), stream: null, times: [], body: null, bodyKey: '', mask: null, hc: null };
 /* FULL (Refael 2026-12-08 after the half-body play: "full body with the live head, not waist-up"): her full body, head to feet, the
    first frame of the round-3 listen clip (1080x1920, the same studio and framing as the game clips, so the studio plate behind it is
    the same picture); her head square = face mesh forehead..chin 193 px -> 515 px square (chin at 73 %, as the half-body ref),
@@ -567,7 +575,7 @@ function wideFps(ms = 1000){ const now = performance.now(); let n = 0; for (let 
 { const v = PIC.wide; if (v.requestVideoFrameCallback){ const cb = () => { wideTimes.push(performance.now()); if (wideTimes.length > 400) wideTimes.splice(0, 200); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } }
 let WIDE = null, leadAcked = null, liveTried = false;
 /* [CLI-FILL] "flowing" = >= 10 new pictures in the last second (beta/freeze4.html REVEAL.fps); "stopped" = none for 1.5 s */
-const wideLive = () => !!WIDE && wideFps(1000) >= 10;
+const wideLive = () => !BK.on && !!WIDE && wideFps(1000) >= 10;   // baked: her talk lines are the baked videos, never the live wide lips
 async function attachLive(micStream){
   if (!LIVE){ log('live', 'off (test link ?live=0) - the in-page stand-in answers'); return; }
   liveTried = true;
@@ -604,11 +612,25 @@ const STANDIN = { light: "Ooh, a gold bar! Can you go low, under it?", selfanswe
 function standinSay(text, id, ms){ const d = ms ?? Math.max(900, text.split(/\s+/).length * 330); log('standin', { text, id }); herCap(text);
   setTimeout(() => { herV.on = true; herV.startedAt = performance.now(); herState('talk'); dispatchEvent(new CustomEvent('nova:said', { detail: text })); }, 600);
   setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : 'watch'); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: id ?? text, src: 'standin' } })); }, 600 + d); }
-const L_SAY = (text, o) => LIVE ? leadSay(text, o) : standinSay(text);
+/* the baked talking lines: the clip plays page-side WITH its audio; the same events as a live line are raised (nova:said at the first sound,
+   herV off when her voice ends, nova:lead-played when the clip ends = back at her neutral pose), so the intro's flow is unchanged. The brain
+   is told what she said (silent note). Voice end = the measured voice_end of each clip (media/energy5/REGISTRY.json). */
+const BKV = { bk_hello: 3.4, bk_explain: 4.3, bk_ready: 1.9, bk_bye: 4.1, bk_yes: 2.9, bk_whoa: 2.3, bk_go: 2.0 };   // [CLI-FILL] voice end (s) per baked clip, measured (docs/NOVA-ENERGY-DANCE-v5)
+const BKTEXT = new Map();
+function bakedSay(key, text){
+  const v = CLIP[key]; if (!v){ fatal('missing baked clip ' + key); return; }
+  window.__e2.lineAskedAt = performance.now(); log('baked-say', { key, text }); herCap(text);
+  v.muted = false; v.volume = 1; const done = novaClip(key, 'baked line: ' + text, { rest: 'listen' });
+  herV.on = true; herV.startedAt = performance.now(); herState(null); dispatchEvent(new CustomEvent('nova:said', { detail: text }));
+  if (LIVE){ try { leadNote({ fact: 'She just said (a recorded line): "' + text + '"', ttl_ms: 15000, cls: 'cue' }); } catch {} }
+  setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : 'watch'); }, (BKV[key] || 3) * 1000);
+  done.then(() => { if (herV.on){ herV.on = false; herV.endedAt = performance.now(); } dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text, src: 'baked' } })); }); }
+const L_SAY = (text, o) => { const k = BK.on && BKTEXT.get(text); if (k) return bakedSay(k, text); return LIVE ? leadSay(text, o) : standinSay(text); };
 const L_GEN = (kind, o) => LIVE ? leadGen(kind, o) : standinSay(kind === 'win' ? STANDIN.win(leadS.name) : STANDIN[kind], 'gen:' + o.id);
 const L_ANSWER = () => { if (LIVE) return leadAnswer(); standinSay(STANDIN.answer(leadS.step, kid.text)); };
 const L_DROP = () => { if (LIVE) leadDrop(); };
-function L_BAKED(key, o = {}){ if (LIVE) return leadBaked(key, o); const d = sayLine(key, 'offline: in the air'); herV.on = true; herV.startedAt = performance.now(); herState('talk');
+function L_BAKED(key, o = {}){ if (BK.on && (key === 'e4_yes' || key === 'e4_woo')) return bakedSay('bk_go', E4L.lines[key]?.text || "Yes, let's go!");
+  if (LIVE) return leadBaked(key, o); const d = sayLine(key, 'offline: in the air'); herV.on = true; herV.startedAt = performance.now(); herState('talk');
   setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState('watch'); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: key, src: 'standin' } })); }, d * 1000 + 100); }
 
 /* ── SCREENS 3-4: THE COMMERCIAL FREEZE v4 LEAD INTRO, ported from beta/freeze4.html leadIntro() (same steps, numbers, ladders and
@@ -657,9 +679,10 @@ const BANNED = ['great job', 'amazing', 'awesome', 'perfect', 'good job', 'ok ok
 const bannedIn = t => BANNED.filter(w => new RegExp('\\b' + w.replace(/ /g, '\\s+') + '\\b', 'i').test(t || ''));
 function clean(text){ const b = bannedIn(text); if (b.length){ log('BANNED-BLOCKED', { text, words: b }); return text.replace(new RegExp('\\b(' + b.join('|') + ')\\b', 'ig'), 'whoa'); } return text; }
 addEventListener('nova:said', e => { const b = bannedIn(e.detail); if (b.length) log('BANNED-HEARD', { text: String(e.detail).slice(0, 120), words: b }); });
-const V5 = { explain: 'When the music plays, we dance and fill the ENERGY bar!', demo: Q.get('half') !== '0' ? 'Can you go LOW? Squat down under the gold bar!' : 'Can you go LOW? Like this!',
-  again: Q.get('half') !== '0' ? 'Lower, lower! Under the gold bar!' : 'Watch me again! Go LOW!',
+const V5 = { explain: 'When the music plays, we dance and fill the ENERGY bar!', demo: Q.get('half') === '1' ? 'Can you go LOW? Squat down under the gold bar!' : 'Can you go LOW? Like this!',
+  again: Q.get('half') === '1' ? 'Lower, lower! Under the gold bar!' : 'Watch me again! Go LOW!',
   win: n => `YESSS! So low${n ? ', ' + n : ''}!`, nameOk: n => `${n}? Hi ${n}!`, nameNo: "Hi! I'm so happy you're here!" };
+BKTEXT.set(LEAD_L.greet, 'bk_hello'); BKTEXT.set(V5.explain, 'bk_explain'); BKTEXT.set(LEAD_L.ready, 'bk_ready');
 let NAME_OK = null;   // the name she may say: only after the brain confirmed both transcripts agree (NAME SAFETY, pod/rt_lk.py lead_say)
 addEventListener('nova:lead-name', e => { NAME_OK = e.detail?.path === 'written' ? e.detail.name : null; log('name-check', e.detail); });
 async function leadIntro(){
@@ -675,8 +698,8 @@ async function leadIntro(){
   screen('3-hello'); LISTENING = true;
   /* she waves first (hi clip from 1.4 s: hand high 2.44-3.08 s), her greeting is asked at 2.4 s so "Hiii!" comes as the hand comes down
      (her live voice starts ~1-1.5 s after the ask) and the rest of it is on her live lips (the talk body) */
-  const hi = novaClip('hi', 'hello', { rest: 'talk', from: BANK.on ? 0.6 : 1.4 });
-  await clipAt('hi', BANK.on ? 1.2 : 2.4, 2500);                // BANK: her voice starts ~1-1.8 s after the ask -> "Hiii" on the raised hand (2.44-3.08 s)
+  const hi = BK.on ? Promise.resolve() : novaClip('hi', 'hello', { rest: 'talk', from: BANK.on ? 0.6 : 1.4 });
+  if (!BK.on) await clipAt('hi', BANK.on ? 1.2 : 2.4, 2500);                // BANK: her voice starts ~1-1.8 s after the ask -> "Hiii" on the raised hand (2.44-3.08 s)
   leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0');
   if (LIVE && !await waitVoiceStart(12000)) leadBackup('her greeting had no sound in 12 s');
   log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
@@ -717,8 +740,7 @@ async function leadIntro(){
   else if (to !== 'GO'){ await leadPlayed(leadLine('noname', clean(LEAD_L.noname), { step: 'NAME' }), 9000); }
   /* ── EXPLAIN: a few words, arms up (up clip) ── */
   step('EXPLAIN'); kidQuiet(true);
-  novaClip('up', 'explain: energy', { rest: 'talk' });
-  await clipAt('up', 0.8, 2500);
+  if (!BK.on){ novaClip('up', 'explain: energy', { rest: 'talk' }); await clipAt('up', 0.8, 2500); }
   await leadPlayed(leadLine('explain', clean(V5.explain), { step: 'LIGHT' }), 10000);
   /* ── DEMO: she goes LOW herself (error 2), then the child tries under the gold bar (screen 4) ── */
   step('LIGHT'); screen('4-drop'); leadStep('LIGHT'); const tLight = performance.now();
@@ -780,7 +802,7 @@ const isYes = t => YES_RE.test(t || '') && !NOT_RE.test(t || '');
 const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;   // plan screen 5 "5 s of silence also proceeds"; 9 s / 8 s = Energy OWN v2
 async function readyTurn(dropRes){
   screen('5-ready'); leadS.step = 'READY'; leadStep('READY');
-  const rc = novaClip('ready', 'ready? (lean in, open hands)', { rest: 'talk', from: 1.2 }); await clipAt('ready', 2.2, 2500);
+  if (!BK.on){ novaClip('ready', 'ready? (lean in, open hands)', { rest: 'talk', from: 1.2 }); await clipAt('ready', 2.2, 2500); }
   const q = leadLine('ready', LEAD_L.ready, { step: 'READY' }); await leadPlayed(q, 9000); kidQuiet(false);
   const t0 = performance.now(), R = { kid: null, fast: null, button: false, herAt: null, herEnd: null, words: '' }; herState('listen'); LISTENING = true;
   $('readyBtn').classList.add('on'); log('ready-open', { live: LIVE, bridge: LIVE ? bridgeState() : null, mic: LIVE ? micState() : null });
@@ -803,8 +825,8 @@ async function readyTurn(dropRes){
   if (R.fast && R.kid == null){ const late = e => { removeEventListener('nova:kid', late); L_DROP(); log('ready-kid', { text: e.detail || '', late: true, dropped: true }); };
     addEventListener('nova:kid', late); setTimeout(() => removeEventListener('nova:kid', late), 6000); }
   $('readyBtn').classList.remove('on'); LISTENING = false; herState(null);
-  if (R.fast){ novaClip('up', 'yes! (arms up)', { rest: 'talk' }); const k = leadBakedLine('e4_yes', 'yes', { step: 'READY', kill: true }); log('ready-yes', { ...R.fast }); await leadPlayed(k, 8000); }
-  else if (R.kid == null){ log('ready-silence', { s: READY_WAIT_S }); if (dropRes !== 'pass'){ novaClip('up', 'go on (arms up)', { rest: 'talk' }); const k = leadBakedLine('e4_woo', 'woo', { step: 'READY' }); await leadPlayed(k, 8000); } }
+  if (R.fast){ if (!BK.on) novaClip('up', 'yes! (arms up)', { rest: 'talk' }); const k = leadBakedLine('e4_yes', 'yes', { step: 'READY', kill: true }); log('ready-yes', { ...R.fast }); await leadPlayed(k, 8000); }
+  else if (R.kid == null){ log('ready-silence', { s: READY_WAIT_S }); if (dropRes !== 'pass'){ if (!BK.on) novaClip('up', 'go on (arms up)', { rest: 'talk' }); const k = leadBakedLine('e4_woo', 'woo', { step: 'READY' }); await leadPlayed(k, 8000); } }
   if (LIVE) holdMicFor(30 * 60 * 1000);          // the dance: her ear is closed (the music + her own lines would be heard as the child)
   log('ready-done', R); return R;
 }
@@ -934,16 +956,18 @@ function goodbyeText(stars){
   const best = ['swing', 'low', 'sky', 'jump'].filter(m => c[m] > 0).sort((a, b) => c[b] - c[a])[0], word = { swing: 'swings', low: 'go lows', sky: 'sky reaches', jump: 'jumps' };
   const fact = F > 0 ? `You hit FIRE ${F === 1 ? 'one time' : F + ' times'}!` : best ? `${c[best]} ${c[best] === 1 ? word[best].replace(/s$/, '') : word[best]}!` : 'We danced the whole song together!';
   const drop = window.__e2.drop?.res === 'win' ? ' And you went SO low!' : '';      // a real moment of THIS game (the camera saw it)
-  return clean(`${open} ${fact}${drop} Bye bye!`); }
+  return clean(BK.on ? `${open} ${fact}${drop}` : `${open} ${fact}${drop} Bye bye!`); }   // baked: the recorded bye (wave) follows
 async function runEnding(){
   const stars = G.score.stars(); $('ctl').classList.remove('on'); document.body.classList.remove('fire', 'dancing'); hideCard(); $('meter').classList.remove('on'); $('lost').classList.remove('on');
   window.__e2.songT = null;                                  // the song is over (the test replay clock stops following it)
   screen('8-goodbye'); TALKING_PHASE = true; talkPhase(true);
-  if (BANK.on){ novaClip('hi', 'goodbye: she waves', { rest: 'talk', from: 0.6 }); await clipAt('hi', 1.0, 2500); } else novaClip('talk', 'goodbye (her lips)', { rest: 'talk' });
+  if (BK.on) novaClip('listen', 'goodbye: her live words over a calm clip', { rest: 'listen' });
+  else if (BANK.on){ novaClip('hi', 'goodbye: she waves', { rest: 'talk', from: 0.6 }); await clipAt('hi', 1.0, 2500); } else novaClip('talk', 'goodbye (her lips)', { rest: 'talk' });
   const text = goodbyeText(stars), t0 = performance.now(); log('goodbye', { text, stars, live: LIVE });
   if (LIVE){ leadSay(text, { step: 'END' }); await leadPlayed(text, 15000); } else { standinSay(text); await leadPlayed(text, 15000); }
   log('goodbye-said', { ms: Math.round(performance.now() - t0) });
-  if (!BANK.on) await novaClip('hi', 'bye bye (wave)', { rest: 'talk', from: 1.4 }); else await sleep(1200);
+  if (BK.on){ const byeT = "That was so much fun! Come back and play with me again!"; leadPlayedAt.delete(byeT); bakedSay('bk_bye', byeT); await leadPlayed(byeT, 12000); }
+  else if (!BANK.on) await novaClip('hi', 'bye bye (wave)', { rest: 'talk', from: 1.4 }); else await sleep(1200);
   showResult(stars);
 }
 function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L31 59 L2 38 L38 38 Z';
@@ -987,7 +1011,7 @@ function renderLoop(){ drawFx(); drawBg();
   if (REPLAY_SYNC && cam.readyState >= 1){ const ct = replayClock(); if (ct != null && Math.abs(cam.currentTime - ct) > 0.4) cam.currentTime = ct; }
   requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
 async function waitLiveReady(capMs){ const t0 = performance.now();
-  while (performance.now() - t0 < capMs){ const b = bridgeState(); if (b.ws && b.voice && leadAcked === true && (HALF.on ? headLive() : wideLive())) return { ok: true, ms: Math.round(performance.now() - t0), headFps: headFps() }; await sleep(150); }
+  while (performance.now() - t0 < capMs){ const b = bridgeState(); if (b.ws && b.voice && leadAcked === true && (HALF.on ? headLive() : BK.on ? true : wideLive())) return { ok: true, ms: Math.round(performance.now() - t0), headFps: headFps() }; await sleep(150); }
   return { ok: false, ms: Math.round(performance.now() - t0), bridge: bridgeState(), lead: leadAcked, wideFps: wideFps(), headFps: headFps() }; }
 async function play(){
   $('play').disabled = true; TIMES.play = performance.now(); screen('1-start'); if (LIVE) log('prime', primeAudio()); const r = unlockAudio(); log('play', { tap: true });

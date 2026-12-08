@@ -41,7 +41,7 @@ const say = w => pg.evaluate(w => { dispatchEvent(new CustomEvent('nova:hearing'
 const has = (l, k, re) => l.find(e => e.kind === k && (!re || re.test(e.detail)));
 const marks = [
   ['camwait', l => has(l, 'play'), 250], ['check', l => l.filter(e => e.kind === 'check').length >= 2, 0], ['check-done', l => has(l, 'check-done'), 300],
-  ['hello', l => has(l, 'standin', /Nova! What/), 700], ['name-ok', l => has(l, 'line', /\? Hi /), 500], ['explain', l => has(l, 'line', /ENERGY bar/), 1400],
+  ['hello', l => has(l, 'standin', /Nova! What/) || has(l, 'baked-say', /bk_hello/), 700], ['name-ok', l => has(l, 'line', /\? Hi /), 500], ['explain', l => has(l, 'line', /ENERGY bar/), 1400],
   ['demo-low', l => has(l, 'line', /go LOW/), 1500], ['drop-bar', l => has(l, 'drop', /armed/), 800], ['again', l => has(l, 'nova-clip', /"why":"again"/), 2300],
   ['drop-win', l => has(l, 'drop-win'), 120], ['drop-cheer', l => has(l, 'line', /YESSS/), 700], ['drop-pass', l => has(l, 'line', /e4_woo/), 400],
   ['ready', l => has(l, 'ready-open'), 300], ['ready-yes', l => has(l, 'line', /e4_yes/), 600],
