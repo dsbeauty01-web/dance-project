@@ -95,3 +95,14 @@ Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
 Boot time lost on this first machine: the image's `mediapipe==0.10.9` is gone from PyPI (ltenv retried with 0.10.15, about 3 min) and
 the launcher was restarted once (`vastai execute` refuses running instances; now reads `vastai logs`). SoulX weights from HF took
 11 min (08:34:57 -> 08:45:51, about 6-7 MB/s), the slowest step.
+| 2026-12-07 17:13 | l9aqc6ennysmt4 | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-07 17:33 | 45ptpduicnhtxf | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 03:08 | uoox18wb3zrnvn | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 03:36 | 72xinx61p6k11x | boot (watchdog 90 min) nproc=48  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 04:07 | zk2hu8b6rs72um | boot (watchdog 90 min) nproc=48  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 04:23 | bbzvofzob38mjf | boot (watchdog 90 min) nproc=48 1360000 100000 | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 04:35 | y5whx9d4y7ve5r | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 04:43 | 8iudvyhncsd3um | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 04:53 | w640liwqezaqxu | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 06:09 | 4w0o07q7tc5ot9 | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |
+| 2026-12-08 06:25 | vklt57ha12ntqp | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md | e5 proof done |

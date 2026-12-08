@@ -93,3 +93,11 @@ Meter: anticipation (a shiver + brighter rim at >= 85 %), impact (squash-and-str
   Motion on her (page recording): intro 1.58, listening 1.36-1.79, bye 1.11. Lips from the face server's own recording: corr 0.642 at lag
   1 frame (40 ms), lips in silence 0.32 vs speaking 3.50 (open-in-silence frames 36 of ~3800 silent, pucker 22). Chin (round-4 metric):
   stretch frames 28, chin-nose 121, pump 14, shake 5 of 4963 (round-4 Ditto take: 0 / 0 / 0 / 9). Evidence: `logs/final-proof-1208/`.
+
+## Bake test 2026-12-08 (Option 1: scripted lines as ONE FlashTalk video each)
+DECIDED by Refael 2026-12-08: bake her SCRIPTED lines (hello, explain, LOW/UP demo, ready, countdown, dance cues, bye) as one FlashTalk video each (voice + lips + body from one model). This knowingly bends the "live voice only" law for scripted lines; answers to the kid stay live.
+Test (logs/bake-test-1208/): 4 lines x 2 seeds, eleven_v3 excited (stability not settable via the connector), H100 NVL, 720x416, 1 pod ~35 min (about $1.9).
+- PASS: hello (wave/fist pumps while talking), ready (open hands while talking), mouth closed in silence (0.5-1.2 % vs 6-7 % speaking), chin stable (chin-nose p95/p5 1.18-1.35, one 42 % jump in low_s7), body motion 0.8-1.4 (voice windows 1.4-2.3).
+- FAIL: LOW (she never squats) and UP (arms never held up) once the real voice is the drive, also with a pause before the key word (lowB/upB). With voice on the model only produces talking gestures; big moves only worked on silent drives (round 2/3).
+- Lips-voice corr 0.42-0.82 (ready 0.82/0.63, hello 0.42/0.46, low 0.56/0.53, up 0.52/0.56). Face 71 px (full body at 416x720), lips small.
+Sheets: sheet_lowup.png, sheet_hello_ready.png, sheet_B.png. Full bake NOT started (HOLD for Refael).
