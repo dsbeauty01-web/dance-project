@@ -2729,6 +2729,10 @@ async def relay(request):
                             tr("lead.step", "GAME"); print("[LEAD] step GAME - intro prompt out, game prompt (FREEZE_RULES) in", flush=True)
                         except Exception as _e: print("[LEAD] game prompt switch failed:", str(_e)[:80], flush=True)
                     elif t == "lead-step" and _lead:
+                        if m.get("greeted") and not lead["greeted"]:
+                            # 2026-12-08 Energy v5 option A: her greeting is a RECORDED clip played by the page (nova_bk_hello); it just ended, the mic counts from here
+                            lead["greeted"] = True; lead["greet_n"] = utt["n"]
+                            print("[LEAD] greeting played by the page (recorded clip): the microphone counts from the next sound (after utt %s)" % utt["n"], flush=True)
                         if str(m.get("step") or "").upper() == "READY" and not lead["greeted"]:
                             # ENERGY OWN: no greeting of hers in this game - her baked question just ended, the mic counts from here
                             lead["greeted"] = True; lead["greet_n"] = utt["n"]

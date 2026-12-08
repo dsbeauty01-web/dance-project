@@ -212,7 +212,7 @@ export function note(text) {
 let leadOn = false;
 export function setLead(on) { leadOn = !!on; }
 export function leadHello() { send({ type: 'lead-hello' }); }
-export function leadStep(step, name = null) { send({ type: 'lead-step', step, name }); }
+export function leadStep(step, name = null, greeted = false) { send({ type: 'lead-step', step, name, ...(greeted ? { greeted: true } : {}) }); }   // greeted (2026-12-08 baked greeting): her recorded hello is out, the microphone counts from the next sound (pod/rt_lk.py)
 export function leadSay(text, { kill = false, step = '', name = null, noname = null } = {}) { send({ type: 'lead-say', text, kill, step, name, ...(noname ? { noname } : {}) }); }   // noname (2026-12-07 Energy v5): the line said instead when the name is NOT confirmed (else the Freeze shoulder line)   // name: NAME SAFETY (the brain says it verbatim only when both transcripts agree)
 export function leadAnswer() { send({ type: 'lead-answer' }); }
 export function leadDrop() { send({ type: 'lead-drop' }); }   // the child's turn gets NO answer of its own: a led line already on its way answers it

@@ -623,13 +623,14 @@ function bakedSay(key, text){
   v.muted = false; v.volume = 1; const done = novaClip(key, 'baked line: ' + text, { rest: 'listen' });
   herV.on = true; herV.startedAt = performance.now(); herState(null); dispatchEvent(new CustomEvent('nova:said', { detail: text }));
   if (LIVE){ try { leadNote({ fact: 'She just said (a recorded line): "' + text + '"', ttl_ms: 15000, cls: 'cue' }); } catch {} }
-  setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : 'watch'); }, (BKV[key] || 3) * 1000);
+  BK.lastAt = performance.now();
+  setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : 'watch'); if (LIVE && key === 'bk_hello') leadStep('NAME', null, true); }, (BKV[key] || 3) * 1000);   // the brain is told the greeting is out (pod/rt_lk.py lead-step greeted)
   done.then(() => { if (herV.on){ herV.on = false; herV.endedAt = performance.now(); } dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text, src: 'baked' } })); }); }
 const L_SAY = (text, o) => { const k = BK.on && BKTEXT.get(text); if (k) return bakedSay(k, text); return LIVE ? leadSay(text, o) : standinSay(text); };
 const L_GEN = (kind, o) => LIVE ? leadGen(kind, o) : standinSay(kind === 'win' ? STANDIN.win(leadS.name) : STANDIN[kind], 'gen:' + o.id);
 const L_ANSWER = () => { if (LIVE) return leadAnswer(); standinSay(STANDIN.answer(leadS.step, kid.text)); };
 const L_DROP = () => { if (LIVE) leadDrop(); };
-function L_BAKED(key, o = {}){ if (BK.on && (key === 'e4_yes' || key === 'e4_woo')) return bakedSay('bk_go', E4L.lines[key]?.text || "Yes, let's go!");
+function L_BAKED(key, o = {}){ if (BK.on && (key === 'e4_yes' || key === 'e4_woo')) return bakedSay('bk_go', "Yes! Let's go!");
   if (LIVE) return leadBaked(key, o); const d = sayLine(key, 'offline: in the air'); herV.on = true; herV.startedAt = performance.now(); herState('talk');
   setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState('watch'); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: key, src: 'standin' } })); }, d * 1000 + 100); }
 
@@ -672,7 +673,7 @@ async function leadHerStarted(tFrom, capMs){ const t0 = performance.now(); while
 async function waitVoiceStart(capMs){ const t0 = performance.now(); let buf = null;
   while (performance.now() - t0 < capMs){ const an = window.__novaVoiceAnalyser;
     if (an){ if (!buf || buf.length !== an.fftSize) buf = new Float32Array(an.fftSize); an.getFloatTimeDomainData(buf); let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i]; if (Math.sqrt(q / buf.length) > 0.01) return true; }
-    if (herV.startedAt > t0) return true; await sleep(20); } return false; }
+    if (herV.startedAt > t0 || (BK.on && BK.lastAt > t0 - 4000)) return true; await sleep(20); } return false; }   // BK.lastAt: a recorded line started just before this wait
 let DROP = null;   // the level-drop beat while it runs: { beat, armedAt }
 /* ── v5 WORDS. Every page-written line goes through clean(): the banned list of her persona (error 6) can never be said. ── */
 const BANNED = ['great job', 'amazing', 'awesome', 'perfect', 'good job', 'ok ok', 'hahah', 'yeah yeah', 'right right', 'mm mm', 'i love dancing'];
