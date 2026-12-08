@@ -42,7 +42,7 @@ const has = (l, k, re) => l.find(e => e.kind === k && (!re || re.test(e.detail))
 const marks = [
   ['camwait', l => has(l, 'play'), 250], ['check', l => l.filter(e => e.kind === 'check').length >= 2, 0], ['check-done', l => has(l, 'check-done'), 300],
   ['hello', l => has(l, 'standin', /Nova! What/), 700], ['name-ok', l => has(l, 'line', /\? Hi /), 500], ['explain', l => has(l, 'line', /ENERGY bar/), 1400],
-  ['demo-low', l => has(l, 'nova-clip', /"why":"demo"/), 2300], ['drop-bar', l => has(l, 'drop', /armed/), 800], ['again', l => has(l, 'nova-clip', /"why":"again"/), 2300],
+  ['demo-low', l => has(l, 'line', /go LOW/), 1500], ['drop-bar', l => has(l, 'drop', /armed/), 800], ['again', l => has(l, 'nova-clip', /"why":"again"/), 2300],
   ['drop-win', l => has(l, 'drop-win'), 120], ['drop-cheer', l => has(l, 'line', /YESSS/), 700], ['drop-pass', l => has(l, 'line', /e4_woo/), 400],
   ['ready', l => has(l, 'ready-open'), 300], ['ready-yes', l => has(l, 'line', /e4_yes/), 600],
   ['count', l => has(l, 'count', /"n":2/), 100], ['dance', l => has(l, 'count', /DANCE/), 2500], ['dance-card', l => has(l, 'card'), 500], ['dance-fire', l => has(l, 'FIRE'), 400],
@@ -77,7 +77,8 @@ const gaps = said.slice(1).map((x, i) => +(x.songT - said[i].songT).toFixed(1)),
 const BAN = /\b(great job|amazing|awesome|perfect|good job|i love dancing)\b/i;
 const herTexts = log.filter(e => ['standin', 'standin-air', 'live-say', 'line'].includes(e.kind)).map(e => e.detail).filter(t => !/love dancing\.'?$/.test(t));
 const checks = {
-  e2_demo_low_before_bar: (() => { const d = log.findIndex(e => e.kind === 'nova-clip' && /"why":"demo"/.test(e.detail)), b = log.findIndex(e => e.kind === 'drop' && /armed/.test(e.detail)); return d >= 0 && b > d; })(),
+  e2_demo_low_before_bar: (() => { const d = log.findIndex(e => (e.kind === 'nova-clip' && /"why":"demo"/.test(e.detail)) || (e.kind === 'line' && /go LOW/.test(e.detail))), b = log.findIndex(e => e.kind === 'drop' && /armed/.test(e.detail)); return d >= 0 && b > d; })(),
+  half_one_picture: log.filter(e => e.kind === 'nova-clip' && log.find(x => x.kind === 'screen' && x.detail === '3-hello')?.t <= e.t && e.t < (log.find(x => x.kind === 'screen' && x.detail === '6-count')?.t ?? 1e9)).map(e => JSON.parse(e.detail).name),
   e4_no_chat_answer_in_drop: !log.some(e => e.kind === 'standin' && /"text":"(Ha!|Yay!)/.test(e.detail) && log.find(x => x.kind === 'screen' && x.detail === '4-drop')?.t < e.t && e.t < (log.find(x => x.kind === 'screen' && x.detail === '5-ready')?.t ?? 1e9)),
   e5_name_confirmed_once: log.filter(e => e.kind === 'line' && /\? Hi /.test(e.detail)).length === 1,
   e6_no_banned_words: !herTexts.some(t => BAN.test(t)) && !log.some(e => /^BANNED/.test(e.kind)),

@@ -52,6 +52,11 @@ button{font-family:var(--disp);cursor:pointer;border:0}
   mask-image:linear-gradient(90deg,transparent 0,#000 7%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0,#000 5%);mask-composite:intersect}
 #nova{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity var(--xf) ease-in-out}
 #novaPanel[data-show=dance] #nova{opacity:1}
+/* HALF (Refael 2026-12-08): before the game she is ONE continuous picture - her half body (waist up, whole cap) with her LIVE
+   SoulX-FlashHead head pasted back on it every frame; no clip switching, no close-up */
+#novaHalf{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity var(--xf) ease-in-out;pointer-events:none}
+#novaPanel[data-show=half] #novaHalf{opacity:1}
+#novaHead{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
 #novaPanel.listening video.clip.on{scale:1.02;transition:opacity var(--xf) ease-in-out,scale .3s ease-out}
 #novaState{position:absolute;left:50%;bottom:3%;translate:-50% 0;z-index:6;display:none;font:800 clamp(13px,1.5vw,20px) var(--disp);color:#fff;background:rgba(58,29,122,.9);
   padding:.15em .8em;border-radius:999px;box-shadow:0 0 0 3px rgba(255,200,61,.7);white-space:nowrap;pointer-events:none}
@@ -202,6 +207,7 @@ body.fire #fireWord{display:flex} body.fire #fireWord span{animation:popWord 2.6
     <video id="clip_hi" class="clip" playsinline muted></video><video id="clip_low" class="clip" playsinline muted></video>
     <video id="clip_up" class="clip" playsinline muted></video><video id="clip_ready" class="clip" playsinline muted></video>
     <video id="novaWide" class="clip close" playsinline muted autoplay></video>
+    <canvas id="novaHalf"></canvas><video id="novaHead" playsinline muted autoplay></video>
     <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
     <div id="count"></div>
     <div id="meter"><div id="meterClip"><div id="meterFill"></div></div><div id="meterLbl">ENERGY</div><div id="meterFlame">🔥</div></div>
@@ -256,7 +262,7 @@ import { standingBar, createLowBeat, LOW } from './lib/low-beat.js';
 import { catchName } from './lib/name-catch.js';
 import { createLights } from '../shared/nova-lights.js';
 import { sessionLog } from '../shared/session-log.js';
-import { attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, novaFact, holdMicFor, pageLog, onHerAudio, micState } from '../shared/nova-bridge.js';
+import { introFace, attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, novaFact, holdMicFor, pageLog, onHerAudio, micState } from '../shared/nova-bridge.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), BASE = '../';
 const T0 = performance.now(), LOG = []; window.__e2 = { LOG, screen: 'start', T0 };
@@ -281,12 +287,15 @@ const CLIP = { talk: $('clip_talk'), listen: $('clip_listen'), hi: $('clip_hi'),
 const CLIP_FRAME = { talk: 'close', wide: 'close', listen: 'full', hi: 'full', low: 'full', up: 'full', ready: 'full' };
 let clipNow = null, clipRest = 'talk', clipEndCb = null;
 function novaShow(which, why = ''){ const p = $('novaPanel'); if (p.dataset.show === which) return; p.dataset.show = which; log('nova-show', { which, why });
-  if (which === 'dance'){ p.dataset.frame = 'none'; for (const v of Object.values(CLIP)){ v.classList.remove('on'); v.pause(); } clipNow = null; } }
+  if (which === 'dance'){ p.dataset.frame = 'none'; if (clipNow === 'half') clipNow = null; for (const v of Object.values(CLIP)){ v.classList.remove('on'); v.pause(); } clipNow = null; } }
 /* play one clip (from `from` s); a one-shot clip goes back to the rest clip (talk / listen) at its end. Resolves at the end.
    'talk' = her LIVE Ditto lips on the chest-up talk body when that picture flows (Refael approved the round-4 take by eye, 2026-12-07);
    if it does not flow, the same body as a local clip + the amber line (never a silent swap). */
 function novaClip(name, why = '', { rest = null, from = 0 } = {}){
   if (rest) clipRest = rest;
+  if (HALF.on && TALKING_PHASE){ const p = $('novaPanel'); const was = clipNow; p.dataset.show = 'half'; p.dataset.frame = 'close';   // HALF: one picture before the game, never a switch
+    if (clipNow && clipNow !== 'half'){ const o = clipNow === 'wide' ? PIC.wide : CLIP[clipNow]; o?.classList.remove('on'); }
+    clipNow = 'half'; if (was !== 'half') log('nova-clip', { name: 'half', why, asked: name }); return Promise.resolve(); }
   const real = name === 'talk' && LIVE && wideLive() ? 'wide' : name, v = real === 'wide' ? PIC.wide : CLIP[name];
   if (!v){ fatal('missing clip ' + name); return Promise.resolve(); }
   if (name === 'talk' && LIVE && real !== 'wide' && TALKING_PHASE){ $('wideNote').classList.add('on'); log('lips-missing', { why, wideFps: wideFps() }); }
@@ -302,8 +311,44 @@ function novaClip(name, why = '', { rest = null, from = 0 } = {}){
   return new Promise(ok => { const done = () => { v.removeEventListener('ended', done); clearTimeout(cap); if (clipNow === real && v.__tok === tok) novaClip(clipRest, 'after ' + name); ok(); };
     v.addEventListener('ended', done); const cap = setTimeout(done, ((v.duration || 8) - from) * 1000 + 1500); }); }
 /* wait until the clip shown reaches t seconds (clock law: her own video is the clock for the words that ride a gesture) */
-function clipAt(name, t, capMs = 4000){ const v = CLIP[name] || PIC.wide, t0 = performance.now(); return new Promise(ok => { const w = () => { if (clipNow !== name || v.currentTime >= t || performance.now() - t0 > capMs) return ok(); requestAnimationFrame(w); }; w(); }); }
+function clipAt(name, t, capMs = 4000){ if (clipNow === 'half') return Promise.resolve(); const v = CLIP[name] || PIC.wide, t0 = performance.now(); return new Promise(ok => { const w = () => { if (clipNow !== name || v.currentTime >= t || performance.now() - t0 > capMs) return ok(); requestAnimationFrame(w); }; w(); }); }
 function drawBg(){}
+/* ── HALF: her half body (media/energy5/nova_halfbody.jpg = round-2 nova_waist.png, Lanczos 1080 + unsharp) + her live SoulX head.
+   The pod's SoulX face still (tools/pod/assets/nova_v5_halfbody_face_ref.png) is EXACTLY the square HEAD of this still (x 9.13 %,
+   y 0, 81.73 % of the width), so her live 512 head is drawn back on that square with a soft edge. The body breathes (a gentle scale
+   and sway, the head rides on it). Offline (?live=0) = the still alone. ?half=0 = the v5 clips as before. ── */
+const HALF = { on: Q.get('half') !== '0', img: new Image(), head: $('novaHead'), stream: null, times: [], body: null, bodyKey: '', mask: null, hc: null };
+HALF.img.src = BASE + 'media/energy5/nova_halfbody.jpg';
+const HEAD_BOX = { x: 38 / 416, y: 0, w: 340 / 416 };        // the square in the still (fractions of its width), cited above
+{ const v = HALF.head; if (v.requestVideoFrameCallback){ const cb = () => { HALF.times.push(performance.now()); if (HALF.times.length > 200) HALF.times.splice(0, 100); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } }
+const headFps = (ms = 1000) => { const n = performance.now(); let k = 0; for (let i = HALF.times.length - 1; i >= 0 && n - HALF.times[i] <= ms; i--) k++; return Math.round(k * 1000 / ms); };
+const headLive = () => !!HALF.stream && headFps() >= 10;
+function halfMask(){ const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
+  const r = g.createRadialGradient(256, 236, 150, 256, 236, 262); r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(0.82, 'rgba(0,0,0,1)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 512, 512); return c; }
+function halfDraw(){
+  requestAnimationFrame(halfDraw);
+  const p = $('novaPanel'); if (p.dataset.show !== 'half' || !HALF.img.complete || !HALF.img.naturalWidth) return;
+  const cv = $('novaHalf'), dpr = Math.min(2, devicePixelRatio || 1), W = Math.round(cv.clientWidth * dpr), H = Math.round(cv.clientHeight * dpr);
+  if (!W || !H) return; if (cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
+  const sh = H * 0.97, sw = sh * HALF.img.naturalWidth / HALF.img.naturalHeight, sx = (W - sw) / 2, sy = H - sh, key = W + 'x' + H;
+  if (HALF.bodyKey !== key){ HALF.bodyKey = key; const b = HALF.body = document.createElement('canvas'); b.width = Math.ceil(sw); b.height = Math.ceil(sh); const g = b.getContext('2d');
+    g.drawImage(HALF.img, 0, 0, b.width, b.height); g.globalCompositeOperation = 'destination-in';
+    const lg = g.createLinearGradient(0, 0, b.width, 0); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.07, '#000'); lg.addColorStop(0.93, '#000'); lg.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = lg; g.fillRect(0, 0, b.width, b.height); }
+  const ctx = cv.getContext('2d'), t = performance.now() / 1000, br = Math.sin(t * 2 * Math.PI / 3.8), sway = Math.sin(t * 2 * Math.PI / 7.3);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  const cx = W / 2; ctx.translate(cx + sway * 1.6 * dpr, H); ctx.scale(1 + 0.004 * br, 1 + 0.007 * br); ctx.translate(-cx, -H);   // breathing, anchored at her waist
+  ctx.drawImage(HALF.body, sx, sy, sw, sh);
+  if (headLive()){ const v = HALF.head, hs = HEAD_BOX.w * sw, hx = sx + HEAD_BOX.x * sw, hy = sy + HEAD_BOX.y * sw;
+    const hc = HALF.hc || (HALF.hc = document.createElement('canvas')); hc.width = hc.height = 512; const g = hc.getContext('2d');
+    g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, 512, 512); g.drawImage(v, 0, 0, 512, 512);
+    g.globalCompositeOperation = 'destination-in'; g.drawImage(HALF.mask || (HALF.mask = halfMask()), 0, 0);
+    ctx.drawImage(hc, hx, hy, hs, hs); }
+}
+requestAnimationFrame(halfDraw);
+setInterval(() => { if (!LIVE || !HALF.on || !TALKING_PHASE || $('novaPanel').dataset.show !== 'half') return; const lost = !headLive();
+  if (lost && !$('wideNote').classList.contains('on')){ $('wideNote').textContent = "Nova's live face is reconnecting…"; $('wideNote').classList.add('on'); log('head-lost', { fps: headFps() }); }
+  if (!lost && $('wideNote').classList.contains('on')) $('wideNote').classList.remove('on'); }, 300);
 /* the state pill (error 9): never "Talking" - her mouth does not move in v5; only what is true: she listens / she watches */
 function herState(st){ const b = $('novaState'); if (st !== 'listen' && st !== 'watch') st = null; b.className = st ? 'on ' + st : ''; b.textContent = { listen: '👂 Listening', watch: '👀 Watching' }[st] || ''; }
 let capT = 0; function herCap(text){ if (LIVE) return; const c = $('herCap'); c.textContent = text ? '“' + text + '”' : ''; c.classList.toggle('on', !!text); clearTimeout(capT); if (text) capT = setTimeout(() => c.classList.remove('on'), 3500); }
@@ -336,7 +381,8 @@ async function preload(){
     PIC.dance.src = BLOB.song; for (const [k, v] of Object.entries(CLIP)) v.src = BLOB['clip_' + k];
     await Promise.all([PIC.dance, ...Object.values(CLIP)].map(v => new Promise(ok => { if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); v.load(); })));
     for (const p of ['plateFull', 'plateClose']){ const im = $(p); if (im.complete && !im.naturalWidth) throw new Error('missing ' + im.getAttribute('src')); if (!im.complete) await new Promise((ok, no) => { im.onload = ok; im.onerror = () => no(new Error('missing ' + im.getAttribute('src'))); }); }
-    novaClip('listen', 'loaded: she stands in her studio');
+    if (HALF.on){ $('novaPanel').dataset.show = 'half'; $('novaPanel').dataset.frame = 'close'; clipNow = 'half'; log('nova-clip', { name: 'half', why: 'loaded: her half body in her studio (one picture until the game)' }); }
+    else novaClip('listen', 'loaded: she stands in her studio');
     log('preload', { voice: VOICE, cards: CARDS.map(c => c.move + '@' + c.at).join(' '), backend: pose.S.backend, warmMs: pose.S.warmMs ?? null, ms: Math.round(performance.now() - T0) });
     loadShare = { files: 1, tracker: 1 }; progress(); READY = true; $('play').disabled = false; $('play').textContent = 'PLAY';
   } catch (e){ fatal('Could not load the game: ' + (e?.message || e)); }
@@ -433,14 +479,14 @@ function checkFrame(f, t){
   $('outline').style.setProperty('--c', st.hint === 'hold' || st.hint === 'ok' ? '#ffc83d' : '#b49bff');
   if (st.hint !== checkSaid.hint){ checkSaid.hint = st.hint; checkSaid.since = t; }
   const key = st.hint === 'back' || st.hint === 'none' ? 'bc_step_back' : st.hint === 'closer' ? 'bc_closer' : null, nearClose = !st.pass && st.waitedS > BC.closeAfterS - 3;
-  if (key && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
+  if (key && !HALF.on && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
   if (!window.__e2.bcLog || t - window.__e2.bcLog > 1){ window.__e2.bcLog = t; log('check', { hint: st.hint, seen: Object.entries(st.seen).filter(([, v]) => v === true).map(([k]) => k).join(','), hold: +st.holdP.toFixed(2), waited: +st.waitedS.toFixed(1), fps: pose.S.fedFps }); }
   if (st.done && checkDone){ const d = checkDone; checkDone = null; closeMode = st.closeMode; TIMES.checkDone = performance.now();
     log('check-done', { pass: st.pass, closeMode, waited: +st.waitedS.toFixed(1), calmN: calmSamples.length, msFromPlay: Math.round(performance.now() - TIMES.play) });
     $('checkWord').innerHTML = closeMode ? '🙌 ARMS DANCE!' : '⭐ I SEE YOU!';
     setTimeout(() => { $('checkUi').classList.remove('on'); }, 900);
     const wait = Math.max(0, lineEndAt - AC.currentTime);
-    setTimeout(() => d(), closeMode ? sayLine('bc_close_mode', 'close mode') * 1000 + 300 : wait * 1000 + 300); }
+    setTimeout(() => d(), closeMode && !HALF.on ? sayLine('bc_close_mode', 'close mode') * 1000 + 300 : wait * 1000 + 300); }
 }
 
 /* ── HER LIVE SIDE: the brain (pod/rt_lk.py, ?intro=page-energy5 = the v4 LEAD prompt + the v5 rules) + her WIDE Ditto body (nova-wide-video). Attached at the Play tap,
@@ -462,10 +508,14 @@ async function attachLive(micStream){
   addEventListener('nova:kid', e => log('kid', e.detail));
   setLead(true);
   try { await attachNova({ intro: 'page-energy5', echoGuard: true, micStream, micMeter: true, fastMic: true, onFace: () => {},
-    onWide: s => { WIDE = s; PIC.wide.srcObject = s; if (s) PIC.wide.play().catch(() => {}); log('live-wide', s ? 'her live Ditto body arrived' : 'her live body gone'); } }); }
+    onWide: s => { WIDE = s; PIC.wide.srcObject = s; if (s) PIC.wide.play().catch(() => {}); log('live-wide', s ? 'her live Ditto body arrived' : 'her live body gone'); },
+    onIntro: s => { HALF.stream = s; HALF.head.srcObject = s; if (s) HALF.head.play().catch(() => {}); log('live-head', s ? 'her live SoulX head arrived' : 'her live head gone'); } }); }
   catch (e){ log('live-error', String(e?.message || e)); }
   routeVoice('engine');                                       // the whole session talks on her Ditto body (no SoulX ever)
   for (let i = 0; i < 20 && leadAcked == null; i++){ if (bridgeState().ws) leadHello(); await sleep(i < 3 ? 1000 : 2000); }
+  /* HALF: SoulX-FlashHead talks (pod/rt_lk.py intro-face -> nova_face.py /face_mode?m=pip&intro=1&fast=1); asked again every 1.5 s
+     until her head flows (the brain's own rule: idempotent) */
+  if (HALF.on){ for (let i = 0; i < 40 && !headLive(); i++){ if (bridgeState().ws) introFace(true, true); await sleep(1500); } log('live-head-ready', { fps: headFps(), ok: headLive() }); }
   log('live-ready', { bridge: bridgeState(), lead: leadAcked, wideFps: wideFps() });
   pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight);
 }
@@ -537,7 +587,8 @@ const BANNED = ['great job', 'amazing', 'awesome', 'perfect', 'good job', 'ok ok
 const bannedIn = t => BANNED.filter(w => new RegExp('\\b' + w.replace(/ /g, '\\s+') + '\\b', 'i').test(t || ''));
 function clean(text){ const b = bannedIn(text); if (b.length){ log('BANNED-BLOCKED', { text, words: b }); return text.replace(new RegExp('\\b(' + b.join('|') + ')\\b', 'ig'), 'whoa'); } return text; }
 addEventListener('nova:said', e => { const b = bannedIn(e.detail); if (b.length) log('BANNED-HEARD', { text: String(e.detail).slice(0, 120), words: b }); });
-const V5 = { explain: 'When the music plays, we dance and fill the ENERGY bar!', demo: 'Can you go LOW? Like this!', again: 'Watch me again! Go LOW!',
+const V5 = { explain: 'When the music plays, we dance and fill the ENERGY bar!', demo: Q.get('half') !== '0' ? 'Can you go LOW? Squat down under the gold bar!' : 'Can you go LOW? Like this!',
+  again: Q.get('half') !== '0' ? 'Lower, lower! Under the gold bar!' : 'Watch me again! Go LOW!',
   win: n => `YESSS! So low${n ? ', ' + n : ''}!`, nameOk: n => `${n}? Hi ${n}!`, nameNo: "Hi! I'm so happy you're here!" };
 let NAME_OK = null;   // the name she may say: only after the brain confirmed both transcripts agree (NAME SAFETY, pod/rt_lk.py lead_say)
 addEventListener('nova:lead-name', e => { NAME_OK = e.detail?.path === 'written' ? e.detail.name : null; log('name-check', e.detail); });
@@ -866,8 +917,8 @@ function renderLoop(){ drawFx(); drawBg();
   if (REPLAY_SYNC && cam.readyState >= 1){ const ct = replayClock(); if (ct != null && Math.abs(cam.currentTime - ct) > 0.4) cam.currentTime = ct; }
   requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
 async function waitLiveReady(capMs){ const t0 = performance.now();
-  while (performance.now() - t0 < capMs){ const b = bridgeState(); if (b.ws && b.voice && leadAcked === true && wideLive()) return { ok: true, ms: Math.round(performance.now() - t0) }; await sleep(150); }
-  return { ok: false, ms: Math.round(performance.now() - t0), bridge: bridgeState(), lead: leadAcked, wideFps: wideFps() }; }
+  while (performance.now() - t0 < capMs){ const b = bridgeState(); if (b.ws && b.voice && leadAcked === true && (HALF.on ? headLive() : wideLive())) return { ok: true, ms: Math.round(performance.now() - t0), headFps: headFps() }; await sleep(150); }
+  return { ok: false, ms: Math.round(performance.now() - t0), bridge: bridgeState(), lead: leadAcked, wideFps: wideFps(), headFps: headFps() }; }
 async function play(){
   $('play').disabled = true; TIMES.play = performance.now(); screen('1-start'); if (LIVE) log('prime', primeAudio()); const r = unlockAudio(); log('play', { tap: true });
   $('startUi').classList.add('off'); $('camWait').classList.add('on');
@@ -887,7 +938,7 @@ async function play(){
   /* she is shown live only when her picture flows + her brain and voice are connected (Freeze v4 READY REVEAL); 45 s cap
      (beta/freeze4.html READY_WAIT_MS), then the red banner - never a silent start without her */
   if (LIVE){ hint('✨ Nova is coming…'); const w = await waitLiveReady(45000); hint(null); log('live-reveal', w);
-    if (!w.ok){ fatal("Nova's live voice or picture did not connect (" + JSON.stringify({ ws: w.bridge?.ws, voice: w.bridge?.voice, lead: w.lead, wideFps: w.wideFps }) + ')'); return; } }
+    if (!w.ok){ fatal("Nova's live voice or picture did not connect (" + JSON.stringify({ ws: w.bridge?.ws, voice: w.bridge?.voice, lead: w.lead, wideFps: w.wideFps, headFps: w.headFps }) + ')'); return; } }
   talkPhase(true); leadS.on = true; $('ctl').classList.add('on');
   const res = await leadIntro();
   await readyTurn(res);

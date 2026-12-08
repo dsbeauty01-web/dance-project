@@ -357,6 +357,9 @@ cd $R/tools/pod
 # buffers). 60 puts the lips about 10 ms before the voice, the side the eye forgives. docs/NOVA-INTRO-AB-2026-12-03.md "finish". With NF_MULTI the same flags go to every
 # seat's face server (tools/pod/nova_multi.py).
 [ "${NF_FACEFIX:-0}" = 1 ] && export FACE_PIP_PROC=1 FACE_NOSPIN=1 FACE_PIP_PREP=1 FACE_PIP_AHEAD=1 FACE_AHEAD_VIDEO_LAG_MS=${FACE_AHEAD_VIDEO_LAG_MS:-60} && stage "facefix: SoulX in its own process, no spinning wait, voice ahead of the pictures (picture lag ${FACE_AHEAD_VIDEO_LAG_MS} ms)"
+# 2026-12-08 Energy Dance v5 HALF: NF_FACE_IMG=<repo path> = her SoulX face still (v5: tools/pod/assets/nova_v5_halfbody_face_ref.png = the
+#   square head of media/energy5/nova_halfbody.jpg, so the page pastes her live head back on that body). Unset = unchanged.
+[ -n "${NF_FACE_IMG:-}" ] && [ -s "$R/$NF_FACE_IMG" ] && export FACE_IMG=$R/$NF_FACE_IMG && stage "face still: $FACE_IMG"
 FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
   setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done
