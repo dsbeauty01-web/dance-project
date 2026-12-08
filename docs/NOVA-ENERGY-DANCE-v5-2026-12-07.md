@@ -81,3 +81,15 @@ Meter: anticipation (a shiver + brighter rim at >= 85 %), impact (squash-and-str
   The SAME recorder + tool on the Ditto close-up that Refael approved by eye gives corr 0.169 at lag 8 -> the recording carries its own
   A/V offset; these numbers compare the two engines, not the engine against round 4's file-based 0.725.
   Evidence: `logs/half-intro-1208/`, `~/Downloads/nova-energy5-half-intro-60s.mp4`, `~/Downloads/nova-energy5-half-pod-run.mp4`.
+
+## v5 FINAL (2026-12-08): moving body tied to her words + live SoulX head, whole-game proof
+- Body bank v2 (`media/energy5/nova_body_bank.*`, `tools/qa/bank_build2.py`): wave (hello, bye) = round-3 hi_wave; low = round-2 demo_low (her own
+  squat on "Can you go LOW?", the line asked at 0.35 s of it, the gold bar armed at 2.6 s = she is down); lean = round-3 ready_lean ("ready?");
+  up = 5 round-1 arms-out/up pieces (explain, cheer, yes); talk = 2 round-1 hello/fists pieces; listen = round-1 sway/bounce pieces + a gentle
+  sway/nod from her feet. Round-2/3 clips are mapped into the round-1 framing (scale 1030/1080, the margin from the round-1 first frame). A piece
+  is left only at her neutral pose (per-frame flag) or at its end. Her live SoulX head is drawn on the body's tracked head every frame.
+- Proof pod `vklt57ha12ntqp` (whole game, recorded kid): PASS, 9 screens, 0 errors/red banners; voice holes 0 (mid-line 0), head pictures
+  4963 sent / 0 late; 24 underruns, all "after-silence" (her queue empty between lines); hard voice cuts in the page recording 0.
+  Motion on her (page recording): intro 1.58, listening 1.36-1.79, bye 1.11. Lips from the face server's own recording: corr 0.642 at lag
+  1 frame (40 ms), lips in silence 0.32 vs speaking 3.50 (open-in-silence frames 36 of ~3800 silent, pucker 22). Chin (round-4 metric):
+  stretch frames 28, chin-nose 121, pump 14, shake 5 of 4963 (round-4 Ditto take: 0 / 0 / 0 / 9). Evidence: `logs/final-proof-1208/`.
