@@ -200,7 +200,7 @@ cp -r $R/audio/energy-own /workspace/audio/energy-own 2>/dev/null   # v2: the pa
 cp $R/beta/energy4.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy4; cp $R/media/energy4/*.mp4 /workspace/media/energy4/ 2>/dev/null
 cp -r $R/audio/energy4 /workspace/audio/energy4 2>/dev/null
 # 2026-12-07 Nova Energy Dance v5 (served at /beta/energy5; docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): the page + her silent gesture clips + the studio plates
-cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg /workspace/media/energy5/ 2>/dev/null
+cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg $R/media/energy5/*.json /workspace/media/energy5/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
