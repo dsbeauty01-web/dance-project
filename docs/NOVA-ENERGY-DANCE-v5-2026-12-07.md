@@ -101,3 +101,10 @@ Test (logs/bake-test-1208/): 4 lines x 2 seeds, eleven_v3 excited (stability not
 - FAIL: LOW (she never squats) and UP (arms never held up) once the real voice is the drive, also with a pause before the key word (lowB/upB). With voice on the model only produces talking gestures; big moves only worked on silent drives (round 2/3).
 - Lips-voice corr 0.42-0.82 (ready 0.82/0.63, hello 0.42/0.46, low 0.56/0.53, up 0.52/0.56). Face 71 px (full body at 416x720), lips small.
 Sheets: sheet_lowup.png, sheet_hello_ready.png, sheet_B.png. Full bake NOT started (HOLD for Refael).
+
+## Option A built 2026-12-08 (DECIDED by Refael): baked talking lines
+- 7 FlashTalk clips WITH audio (media/energy5/nova_bk_{hello,explain,ready,bye,yes,whoa,go}.mp4, registry in REGISTRY.json, sources in logs/bake-1208/src, never deleted). Used on the page: hello (greeting + name question), explain, ready, go ("Yes! Let's go!"), bye. yes/whoa baked but not wired (their moments are live/truth-gated).
+- Page (beta/energy5.html, default now): baked clips for scripted lines; her answers = LIVE voice over the calm silent `listen` clip; squat demo = silent `low` clip + live voice; dance = video + voice in the air. 200 ms cross-fade between pictures. `?half=1` = old live-head mode, `?baked=0` = silent-clip mode.
+- Brain: `lead-step ... greeted` (pod/rt_lk.py) tells the brain the recorded hello is out (else it drops the child's name as "before the greeting").
+- Measured per clip (lip-voice corr 0.55-0.87, mouth open in silence 0-6 frames, motion 0.97-1.2, chin jump max 7-22 %). Proof: pod run 46awu4punzkmfg, VERDICT PASS, name Shuki confirmed once, 0 FATAL / 0 banned / 0 backups.
+- Still bad: face is 71 px (full body), so lips are small; `listen` clip is nearly still between lines (motion ~0.47); lip-voice corr 0.55 on "explain"; one hello end pose not fully neutral; the clips come from one still so the 3-2-1 / dance cut is the page's flash, not a new zoom.
