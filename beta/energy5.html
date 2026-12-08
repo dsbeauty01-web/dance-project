@@ -357,7 +357,7 @@ const herTalking = () => herV.on || (performance.now() - (herV.endedAt || 0) < 6
    (nova_body_bank.json neu) or a listen piece is on; otherwise at the next neutral frame / the piece end - never mid-move. */
 const NOVA2BODY = { hi: 'wave', low: 'low', ready: 'lean', up: 'up', talk: null, listen: 'listen' };
 function bodyWant(type, why = '', from = 0){ if (!BANK.on) return; BANK.want = type ? { type, why, from, at: performance.now() } : null; log('body-want', { type, why }); }
-function bankPick(type){ const J = BANK.j, pool = J.segments.map((g, i) => ({ g, i })).filter(o => o.g.type === type && o.i !== BANK.seg); return pool[Math.floor(Math.random() * pool.length)] || J.segments.map((g, i) => ({ g, i })).find(o => o.g.type === type) || { g: J.segments[0], i: 0 }; }
+function bankPick(type){ const J = BANK.j, pool = J.segments.map((g, i) => ({ g, i })).filter(o => o.g.type === type && o.i !== BANK.seg && !(type === 'listen' && (o.g.mot || 1) < 0.55)); /* listen: not the stillest tails (pod 4w0o07q7tc5ot9: listening motion 0.23-0.39 < 0.8) */ return pool[Math.floor(Math.random() * pool.length)] || J.segments.map((g, i) => ({ g, i })).find(o => o.g.type === type) || { g: J.segments[0], i: 0 }; }
 function bankNext(why){
   const w = BANK.want, type = w ? w.type : (herTalking() ? 'talk' : 'listen'), pick = bankPick(type);
   if (w){ BANK.want = null; BANK.oneShot = w; }
@@ -377,6 +377,8 @@ function bankDraw(cv, ctx, W, H){
   else if (!BANK.want && g.type === 'talk' && !herTalking() && atNeutral && i - g.from > 25) { bankNext('she listens'); i = BANK.idx; }
   const dh = H, dw = dh * J.w / J.h, dx = (W - dw) / 2;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
+  if (g.type === 'listen'){ const t = performance.now() / 1000, a = 0.011 * Math.sin(t * 2 * Math.PI / 2.6), bob = 0.004 * H * Math.sin(t * 2 * Math.PI / 1.3);   // listening: a gentle sway from her feet + a small nod-bounce [CLI-FILL]
+    ctx.translate(W / 2, H); ctx.rotate(a); ctx.translate(-W / 2, -H + bob); }
   const b = BANK.body || (BANK.body = document.createElement('canvas')); if (b.width !== Math.ceil(dw) || b.height !== H){ b.width = Math.ceil(dw); b.height = H; }
   const bg = b.getContext('2d'); bg.globalCompositeOperation = 'source-over'; bg.clearRect(0, 0, b.width, b.height); bg.drawImage(v, 0, 0, b.width, b.height);
   bg.globalCompositeOperation = 'destination-in'; const lg = bg.createLinearGradient(0, 0, b.width, 0); lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.07, '#000'); lg.addColorStop(0.93, '#000'); lg.addColorStop(1, 'rgba(0,0,0,0)'); bg.fillStyle = lg; bg.fillRect(0, 0, b.width, b.height);
