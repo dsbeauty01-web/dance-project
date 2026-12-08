@@ -293,6 +293,11 @@ function novaShow(which, why = ''){ const p = $('novaPanel'); if (p.dataset.show
    if it does not flow, the same body as a local clip + the amber line (never a silent swap). */
 function novaClip(name, why = '', { rest = null, from = 0 } = {}){
   if (rest) clipRest = rest;
+  if (HALF.on && TALKING_PHASE && BANK.on && BANK.j){ const p = $('novaPanel'); p.dataset.show = 'half'; p.dataset.frame = BODY.frame;
+    if (clipNow && clipNow !== 'half'){ const o = clipNow === 'wide' ? PIC.wide : CLIP[clipNow]; o?.classList.remove('on'); } clipNow = 'half';
+    const t = NOVA2BODY[name]; if (t && t !== 'listen') bodyWant(t, why + ' (' + name + ')', from); else if (t === 'listen') bodyWant(null, why);
+    if (!t || t === 'listen') return Promise.resolve();
+    return new Promise(ok => { const t0 = performance.now(); let seen = false; const w = () => { const r = bankRel(t); if (r >= 0) seen = true; if ((seen && r < 0) || performance.now() - t0 > 15000) return ok(); requestAnimationFrame(w); }; w(); }); }
   if (HALF.on && TALKING_PHASE){ const p = $('novaPanel'); const was = clipNow; p.dataset.show = 'half'; p.dataset.frame = BODY.frame;   // HALF: one picture before the game, never a switch
     if (clipNow && clipNow !== 'half'){ const o = clipNow === 'wide' ? PIC.wide : CLIP[clipNow]; o?.classList.remove('on'); }
     clipNow = 'half'; if (was !== 'half') log('nova-clip', { name: 'half', why, asked: name }); return Promise.resolve(); }
@@ -311,7 +316,10 @@ function novaClip(name, why = '', { rest = null, from = 0 } = {}){
   return new Promise(ok => { const done = () => { v.removeEventListener('ended', done); clearTimeout(cap); if (clipNow === real && v.__tok === tok) novaClip(clipRest, 'after ' + name); ok(); };
     v.addEventListener('ended', done); const cap = setTimeout(done, ((v.duration || 8) - from) * 1000 + 1500); }); }
 /* wait until the clip shown reaches t seconds (clock law: her own video is the clock for the words that ride a gesture) */
-function clipAt(name, t, capMs = 4000){ if (clipNow === 'half') return Promise.resolve(); const v = CLIP[name] || PIC.wide, t0 = performance.now(); return new Promise(ok => { const w = () => { if (clipNow !== name || v.currentTime >= t || performance.now() - t0 > capMs) return ok(); requestAnimationFrame(w); }; w(); }); }
+function clipAt(name, t, capMs = 4000){
+  if (clipNow === 'half' && BANK.on && NOVA2BODY[name] && NOVA2BODY[name] !== 'listen'){ const ty = NOVA2BODY[name], t0 = performance.now();          // BANK: the piece's own clock
+    return new Promise(ok => { const w = () => { if (bankRel(ty) >= t || performance.now() - t0 > capMs + 5000) return ok(); requestAnimationFrame(w); }; w(); }); }
+  if (clipNow === 'half') return Promise.resolve(); const v = CLIP[name] || PIC.wide, t0 = performance.now(); return new Promise(ok => { const w = () => { if (clipNow !== name || v.currentTime >= t || performance.now() - t0 > capMs) return ok(); requestAnimationFrame(w); }; w(); }); }
 function drawBg(){}
 /* ── HALF: her half body (media/energy5/nova_halfbody.jpg = round-2 nova_waist.png, Lanczos 1080 + unsharp) + her live SoulX head.
    The pod's SoulX face still (tools/pod/assets/nova_v5_halfbody_face_ref.png) is EXACTLY the square HEAD of this still (x 9.13 %,
@@ -343,18 +351,30 @@ const BANK = { on: HALF.on && Q.get('body') !== 'half' && Q.get('body') !== 'sti
 BANK.v.muted = true; BANK.v.playsInline = true; BANK.v.preload = 'auto';
 if (BANK.on){ const v = BANK.v; if (v.requestVideoFrameCallback){ const cb = (now, md) => { BANK.idx = Math.round(md.mediaTime * 25); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } }
 const herTalking = () => herV.on || (performance.now() - (herV.endedAt || 0) < 600) || (performance.now() - (window.__e2.lineAskedAt || 0) < 2500);   // a line just asked = she is about to talk (her voice starts ~1-1.8 s later)
+/* BANK v2 (Refael 2026-12-08 "gestures tied to words"): pieces are typed by what she says - wave (hello / bye), low (her own squat
+   demo on "Can you go LOW?"), lean (ready?), up (cheers, yes, FIRE), talk (other lines), listen (nods, sway, bounce while the child
+   talks; measured motion ~0.96 on the lab scale). A wish (BANK.want) is taken at once when the frame shown is at her neutral pose
+   (nova_body_bank.json neu) or a listen piece is on; otherwise at the next neutral frame / the piece end - never mid-move. */
+const NOVA2BODY = { hi: 'wave', low: 'low', ready: 'lean', up: 'up', talk: null, listen: 'listen' };
+function bodyWant(type, why = '', from = 0){ if (!BANK.on) return; BANK.want = type ? { type, why, from, at: performance.now() } : null; log('body-want', { type, why }); }
+function bankPick(type){ const J = BANK.j, pool = J.segments.map((g, i) => ({ g, i })).filter(o => o.g.type === type && o.i !== BANK.seg); return pool[Math.floor(Math.random() * pool.length)] || J.segments.map((g, i) => ({ g, i })).find(o => o.g.type === type) || { g: J.segments[0], i: 0 }; }
 function bankNext(why){
-  const J = BANK.j, want = herTalking() ? 'gesture' : 'calm', pool = J.segments.map((g, i) => ({ g, i })).filter(o => o.g.type === want && o.i !== BANK.seg);
-  const pick = pool[Math.floor(Math.random() * pool.length)] || { g: J.segments[0], i: 0 };
-  BANK.seg = pick.i; BANK.plays.push(pick.g.type[0]); if (BANK.plays.length > 400) BANK.plays.splice(0, 200);
+  const w = BANK.want, type = w ? w.type : (herTalking() ? 'talk' : 'listen'), pick = bankPick(type);
+  if (w){ BANK.want = null; BANK.oneShot = w; }
+  BANK.seg = pick.i; BANK.plays.push(pick.g.type); if (BANK.plays.length > 400) BANK.plays.splice(0, 200);
   const cv = $('novaHalf'); if (cv.width){ const f = BANK.fade || (BANK.fade = document.createElement('canvas')); f.width = cv.width; f.height = cv.height; f.getContext('2d').drawImage(cv, 0, 0); BANK.fadeAt = performance.now(); }
-  BANK.v.currentTime = (pick.g.from + 0.5) / 25; BANK.idx = pick.g.from; if (BANK.v.paused) BANK.v.play().catch(() => {});
-  log('body-seg', { seg: pick.i, type: pick.g.type, why, talking: herTalking() }); }
+  const st = pick.g.from + Math.round(((w && w.from) || 0) * 25); BANK.segStart = pick.g.from; BANK.v.currentTime = (st + 0.5) / 25; BANK.idx = st; if (BANK.v.paused) BANK.v.play().catch(() => {});
+  log('body-seg', { seg: pick.i, type: pick.g.type, why: w ? 'word: ' + w.why : why, talking: herTalking() }); }
+/* the time inside the piece of this type now on (s), or -1 when another piece is on */
+function bankRel(type){ const J = BANK.j; if (!J || BANK.seg == null || J.segments[BANK.seg].type !== type || BANK.want) return -1; return (BANK.v.currentTime * 25 - J.segments[BANK.seg].from) / 25; }
 function bankDraw(cv, ctx, W, H){
   const J = BANK.j, v = BANK.v; if (!J || v.readyState < 2) return false;
   if (BANK.seg == null) bankNext('start');
   BANK.idx = Math.round(v.currentTime * 25 - 0.5); const g = J.segments[BANK.seg]; let i = Math.max(g.from, Math.min(g.to, BANK.idx));
-  if (i >= g.to - 1 || v.ended) { bankNext('segment end'); i = BANK.idx; }
+  const atNeutral = J.neu ? J.neu[i] === 1 && i - g.from > 12 : false;
+  if (i >= g.to - 1 || v.ended || (BANK.want && (g.type === 'listen' || atNeutral || (g.type === 'talk' && !herTalking() && atNeutral)))) { bankNext(i >= g.to - 1 || v.ended ? 'segment end' : 'neutral pose'); i = BANK.idx; }
+  else if (!BANK.want && g.type === 'listen' && herTalking() && atNeutral) { bankNext('she talks'); i = BANK.idx; }
+  else if (!BANK.want && g.type === 'talk' && !herTalking() && atNeutral && i - g.from > 25) { bankNext('she listens'); i = BANK.idx; }
   const dh = H, dw = dh * J.w / J.h, dx = (W - dw) / 2;
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
   const b = BANK.body || (BANK.body = document.createElement('canvas')); if (b.width !== Math.ceil(dw) || b.height !== H){ b.width = Math.ceil(dw); b.height = H; }
@@ -653,8 +673,8 @@ async function leadIntro(){
   screen('3-hello'); LISTENING = true;
   /* she waves first (hi clip from 1.4 s: hand high 2.44-3.08 s), her greeting is asked at 2.4 s so "Hiii!" comes as the hand comes down
      (her live voice starts ~1-1.5 s after the ask) and the rest of it is on her live lips (the talk body) */
-  const hi = novaClip('hi', 'hello', { rest: 'talk', from: 1.4 });
-  await clipAt('hi', 2.4, 2500);
+  const hi = novaClip('hi', 'hello', { rest: 'talk', from: BANK.on ? 0.6 : 1.4 });
+  await clipAt('hi', BANK.on ? 1.2 : 2.4, 2500);                // BANK: her voice starts ~1-1.8 s after the ask -> "Hiii" on the raised hand (2.44-3.08 s)
   leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0');
   if (LIVE && !await waitVoiceStart(12000)) leadBackup('her greeting had no sound in 12 s');
   log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
@@ -917,11 +937,11 @@ async function runEnding(){
   const stars = G.score.stars(); $('ctl').classList.remove('on'); document.body.classList.remove('fire', 'dancing'); hideCard(); $('meter').classList.remove('on'); $('lost').classList.remove('on');
   window.__e2.songT = null;                                  // the song is over (the test replay clock stops following it)
   screen('8-goodbye'); TALKING_PHASE = true; talkPhase(true);
-  novaClip('talk', 'goodbye (her lips)', { rest: 'talk' });
+  if (BANK.on){ novaClip('hi', 'goodbye: she waves', { rest: 'talk', from: 0.6 }); await clipAt('hi', 1.0, 2500); } else novaClip('talk', 'goodbye (her lips)', { rest: 'talk' });
   const text = goodbyeText(stars), t0 = performance.now(); log('goodbye', { text, stars, live: LIVE });
   if (LIVE){ leadSay(text, { step: 'END' }); await leadPlayed(text, 15000); } else { standinSay(text); await leadPlayed(text, 15000); }
   log('goodbye-said', { ms: Math.round(performance.now() - t0) });
-  await novaClip('hi', 'bye bye (wave)', { rest: 'talk', from: 1.4 });
+  if (!BANK.on) await novaClip('hi', 'bye bye (wave)', { rest: 'talk', from: 1.4 }); else await sleep(1200);
   showResult(stars);
 }
 function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L31 59 L2 38 L38 38 Z';
