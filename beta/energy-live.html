@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nova Energy LIVE</title>
+<!-- beta/energy-live.html (2026-12-10) - Nova LIVE (full body from the live engine, her live voice) plays the Energy game with one player.
+     Built ON the shared engines (CLAUDE.md law 3): pose = beta/lib/energy2-source.js (MoveNet, same as every beta game), energy + meter =
+     beta/lib/energy-game.js, GO LOW = beta/lib/low-beat.js, name = beta/lib/name-catch.js, lights = shared/nova-lights.js. Nothing re-implemented here.
+     Her picture + voice come from the pod server (maya-lt release/lab-flashtalk/nova-energy-live-2026-12-10/scripts/nel.py) over a LiveKit room
+     (wire "lk") or over the page's own web socket (wire "ws"); the page sends the player's microphone back and the game FACTS she reacts to.
+     Laws kept: INPUT-LOCK + consent gate (she never self-advances: a level starts on the player's yes or the READY button), truth-gate (she is told
+     only what the tracker saw), never negative (nobody can lose, fewest stars 1), clock law (the round runs on music.currentTime), no silent
+     fallbacks (no live picture / no voice = red banner), camera plain (never mirrored). Docs + every number: the notes.md next to nel.py.
+     URL: ?server=https://host (default: this page's own host) · tests only: ?replay=<clip> (recorded dancer instead of the camera) ?backend=wasm ?round=<s> -->
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script><!-- same line as beta/freeze4.html -->
+<style>
+:root{--bg:#120a24;--panel:#1d1238;--gold:#ffc94d;--ink:#f6f1ff;--mut:#b9a9e6;--fire:#ff6a3d}
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,-apple-system,Segoe UI,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0;display:flex;gap:10px;padding:10px}
+.panel{position:relative;border-radius:22px;overflow:hidden;background:var(--panel);min-width:0;min-height:0}
+#novaPanel{flex:6}#camPanel{flex:4}
+@media (orientation:portrait){#stage{flex-direction:column}#novaPanel{flex:5}#camPanel{flex:5}}
+#novaC,#novaV,#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b0618}
+#cam{object-fit:cover}                         /* the player's camera: plain, NOT mirrored (no transform) */
+#novaV{display:none}#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+#meter{position:absolute;left:5%;right:5%;top:14px;height:26px;border-radius:14px;background:rgba(10,5,25,.7);border:2px solid rgba(255,255,255,.25);z-index:8;overflow:hidden;transition:transform .15s}
+#meter.pop{transform:scale(1.05,1.25)}#meter.shiver{animation:sh .18s infinite}@keyframes sh{50%{transform:translateX(2px)}}
+#fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#7c5cff,#c05cff 45%,var(--gold) 55%,#ffe08a 80%,var(--fire));transition:width .12s linear}
+#meter i{position:absolute;top:0;bottom:0;width:3px;background:rgba(255,255,255,.75)}#meter i.g{left:50%;background:var(--gold)}
+#meterLbl{position:absolute;left:5%;top:46px;z-index:8;font-weight:900;font-size:13px;letter-spacing:.08em;color:var(--mut)}
+.badge{position:absolute;left:14px;bottom:14px;z-index:9;padding:7px 14px;border-radius:999px;background:rgba(10,5,25,.75);font-weight:800;font-size:15px;display:none}
+.badge.on{display:block}.badge b{display:inline-block;width:9px;height:9px;border-radius:50%;background:#6dffb0;margin-right:8px;animation:bl 1.2s infinite}@keyframes bl{50%{opacity:.3}}
+#livedot{position:absolute;right:14px;bottom:14px;z-index:9;padding:5px 11px;border-radius:999px;background:rgba(10,5,25,.75);font-weight:900;font-size:12px;letter-spacing:.1em}
+#livedot.live{color:#ff5470}#livedot.reh{color:#ffe53b}
+#goal{position:absolute;left:12px;right:12px;top:12px;z-index:9;padding:10px 14px;border-radius:16px;background:rgba(10,5,25,.78);font-weight:900;font-size:clamp(15px,2vw,22px);text-align:center;display:none}
+#goal.on{display:block}#goal small{display:block;font-weight:700;color:var(--mut);font-size:.7em}#goal.done{outline:3px solid var(--gold)}
+#clock{position:absolute;right:14px;bottom:14px;z-index:9;font-weight:900;font-size:22px;background:rgba(10,5,25,.75);padding:5px 12px;border-radius:12px;display:none}
+#word{position:absolute;left:0;right:0;top:38%;z-index:10;text-align:center;font-weight:900;font-size:clamp(30px,6vw,72px);color:var(--gold);text-shadow:0 4px 24px rgba(0,0,0,.6);opacity:0;transform:scale(.6);transition:all .18s cubic-bezier(.2,1.6,.4,1);pointer-events:none}
+#word.on{opacity:1;transform:scale(1)}
+#box{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:20;width:min(92%,440px);padding:18px;border-radius:22px;background:#2a1a52;box-shadow:0 12px 50px rgba(0,0,0,.55);text-align:center;display:none}
+#box.on{display:block}#box h3{margin:0 0 12px;font-size:22px}#box h3 em{font-style:normal;color:var(--gold)}
+button{font:inherit;font-weight:900;border:0;border-radius:16px;padding:14px 20px;min-height:52px;cursor:pointer;background:var(--gold);color:#2a1500;font-size:18px}
+button.sec{background:#43307a;color:var(--ink)}button:disabled{opacity:.5}
+#box input{width:100%;font:inherit;font-size:20px;padding:13px;border-radius:14px;border:2px solid #6b54b8;background:#150c2e;color:var(--ink);margin-bottom:10px;text-align:center}
+#box .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#ready{position:absolute;left:50%;bottom:9%;transform:translateX(-50%);z-index:20;display:none;font-size:24px;padding:18px 42px}#ready.on{display:block}
+#start,#result{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 30%,#35206b,#120a24 70%);text-align:center;padding:24px}
+#result{display:none}#start h1,#result h1{margin:0;font-size:clamp(30px,6vw,56px)}#start p,#result p{margin:0;color:var(--mut);max-width:520px;font-size:17px}
+#prog{height:8px;width:min(80%,360px);border-radius:8px;background:#2a1a52;overflow:hidden}#prog i{display:block;height:100%;width:0;background:var(--gold);transition:width .3s}
+#stars{font-size:64px;letter-spacing:10px}
+#banner{position:fixed;left:8%;right:8%;top:38%;z-index:60;padding:16px;border-radius:16px;background:#3a0d0d;color:#ffb3b3;font-weight:800;text-align:center;display:none;font-size:18px}
+#testTag{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:70;background:#ffe53b;color:#221a00;font-weight:900;padding:4px 12px;border-radius:10px;font-size:13px;display:none}
+#heard{position:absolute;left:12px;right:12px;bottom:60px;z-index:9;text-align:center;font-weight:700;color:var(--mut);font-size:15px;min-height:20px}
+</style></head>
+<body>
+<div id="testTag"></div><div id="banner"></div>
+<div id="stage">
+  <div class="panel" id="novaPanel">
+    <canvas id="novaC"></canvas><video id="novaV" playsinline autoplay muted></video>
+    <div id="meter"><div id="fill"></div><i class="g"></i></div><div id="meterLbl">ENERGY</div>
+    <div class="badge" id="bListen"><b></b>Listening</div><div class="badge" id="bWatch"><b></b>Watching you dance</div>
+    <div id="livedot"></div><div id="word"></div>
+  </div>
+  <div class="panel" id="camPanel">
+    <video id="cam" playsinline muted></video><canvas id="fx"></canvas>
+    <div id="goal"></div><div id="heard"></div><div id="clock"></div>
+    <div id="box"><h3 id="boxT"></h3><input id="nameIn" maxlength="20" placeholder="Type your name" autocomplete="off"><div class="row"><button id="bYes">Yes, that's me</button><button class="sec" id="bType">Type it</button><button id="bOk">OK</button><button class="sec" id="bSkip">Skip</button></div></div>
+    <button id="ready">READY!</button>
+  </div>
+</div>
+<div id="start"><h1>Nova Energy LIVE</h1><p>Nova is live. Stand back so the camera sees your whole body, turn the sound on, and say hi.</p><div id="prog"><i></i></div><p id="progT">Getting ready…</p><button id="play" disabled>PLAY</button></div>
+<div id="result"><h1 id="resT">You did it!</h1><div id="stars"></div><p id="resP"></p><p id="recP"></p><button id="again">Play again</button></div>
+<audio id="music" preload="auto" crossorigin="anonymous"></audio><audio id="sfx" preload="auto"></audio>
+
+<script type="module">
+import { createEnergy, createMeter, bodyOf, T as ET } from './lib/energy-game.js';
+import { createPose } from './lib/energy2-source.js';
+import { standingBar, createLowBeat } from './lib/low-beat.js';
+import { catchName } from './lib/name-catch.js';
+import { createLights } from '../shared/nova-lights.js';
+
+const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), BASE = '../';
+const SERVER = (Q.get('server') || location.origin).replace(/\/$/, ''), WSURL = SERVER.replace(/^http/, 'ws') + '/ws';
+const T0 = performance.now(), LOG = [];
+function log(kind, detail = ''){ const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }; LOG.push(e); console.log(`[EL] ${e.t} ${kind} ${e.detail}`); }
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+function fatal(msg){ $('banner').textContent = '⛔ ' + msg; $('banner').style.display = 'block'; log('FATAL', msg); S.fatal = msg; }
+
+/* ── NUMBERS (cited or [CLI-FILL]; QUESTIONs are listed in notes.md) ──
+   song + its quiet gaps: beta/lib/energy-game.js SONG (media/nova-dance-along.mp4; body 22-144 s, quiet 58-60 / 74-78 / 106-108, duck 0.30).
+   ROUNDS [CLI-FILL]: 3 levels x 20 s of the song body, each window clear of the quiet gaps: 24-44, 80-100, 110-130. 20 s keeps a whole
+   session (hello + 3 levels + bye) inside ~3 min = the 5-min cap with room (cost: every minute is live GPU time).
+   froze [CLI-FILL]: energy under 0.15 sw/s for 2 s (frozen-body jitter 0.01, standing sway 0.46 - energy2-game.js SC note), at most once per 10 s.
+   drop [CLI-FILL]: bar under 0.20 after it had been at gold (0.5) in this level, at most once per 12 s. */
+const ROUND = { len: +(Q.get('round') || 20), starts: [24, 80, 110], musicVol: 0.55, duck: 0.30, frozeE: 0.15, frozeS: 2, frozeEvery: 10, dropLvl: 0.20, dropEvery: 12 };
+const GOALS = { 1: ['Fill the bar to GOLD', s => s.peak >= 2], 2: ['Reach GOLD and go LOW once', s => s.peak >= 2 && s.lows >= 1], 3: ['Hit FIRE at the top', s => s.fires >= 1] };
+const S = window.__nel = { LOG, phase: 'start', wire: null, fake: false, name: null, level: 0, levels: 3, frames: 0, lastNovaAt: 0, novaFrames: 0, voiceOn: false, ear: 'closed', results: [], fatal: null, lines: [], heard: [], rec: null, done: false };
+
+/* ── SOUND GRAPH: her voice + the music + the player's microphone, all through one AudioContext (so one recording hears all of it) ── */
+let ac, novaBus, micBus, musicGain, recDest, micOut, playT = 0;
+function initAudio(){
+  ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+  novaBus = ac.createGain(); novaBus.connect(ac.destination); micBus = ac.createGain(); musicGain = ac.createGain(); musicGain.gain.value = ROUND.musicVol;
+  recDest = ac.createMediaStreamDestination(); novaBus.connect(recDest); micBus.connect(recDest);
+  $('music').src = BASE + 'media/nova-dance-along.mp4'; const ms = ac.createMediaElementSource($('music')); ms.connect(musicGain); musicGain.connect(ac.destination); musicGain.connect(recDest);
+  micOut = ac.createMediaStreamDestination(); micBus.connect(micOut);
+}
+function novaPcm(buf){                                        // wire "ws": her voice, 24 kHz s16le mono, played as it arrives
+  const i16 = new Int16Array(buf), ab = ac.createBuffer(1, i16.length, 24000), ch = ab.getChannelData(0);
+  for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
+  const src = ac.createBufferSource(); src.buffer = ab; src.connect(novaBus);
+  const now = ac.currentTime; if (playT < now + 0.03) playT = now + 0.06;     // 60 ms cushion when a line begins
+  src.start(playT); playT += ab.duration;
+}
+/* the microphone -> 16 kHz s16le -> the server's ear (wire "ws"); on wire "lk" the same bus is published as the mic track */
+function startMicPump(send){
+  const proc = ac.createScriptProcessor(2048, 1, 1), mute = ac.createGain(); mute.gain.value = 0; micBus.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+  const ratio = ac.sampleRate / 16000; let acc = 0, carry = [];
+  proc.onaudioprocess = e => { const x = e.inputBuffer.getChannelData(0), out = [];
+    for (let i = 0; i < x.length; i++){ carry.push(x[i]); acc += 1; if (acc >= ratio){ acc -= ratio; let s = 0; for (const v of carry) s += v; out.push(Math.max(-1, Math.min(1, s / carry.length))); carry = []; } }
+    const b = new Uint8Array(1 + out.length * 2); b[0] = 3; const dv = new DataView(b.buffer); for (let i = 0; i < out.length; i++) dv.setInt16(1 + i * 2, out[i] * 32767, true); send(b); };
+}
+S.micInject = async url => {                                   // TESTS ONLY: play a sound file into the microphone bus (the rehearsal's stand-in player)
+  const ab = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer()), src = ac.createBufferSource(); src.buffer = ab; src.connect(micBus); src.start(); log('mic-inject', url); return ab.duration; };
+
+/* ── THE WIRE ── */
+let ws = null, room = null;
+const send = d => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(d)); log('send', d); };
+const novaC = $('novaC'), ng = novaC.getContext('2d');
+async function connect(){
+  const cfg = await (await fetch(SERVER + '/cfg')).json(); S.wire = cfg.wire; S.fake = cfg.fake; S.levels = cfg.levels || 3; log('cfg', cfg);
+  $('livedot').textContent = cfg.fake ? 'REHEARSAL' : '● LIVE'; $('livedot').className = cfg.fake ? 'reh' : 'live';
+  if (cfg.fake){ $('testTag').textContent = 'REHEARSAL - not live: stand-in picture, no GPU' + (Q.get('replay') ? ' · recorded dancer ' + Q.get('replay') : ''); $('testTag').style.display = 'block'; }
+  ws = new WebSocket(WSURL); ws.binaryType = 'arraybuffer';
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no connection to Nova')); });
+  ws.onclose = () => { if (!S.done) fatal("Nova's live connection dropped"); };
+  ws.onmessage = async m => {
+    if (typeof m.data === 'string') return onMsg(JSON.parse(m.data));
+    const u = new Uint8Array(m.data);
+    if (u[0] === 1){ const bmp = await createImageBitmap(new Blob([u.subarray(1)], { type: 'image/jpeg' })); if (novaC.width !== bmp.width){ novaC.width = bmp.width; novaC.height = bmp.height; } ng.drawImage(bmp, 0, 0); bmp.close(); S.lastNovaAt = performance.now(); S.novaFrames++; }
+    else if (u[0] === 2) novaPcm(m.data.slice(1));
+  };
+  if (S.wire === 'ws') startMicPump(b => { if (ws.readyState === 1) ws.send(b); });
+  else {
+    const LK = window.LivekitClient || window.LiveKitClient; if (!LK) throw new Error('live room code did not load');
+    const tk = await (await fetch(SERVER + '/token')).json(); room = new LK.Room({ adaptiveStream: false });
+    room.on(LK.RoomEvent.TrackSubscribed, track => {
+      if (track.kind === 'video'){ const v = $('novaV'); track.attach(v); v.style.display = 'block'; novaC.style.display = 'none';
+        const tick = () => { if (v.readyState >= 2 && !v.paused){ S.lastNovaAt = performance.now(); S.novaFrames++; } v.requestVideoFrameCallback ? v.requestVideoFrameCallback(tick) : setTimeout(tick, 40); }; tick(); }
+      else { const a = new Audio(); a.muted = true; track.attach(a); ac.createMediaStreamSource(new MediaStream([track.mediaStreamTrack])).connect(novaBus); }
+    });
+    await room.connect(tk.url, tk.token); await room.localParticipant.publishTrack(micOut.stream.getAudioTracks()[0], { name: 'player-mic', source: LK.Track.Source.Microphone });
+  }
+}
+
+/* ── UI bits ── */
+function badges(){ const talk = S.voiceOn; $('bListen').classList.toggle('on', !talk && ['name', 'ready', 'between'].includes(S.phase) && S.ear !== 'closed'); $('bWatch').classList.toggle('on', S.phase === 'round'); }
+function word(t, ms = 900){ const w = $('word'); w.textContent = t; w.classList.add('on'); setTimeout(() => w.classList.remove('on'), ms); }
+function sfx(name){ const a = $('sfx'); a.src = BASE + 'audio/energy/' + name + '.mp3'; a.volume = 0.6; a.play().catch(() => {}); }
+function setGoal(){ const g = $('goal'); if (!S.level){ g.classList.remove('on'); return; } g.innerHTML = `LEVEL ${S.level} of ${S.levels}<small>${GOALS[S.level][0]}</small>`; g.classList.add('on'); g.classList.remove('done'); }
+let boxName = null;
+function box(mode, name){ boxName = name || null; const b = $('box'); b.classList.add('on'); $('ready').classList.remove('on');
+  const typing = mode === 'type'; $('boxT').innerHTML = typing ? 'What is your name?' : `I heard: <em>${name}</em>`;
+  $('nameIn').style.display = typing ? 'block' : 'none'; $('bOk').style.display = typing ? '' : 'none'; $('bYes').style.display = typing ? 'none' : ''; $('bType').style.display = typing ? 'none' : ''; if (typing) $('nameIn').focus(); }
+function confirmName(name, how){ if (S.phase !== 'name') return; $('box').classList.remove('on'); S.name = name || null; S.phase = 'ready'; send({ t: 'name', name: S.name, how }); log('name', { name: S.name, how }); badges(); }
+$('bYes').onclick = () => confirmName(boxName, 'tap'); $('bType').onclick = () => box('type'); $('bSkip').onclick = () => confirmName(null, 'skip');
+$('bOk').onclick = () => { const v = $('nameIn').value.trim().replace(/[^\p{L}\p{N} '-]/gu, '').slice(0, 20); if (v) confirmName(v[0].toUpperCase() + v.slice(1), 'typed'); };
+$('nameIn').onkeydown = e => { if (e.key === 'Enter') $('bOk').onclick(); };
+$('ready').onclick = () => { $('ready').classList.remove('on'); send({ t: 'ready' }); };
+
+/* ── MESSAGES FROM NOVA ── */
+let saidWait = null;
+function onMsg(d){
+  if (d.t !== 'state') log('msg', d);
+  if (d.t === 'voice'){ S.voiceOn = d.on; if (S.phase === 'round') musicGain.gain.setTargetAtTime(d.on ? ROUND.duck : ROUND.musicVol, ac.currentTime, 0.08); }
+  else if (d.t === 'state'){ S.ear = d.ear; }
+  else if (d.t === 'heard'){ S.heard.push(d.text); $('heard').textContent = d.text ? 'You: ' + d.text : ''; setTimeout(() => $('heard').textContent = '', 5000); }
+  else if (d.t === 'name_heard'){ const n = catchName(d.text, { asked: true }); log('name-catch', { text: d.text, name: n }); send({ t: 'namebox', heard: n }); box(n ? 'heard' : 'type', n); }
+  else if (d.t === 'name_yes'){ if (boxName) confirmName(boxName, 'voice'); }
+  else if (d.t === 'name_no'){ box('type'); }
+  else if (d.t === 'said'){ S.lines.push(d); if (d.err) fatal("Nova's voice failed (" + String(d.err).slice(0, 80) + ')');
+    if (saidWait && d.tag === saidWait.tag){ saidWait.ok(true); saidWait = null; }
+    if ((d.tag === 'explain' || /^between/.test(d.tag) || d.tag === 'chat') && ['ready', 'between'].includes(S.phase)) $('ready').classList.add('on');
+    if (d.tag === 'greet') setTimeout(() => { if (S.phase === 'name' && !$('box').classList.contains('on')) box('type'); }, 14000);   // [CLI-FILL] 14 s with no name heard -> the typing box (never stuck)
+    if (/^bye/.test(d.tag)) setTimeout(finish, 3600); }           // her goodbye wave = 3 tail chunks (3.4 s)
+  else if (d.t === 'go'){ if (['ready', 'between'].includes(S.phase)) startRound(S.level + 1, d.how); }
+  else if (d.t === 'cap'){ endRound(true); }
+  badges();
+}
+const waitSaid = (tag, capMs) => new Promise(ok => { saidWait = { tag, ok }; setTimeout(() => ok(false), capMs); });
+
+/* ── THE PLAYER: camera -> pose -> energy, GO LOW, lights (all shared engines) ── */
+const cam = $('cam'), pose = createPose({ base: BASE, q: Q, songClock: () => null });
+const lights = createLights($('fx'), { video: cam, mirror: false });      // camera plain -> lights plain
+const GLOW = ['nose', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist', 'lHip', 'rHip', 'lKnee', 'rKnee', 'lAnkle', 'rAnkle'];
+const toK = f => { if (!f) return null; const k = {}; for (const n of GLOW) if (f[n] && f[n][2] >= 0.3) k[n] = { x: f[n][0], y: f[n][1], vis: f[n][2] }; return k; };
+const E = createEnergy(); let M = createMeter(), R = null, calmFrames = [], lowBeat = null, lastSongT = null;
+function onPose(f, t){
+  S.frames++; const A = (pose.S.h || 480) / (pose.S.w || 640), k = toK(f); if (k) lights.feed(k);
+  const e = E.feed(f, t, A), seen = !!(f && bodyOf(f, A));
+  if (S.phase !== 'round'){ if (seen && calmFrames.length < 90) calmFrames.push(f); return; }
+  const songT = $('music').currentTime, dt = lastSongT == null ? 0 : Math.max(0, Math.min(0.5, songT - lastSongT)); lastSongT = songT;   // clock law
+  const r = M.tick(seen ? e : M.calm, dt, songT), now = performance.now() / 1000;
+  $('fill').style.width = (r.level * 100).toFixed(1) + '%'; $('meter').classList.toggle('shiver', r.level >= 0.85 && !r.fire);
+  $('clock').textContent = Math.max(0, Math.ceil(R.end - songT));
+  if (r.level >= 0.5) R.gold_s += dt; R.peak = Math.max(R.peak, r.fire ? 4 : r.tier);
+  if (r.tierUp){ send({ t: 'ev', kind: 'tier', tier: r.tierUp, level: +r.level.toFixed(2) }); if (r.tierUp === 2){ word('GOLD!'); pop(); sfx('nice'); } }
+  if (r.fire){ R.fires++; send({ t: 'ev', kind: 'fire' }); word('FIRE!', 1300); pop(); sfx('fire'); lights.burst('nose', 'gold', 110, 520); }
+  if (lowBeat && lowBeat.feed(f, now * 1000) === 'win'){ R.lows++; send({ t: 'ev', kind: 'low' }); word('SO LOW!'); lights.burst('nose', 'gold', 80); const bar = lowBeat.bar; lowBeat = null; setTimeout(() => { if (S.phase === 'round'){ lowBeat = createLowBeat({ bar }); lowBeat.start(performance.now()); } }, 3000); }
+  if (seen && E.value < ROUND.frozeE){ if (R.stillAt == null) R.stillAt = now; if (now - R.stillAt >= ROUND.frozeS && now - R.frozeSent >= ROUND.frozeEvery){ R.frozeSent = now; R.frozes++; send({ t: 'ev', kind: 'froze' }); } } else R.stillAt = null;
+  if (r.level >= 0.5) R.wasGold = true;
+  if (R.wasGold && r.level < ROUND.dropLvl && now - R.dropSent >= ROUND.dropEvery){ R.dropSent = now; R.wasGold = false; send({ t: 'ev', kind: 'drop' }); }
+  if (GOALS[S.level][1](R) && !R.reached){ R.reached = true; $('goal').classList.add('done'); }
+  if (songT >= R.end || $('music').ended) endRound();
+}
+function pop(){ const m = $('meter'); m.classList.add('pop'); setTimeout(() => m.classList.remove('pop'), 180); }
+
+async function startRound(level, how){
+  if (S.phase === 'round' || S.phase === 'level_intro') return;
+  S.level = level; S.phase = 'level_intro'; $('ready').classList.remove('on'); setGoal(); badges();
+  send({ t: 'ev', kind: 'round_start', level, how });
+  await waitSaid('level' + level, 12000);                                     // she says the level and "Dance!" first, then the music (her line is never under the song)
+  M = createMeter(); R = { level, fires: 0, lows: 0, frozes: 0, gold_s: 0, peak: 0, reached: false, stillAt: null, frozeSent: -99, dropSent: -99, wasGold: false, start: ROUND.starts[level - 1], end: ROUND.starts[level - 1] + ROUND.len };
+  const bar = standingBar(calmFrames, (pose.S.h || 480) / (pose.S.w || 640)); lowBeat = bar ? createLowBeat({ bar }) : null; if (lowBeat) lowBeat.start(performance.now()); log('low-bar', bar || 'none');
+  const mu = $('music'); mu.currentTime = R.start; lastSongT = null; musicGain.gain.value = ROUND.musicVol;
+  try { await mu.play(); } catch (e){ fatal('The music could not start: ' + (e?.name || e)); return; }
+  S.phase = 'round'; $('clock').style.display = 'block'; $('fill').style.width = '0%'; lights.speedGlow(true); word('DANCE!'); send({ t: 'ev', kind: 'music', on: true }); badges();
+}
+function endRound(cap = false){
+  if (S.phase !== 'round') return;
+  $('music').pause(); S.phase = S.level >= S.levels || cap ? 'bye' : 'between'; $('clock').style.display = 'none'; lights.speedGlow(false); $('meter').classList.remove('shiver');
+  const res = { level: R.level, fires: R.fires, lows: R.lows, frozes: R.frozes, gold_s: +R.gold_s.toFixed(1), peak: R.peak, reached: R.reached }; S.results.push(res);
+  if (!cap) send({ t: 'ev', kind: 'round_end', ...res }); if (R.reached) word('LEVEL ' + R.level + ' ✓', 1400); badges();
+}
+async function finish(){
+  if (S.done) return; S.done = true; S.phase = 'done'; badges();
+  const stars = Math.max(1, S.results.filter(r => r.reached).length);          // nobody can lose: the fewest is 1
+  $('stars').textContent = '⭐'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars)); $('resT').textContent = S.name ? `You did it, ${S.name}!` : 'You did it!';
+  const fires = S.results.reduce((a, r) => a + r.fires, 0), lows = S.results.reduce((a, r) => a + r.lows, 0);
+  $('resP').textContent = [fires ? `FIRE ${fires}×` : '', lows ? `went LOW ${lows}×` : '', `${S.results.length} level${S.results.length === 1 ? '' : 's'} danced`].filter(Boolean).join(' · ');
+  $('result').style.display = 'flex'; await stopRec(); try { ws.close(); room?.disconnect(); } catch {} pose.close();
+}
+$('again').onclick = () => location.reload();
+
+/* ── ONE RECORDING OF BOTH SIDES (her picture + the player's camera + all sound), saved to Downloads and sent to the server ── */
+let mr = null, chunks = [], recRaf = 0;
+function startRec(){
+  const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d');
+  const fit = (src, sw, sh, x, y, w, h, cover) => { if (!sw || !sh) return; const s = cover ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh), dw = sw * s, dh = sh * s; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); g.restore(); };
+  const draw = () => { g.fillStyle = '#120a24'; g.fillRect(0, 0, 1280, 720);
+    const nv = S.wire === 'lk' ? $('novaV') : novaC; fit(nv, nv.videoWidth || nv.width, nv.videoHeight || nv.height, 8, 8, 760, 704, false); fit(cam, cam.videoWidth, cam.videoHeight, 776, 8, 496, 704, true);
+    const lv = parseFloat($('fill').style.width) || 0; g.fillStyle = 'rgba(10,5,25,.7)'; g.fillRect(48, 22, 680, 22); g.fillStyle = lv >= 50 ? '#ffc94d' : '#a06cff'; g.fillRect(48, 22, 6.8 * lv, 22); g.fillStyle = '#ffc94d'; g.fillRect(48 + 340, 18, 3, 30);
+    g.font = '900 22px system-ui'; g.fillStyle = '#fff'; g.textAlign = 'left';
+    g.fillText(S.phase === 'round' ? `LEVEL ${S.level} · ${GOALS[S.level][0]} · ${$('clock').textContent}s` : S.phase === 'between' || S.phase === 'level_intro' ? `LEVEL ${S.level}` : '', 790, 40);
+    if ($('bListen').classList.contains('on')) g.fillText('● Listening', 24, 700); if ($('bWatch').classList.contains('on')) g.fillText('● Watching you dance', 24, 700);
+    if ($('word').classList.contains('on')){ g.font = '900 64px system-ui'; g.fillStyle = '#ffc94d'; g.textAlign = 'center'; g.fillText($('word').textContent, 388, 330); }
+    if ($('box').classList.contains('on')){ g.font = '900 26px system-ui'; g.fillStyle = '#ffc94d'; g.textAlign = 'center'; g.fillText($('boxT').textContent + '  [Yes] [Type it]', 1024, 640); }
+    if ($('heard').textContent){ g.font = '700 20px system-ui'; g.fillStyle = '#d9ccff'; g.textAlign = 'center'; g.fillText($('heard').textContent.slice(0, 44), 1024, 690); }
+    if (S.fake){ g.font = '900 20px system-ui'; g.fillStyle = '#ffe53b'; g.textAlign = 'center'; g.fillText('REHEARSAL - not live', 640, 712); }
+    recRaf = setTimeout(draw, 40); };
+  draw();
+  const stream = new MediaStream([...c.captureStream(25).getVideoTracks(), ...recDest.stream.getAudioTracks()]);
+  const mime = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find(m => MediaRecorder.isTypeSupported(m));
+  mr = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2200000, audioBitsPerSecond: 128000 }); mr.ondataavailable = e => { if (e.data.size) chunks.push(e.data); }; mr.start(1000); S.rec = { mime, on: true }; log('rec', mime);
+}
+async function stopRec(){
+  if (!mr || mr.state === 'inactive') return; await new Promise(ok => { mr.onstop = ok; mr.stop(); }); clearTimeout(recRaf);
+  const blob = new Blob(chunks, { type: mr.mimeType }), ext = /mp4/.test(mr.mimeType) ? 'mp4' : 'webm', name = `nova-energy-live-${new Date().toISOString().slice(0, 10)}.${ext}`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  $('recP').textContent = 'Recording saved to Downloads: ' + name; S.rec = { ...S.rec, on: false, bytes: blob.size, name };
+  try { await fetch(SERVER + '/rec', { method: 'POST', headers: { 'Content-Type': mr.mimeType }, body: blob }); S.rec.sent = true; } catch (e){ log('rec-upload-failed', String(e)); }
+}
+
+/* ── START: preload, then PLAY -> camera + microphone -> Nova live -> hello ── */
+(async () => {
+  try { await pose.load((step, p) => { $('prog').firstElementChild.style.width = (p * 100) + '%'; $('progT').textContent = 'Loading ' + step + '…'; }, { warm: true }); $('progT').textContent = 'Ready'; $('play').disabled = false; }
+  catch (e){ fatal('The body tracker could not load: ' + (e?.message || e)); }
+})();
+$('play').onclick = async () => {
+  $('play').disabled = true; $('progT').textContent = 'Camera and microphone…';
+  try {
+    initAudio(); await ac.resume();
+    await pose.open(cam);                                                     // NotAllowedError etc. -> the banner below
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    ac.createMediaStreamSource(mic).connect(micBus);
+    $('progT').textContent = 'Calling Nova…'; await connect();
+    const t0 = performance.now(); while (S.novaFrames < 5 && performance.now() - t0 < 30000) await sleep(100);       // readiness gate: her picture must flow before she is shown
+    if (S.novaFrames < 5){ fatal("Nova's live picture is not streaming"); return; }
+    setInterval(() => { if (!S.done && !S.fatal && performance.now() - S.lastNovaAt > 2500) fatal("Nova's live picture stopped"); }, 500);
+    pose.start(onPose); startRec(); $('start').style.display = 'none'; S.phase = 'name'; send({ t: 'start' }); badges();
+  } catch (e){ fatal(e?.name === 'NotAllowedError' ? 'Camera and microphone are needed to play. Allow them and reload.' : 'Could not start: ' + (e?.message || e)); }
+};
+</script></body></html>
