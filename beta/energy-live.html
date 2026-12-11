@@ -20,7 +20,12 @@
 @media (orientation:portrait){#stage{flex-direction:column}#novaPanel{flex:5}#camPanel{flex:5}}
 #novaC,#novaV,#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b0618}
 #cam{object-fit:cover}                         /* the player's camera: plain, NOT mirrored (no transform) */
-#novaV{display:none}#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
+#novaV{display:none}
+/* ROUND (2026-12-11, Refael): while the music plays her pane shows the baked dance clip; her LIVE face sits top-left as a small round picture (lips live when she speaks) */
+#music{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0b0618;display:none;z-index:2}
+.inround #music{display:block}
+.inround #novaC,.inround #novaV{inset:auto;left:14px;top:64px;width:150px;height:150px;object-fit:cover;object-position:50% 8%;border-radius:50%;border:4px solid #a06cff;z-index:5;box-shadow:0 4px 18px rgba(0,0,0,.5)}
+.inround.talk #novaC,.inround.talk #novaV{border-color:#ffc94d}#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
 #meter{position:absolute;left:5%;right:5%;top:14px;height:26px;border-radius:14px;background:rgba(10,5,25,.7);border:2px solid rgba(255,255,255,.25);z-index:8;overflow:hidden;transition:transform .15s}
 #meter.pop{transform:scale(1.05,1.25)}#meter.shiver{animation:sh .18s infinite}@keyframes sh{50%{transform:translateX(2px)}}
 #fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#7c5cff,#c05cff 45%,var(--gold) 55%,#ffe08a 80%,var(--fire));transition:width .12s linear}
@@ -54,7 +59,7 @@ button.sec{background:#43307a;color:var(--ink)}button:disabled{opacity:.5}
 <div id="testTag"></div><div id="banner"></div>
 <div id="stage">
   <div class="panel" id="novaPanel">
-    <canvas id="novaC"></canvas><video id="novaV" playsinline autoplay muted></video>
+    <canvas id="novaC"></canvas><video id="novaV" playsinline autoplay muted></video><video id="music" playsinline preload="auto" crossorigin="anonymous"></video>
     <div id="meter"><div id="fill"></div><i class="g"></i></div><div id="meterLbl">ENERGY</div>
     <div class="badge" id="bListen"><b></b>Listening</div><div class="badge" id="bWatch"><b></b>Watching you dance</div>
     <div id="livedot"></div><div id="word"></div>
@@ -68,7 +73,7 @@ button.sec{background:#43307a;color:var(--ink)}button:disabled{opacity:.5}
 </div>
 <div id="start"><h1>Nova Energy LIVE</h1><p>Nova is live. Stand back so the camera sees your whole body, turn the sound on, and say hi.</p><div id="prog"><i></i></div><p id="progT">Getting ready…</p><button id="play" disabled>PLAY</button></div>
 <div id="result"><h1 id="resT">You did it!</h1><div id="stars"></div><p id="resP"></p><p id="recP"></p><button id="again">Play again</button></div>
-<audio id="music" preload="auto" crossorigin="anonymous"></audio><audio id="sfx" preload="auto"></audio>
+<audio id="sfx" preload="auto"></audio>
 
 <script type="module">
 import { createEnergy, createMeter, bodyOf, T as ET } from './lib/energy-game.js';
@@ -152,7 +157,7 @@ async function connect(){
 }
 
 /* ── UI bits ── */
-function badges(){ const talk = S.voiceOn; $('bListen').classList.toggle('on', !talk && ['name', 'ready', 'between'].includes(S.phase) && S.ear !== 'closed'); $('bWatch').classList.toggle('on', S.phase === 'round'); }
+function badges(){ const talk = S.voiceOn; const pane = $('novaC').parentElement; pane.classList.toggle('inround', S.phase === 'round'); pane.classList.toggle('talk', !!talk); $('bListen').classList.toggle('on', !talk && ['name', 'ready', 'between'].includes(S.phase) && S.ear !== 'closed'); $('bWatch').classList.toggle('on', S.phase === 'round'); }
 function word(t, ms = 900){ const w = $('word'); w.textContent = t; w.classList.add('on'); setTimeout(() => w.classList.remove('on'), ms); }
 function sfx(name){ const a = $('sfx'); a.src = BASE + 'audio/energy/' + name + '.mp3'; a.volume = 0.6; a.play().catch(() => {}); }
 function setGoal(){ const g = $('goal'); if (!S.level){ g.classList.remove('on'); return; } g.innerHTML = `LEVEL ${S.level} of ${S.levels}<small>${GOALS[S.level][0]}</small>`; g.classList.add('on'); g.classList.remove('done'); }
@@ -170,7 +175,7 @@ $('ready').onclick = () => { $('ready').classList.remove('on'); send({ t: 'ready
 let saidWait = null;
 function onMsg(d){
   if (d.t !== 'state') log('msg', d);
-  if (d.t === 'voice'){ S.voiceOn = d.on; if (S.phase === 'round') musicGain.gain.setTargetAtTime(d.on ? ROUND.duck : ROUND.musicVol, ac.currentTime, 0.08); }
+  if (d.t === 'voice'){ S.voiceOn = d.on; badges(); if (S.phase === 'round') musicGain.gain.setTargetAtTime(d.on ? ROUND.duck : ROUND.musicVol, ac.currentTime, 0.08); }
   else if (d.t === 'state'){ S.ear = d.ear; }
   else if (d.t === 'heard'){ S.heard.push(d.text); $('heard').textContent = d.text ? 'You: ' + d.text : ''; setTimeout(() => $('heard').textContent = '', 5000); }
   else if (d.t === 'name_heard'){ const n = catchName(d.text, { asked: true }); log('name-catch', { text: d.text, name: n }); send({ t: 'namebox', heard: n }); box(n ? 'heard' : 'type', n); }
@@ -246,7 +251,11 @@ function startRec(){
   const c = document.createElement('canvas'); c.width = 1280; c.height = 720; const g = c.getContext('2d');
   const fit = (src, sw, sh, x, y, w, h, cover) => { if (!sw || !sh) return; const s = cover ? Math.max(w / sw, h / sh) : Math.min(w / sw, h / sh), dw = sw * s, dh = sh * s; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.drawImage(src, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); g.restore(); };
   const draw = () => { g.fillStyle = '#120a24'; g.fillRect(0, 0, 1280, 720);
-    const nv = S.wire === 'lk' ? $('novaV') : novaC; fit(nv, nv.videoWidth || nv.width, nv.videoHeight || nv.height, 8, 8, 760, 704, false); fit(cam, cam.videoWidth, cam.videoHeight, 776, 8, 496, 704, true);
+    const nv = S.wire === 'lk' ? $('novaV') : novaC, nw = nv.videoWidth || nv.width, nh = nv.videoHeight || nv.height;
+    if (S.phase === 'round'){ const mv = $('music'); fit(mv, mv.videoWidth, mv.videoHeight, 8, 8, 760, 704, false);      // the baked dance clip + her live face, round, top-left
+      if (nw && nh){ const sq = Math.min(nw, nh); g.save(); g.beginPath(); g.arc(100, 150, 75, 0, 7); g.clip(); g.drawImage(nv, (nw - sq) / 2, nh * 0.02, sq, sq, 25, 75, 150, 150); g.restore(); g.lineWidth = 4; g.strokeStyle = S.voiceOn ? '#ffc94d' : '#a06cff'; g.beginPath(); g.arc(100, 150, 75, 0, 7); g.stroke(); } }
+    else fit(nv, nw, nh, 8, 8, 760, 704, false);
+    fit(cam, cam.videoWidth, cam.videoHeight, 776, 8, 496, 704, true);
     const lv = parseFloat($('fill').style.width) || 0; g.fillStyle = 'rgba(10,5,25,.7)'; g.fillRect(48, 22, 680, 22); g.fillStyle = lv >= 50 ? '#ffc94d' : '#a06cff'; g.fillRect(48, 22, 6.8 * lv, 22); g.fillStyle = '#ffc94d'; g.fillRect(48 + 340, 18, 3, 30);
     g.font = '900 22px system-ui'; g.fillStyle = '#fff'; g.textAlign = 'left';
     g.fillText(S.phase === 'round' ? `LEVEL ${S.level} · ${GOALS[S.level][0]} · ${$('clock').textContent}s` : S.phase === 'between' || S.phase === 'level_intro' ? `LEVEL ${S.level}` : '', 790, 40);
