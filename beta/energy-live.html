@@ -140,8 +140,8 @@ async function connect(){
   ws.onmessage = async m => {
     if (typeof m.data === 'string') return onMsg(JSON.parse(m.data));
     const u = new Uint8Array(m.data);
-    if (u[0] === 1){ const bmp = await createImageBitmap(new Blob([u.subarray(1)], { type: 'image/jpeg' })); if (novaC.width !== bmp.width){ novaC.width = bmp.width; novaC.height = bmp.height; } ng.drawImage(bmp, 0, 0); bmp.close(); S.lastNovaAt = performance.now(); S.novaFrames++; }
-    else if (u[0] === 2) novaPcm(m.data.slice(1));
+    if (u[0] === 1){ const bmp = await createImageBitmap(new Blob([u.subarray(5)], { type: 'image/jpeg' }));   // 2026-12-12: bytes 1-4 = frame index (transport fix; Nova's page gets the jitter buffer later) if (novaC.width !== bmp.width){ novaC.width = bmp.width; novaC.height = bmp.height; } ng.drawImage(bmp, 0, 0); bmp.close(); S.lastNovaAt = performance.now(); S.novaFrames++; }
+    else if (u[0] === 2) novaPcm(m.data.slice(5));
   };
   if (S.wire === 'ws') startMicPump(b => { if (ws.readyState === 1) ws.send(b); });
   else {
