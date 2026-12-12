@@ -201,6 +201,10 @@ cp $R/beta/energy4.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy4;
 cp -r $R/audio/energy4 /workspace/audio/energy4 2>/dev/null
 # 2026-12-07 Nova Energy Dance v5 (served at /beta/energy5; docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): the page + her silent gesture clips + the studio plates
 cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg $R/media/energy5/*.json /workspace/media/energy5/ 2>/dev/null
+# 2026-12-12 Nova Energy Dance v6 "on Ditto" (served at /beta/energy6; docs/NOVA-ENERGY-DANCE-v6-2026-12-12.md): the page, her idle body
+#   (= the Ditto body file, web encode), the SoulX face still, the studio plate (media/energy5), the shimmer fixed lines + hums (lead-baked)
+cp $R/beta/energy6.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy6 /workspace/media/energy5; cp $R/media/energy6/* /workspace/media/energy6/ 2>/dev/null
+cp $R/media/energy5/*.jpg /workspace/media/energy5/ 2>/dev/null; cp -r $R/audio/energy6 /workspace/audio/energy6 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -393,6 +397,22 @@ if [ "${NF_PROOF_PAGE:-}" = lip6 ]; then
   stage "lip6: files $(ls $OUT/lip6-*.mp4 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
   [ -n "$NFB" ] && nfb_save
   stage "lip6: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
+# ENERGY DANCE v6 PROOF (2026-12-12, NF_PROOF_PAGE=energy6): the page /beta/energy6 (tools/pod/e6_proof.py) with her live brain, her live
+#   Ditto lips (talk) and her live SoulX face (dance moments); the child talks while she explains (kid_chat) - no answer allowed.
+if [ "${NF_PROOF_PAGE:-}" = energy6 ]; then
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
+  export OUT; stage "e6: start (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; fixed lines $(ls /workspace/audio/energy6/*.pcm 2>/dev/null | wc -l); turn silence ${NOVA_TURN_SILENCE_MS:-default})"
+  cd $R/tools/pod && timeout ${NF_E6_TIMEOUT:-720} $PY -u e6_proof.py > $OUT/e6-proof.log 2>&1; stage "e6: exit $? | $(tail -1 $OUT/e6-proof.log | cut -c1-400)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/e6_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/e6_ditto_end.json
+  curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=e6proof" > $OUT/e6_finish.json
+  cd $OUT/face && for f in wide_published_e6proof.mp4 face_published_e6proof.mp4; do [ -s "$f" ] && ffmpeg -loglevel error -y -i "$f" -c:v libx264 -preset veryfast -crf 20 -c:a aac -b:a 128k -movflags +faststart "$OUT/pub-$f"; done
+  stage "e6: face $(python3 -c "import json;d=json.load(open('$OUT/e6_face_end.json'));print({k:d.get(k) for k in ('underruns','voice_holes','voice_holes_midline','wide_chunks_late','pip_chunks_late','pub_late_frames','pub_max_lag_ms')})" 2>&1 | cut -c1-300) | finish $(cut -c1-200 $OUT/e6_finish.json)"
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "e6: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
 fi
 # ENERGY DANCE v5 PROOF (2026-12-07, NF_PROOF_PAGE=energy5): as energy4, the page /beta/energy5 (tools/pod/e5_proof.py). The child also talks
 #   while it tries the squat (kid_chat "Yes! I love dancing.") - she must not answer it (v4 error 4).

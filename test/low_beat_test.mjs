@@ -1,6 +1,6 @@
 /* test/low_beat_test.mjs — beta/lib/low-beat.js (Energy Dance v4 level-drop beat). node test/low_beat_test.mjs */
 import { readFileSync } from 'node:fs';
-import { LOW, standingBar, createLowBeat } from '../beta/lib/low-beat.js';
+import { LOW, standingBar, closeBar, createLowBeat } from '../beta/lib/low-beat.js';
 let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
 const clip = n => JSON.parse(readFileSync(new URL(`./clips/${n}.json`, import.meta.url)));
 const run = (name, fromS, toS, standS = [0, 12]) => {
@@ -35,4 +35,16 @@ for (const n of ['frozen-body', 'still-sway']){ const c = clip(n), dur = c.frame
 { const f = { nose: [0.5, 0.3, 0.9], lShoulder: [0.6, 0.5, 0.9], rShoulder: [0.4, 0.5, 0.9] }, b = standingBar([f, f, f], 1);
   ok(b.from === 'shoulders' && Math.abs(b.barY - (0.3 + 0.25 * 1.6 * 0.2)) < 1e-3, 'close mode: bar = nose + 0.25 x 1.6 sw (' + b.barY + ')');
   const g = { nose: [0.5, 0.9, 0.9], lShoulder: [0.6, 1.2, 0.9], rShoulder: [0.4, 1.2, 0.9] }; ok(standingBar([g, g, g], 1).barY <= LOW.barMaxY, 'bar clamped inside the picture'); }
+// 5. v6: close mode with NO head - the bar sits under the shoulders and follows the shoulder centre ("Duck under it!")
+{ const f = y => ({ lShoulder: [0.62, y, 0.9], rShoulder: [0.38, y, 0.9] }), b = closeBar([f(0.5), f(0.5), f(0.52)], 1);
+  ok(b && b.point === 'shoulders' && Math.abs(b.barY - (0.5 + LOW.kDuck * 0.24)) < 1e-3, 'v6 close: bar = shoulders + kDuck x sw (' + (b && b.barY) + ')');
+  const B = createLowBeat({ bar: b }); B.start(0);
+  ok(B.feed({ nose: [0.5, 0.9, 0.9], ...f(0.5) }, 0) === null && B.feed({ ...f(0.5) }, 300) === null, 'v6 close: standing shoulders (even a low nose) = no win');
+  ok(B.feed(f(0.62), 400) === null && B.feed(f(0.62), 610) === 'win', 'v6 close: shoulders under the bar 200 ms = win');
+  ok(closeBar([{ nose: [0.5, 0.3, 0.9] }], 1) === null, 'v6 close: no shoulders = no bar (the page says it, nothing claimed)'); }
+// 6. v6: at 8 s the bar slides up a little (easier) - RAISE_FRAC of the way back to the standing point; a dip that missed now wins
+{ const bar = { noseY: 0.3, barY: 0.5, torso: 0.4 }, B = createLowBeat({ bar }); B.start(0); const n = y => ({ nose: [0.5, y, 0.9] });
+  B.feed(n(0.46), 0); ok(B.feed(n(0.46), 300) === null, 'v6 raise: 0.46 is above the first bar 0.50');
+  const y = B.raise(); ok(Math.abs(y - (0.5 - LOW.raiseFrac * 0.2)) < 1e-6 && B.state().raised, 'v6 raise: bar 0.50 -> ' + y);
+  B.feed(n(0.46), 400); ok(B.feed(n(0.46), 620) === 'win', 'v6 raise: the same dip wins under the raised bar'); }
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);

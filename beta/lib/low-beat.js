@@ -18,7 +18,14 @@
    · LOWER_MS 8000 / PASS_MS 16000 (brief), counted from start() = when her invitation has played out (as Freeze v4's LIGHT
      ladder counts from her invitation played out). */
 
-export const LOW = { kTorso: 0.25, torsoPerSw: 1.6, barMaxY: 0.94, holdMs: 200, lowerMs: 8000, passMs: 16000, minConf: 0.30 };
+export const LOW = { kTorso: 0.25, torsoPerSw: 1.6, barMaxY: 0.94, holdMs: 200, lowerMs: 8000, passMs: 16000, minConf: 0.30, kDuck: 0.35, raiseFrac: 0.3 };
+/* v6 additions (Energy Dance v6, plan /home/claude/work/nova-ditto-plan.html screen 6):
+   · CLOSE MODE (plan risk 8: "kid too close = no head -> no bar; bar placed at the shoulders instead: 'Duck under it!'"): closeBar() puts
+     the bar K_DUCK x the shoulder width under the standing SHOULDER line and the beat follows the shoulder centre, not the nose.
+     K_DUCK 0.35 [CLI-FILL: a duck of a third of a shoulder width = a clear head-and-shoulders dip, smaller than a squat's 0.25 torso
+     (= 0.4 sw at torsoPerSw 1.6) because a close child has less room in the picture].
+   · raise(frac): "at 8 s the bar slides up a little (easier)" - the bar moves RAISE_FRAC of the way back to the standing point.
+     RAISE_FRAC 0.3 [CLI-FILL: a visible step that still needs a real dip]. */
 
 const median = a => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const pt = (f, n, c = LOW.minConf) => f && f[n] && f[n][2] >= c ? f[n] : null;
@@ -40,6 +47,16 @@ export function standingBar(frames, A = 0.75, P = LOW){
   return { noseY: +(noseU / A).toFixed(4), torso: +(torso / A).toFixed(4), barY: +(barU / A).toFixed(4), from, n: nose.length };
 }
 
+/* closeBar(frames, A) - the close-mode bar: under the standing shoulder centre. -> { noseY (= standing shoulder y), torso, barY, from: 'close', point: 'shoulders' } | null */
+export function closeBar(frames, A = 0.75, P = LOW){
+  const sy = [], sw = [];
+  for (const f of frames || []){ const ls = pt(f, 'lShoulder'), rs = pt(f, 'rShoulder'); if (ls && rs){ sy.push((ls[1] + rs[1]) / 2 * A); sw.push(Math.hypot(ls[0] - rs[0], (ls[1] - rs[1]) * A)); } }
+  const y = median(sy), w = median(sw); if (y == null || !(w > 0)) return null;
+  const barU = Math.min(P.barMaxY * A, y + P.kDuck * w);
+  return { noseY: +(y / A).toFixed(4), torso: +(P.torsoPerSw * w / A).toFixed(4), barY: +(barU / A).toFixed(4), from: 'close', point: 'shoulders', n: sy.length };
+}
+/* the tracked point of a frame: the nose (default) or the shoulder centre (close mode) */
+function point(f, which){ if (which !== 'shoulders') return pt(f, 'nose'); const l = pt(f, 'lShoulder'), r = pt(f, 'rShoulder'); return l && r ? [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2, Math.min(l[2], r[2])] : null; }
 /* createLowBeat({ bar }) - bar = standingBar(...). start(tMs) · feed(frame, tMs) -> null | 'win' · tick(tMs) -> null | 'lower' |
    'pass' · progress() 0..1 = how far the nose has come from standing to the bar (the bar's glow) · state() for the log */
 export function createLowBeat({ bar, P = LOW } = {}){
@@ -49,10 +66,12 @@ export function createLowBeat({ bar, P = LOW } = {}){
     start(tMs){ t0 = tMs; under = null; done = null; lowered = false; last = 0; best = 0; },
     get done(){ return done; },
     progress(){ return last; },
-    state(){ return { barY: bar?.barY ?? null, best: +best.toFixed(2), done, lowered }; },
+    state(){ return { barY: bar?.barY ?? null, best: +best.toFixed(2), done, lowered, point: bar?.point || 'nose', raised: !!bar?.raised }; },
+    raise(frac = P.raiseFrac){ if (!bar) return null; const y = bar.barY - frac * (bar.barY - bar.noseY); bar = { ...bar, barY: +y.toFixed(4), raised: true }; return bar.barY; },
+    get barNow(){ return bar; },
     feed(f, tMs){
       if (t0 === null || done || !bar) return null;
-      const n = pt(f, 'nose');
+      const n = point(f, bar.point);
       if (!n){ under = null; return null; }
       const span = Math.max(1e-3, bar.barY - bar.noseY);
       last = Math.max(0, Math.min(1, (n[1] - bar.noseY) / span)); best = Math.max(best, last);

@@ -595,6 +595,9 @@ LEAD_GEN = {
 # heard it, then the light line" - rig ld-c 2026-11-26: she answered "Shukee, that's a fun name... what should I call you"
 # instead, i.e. the instruction is not reliable at minimal effort; a written line is.)
 # LEAD_NAME_WAIT_S: how long the light line waits for the second transcript. [CLI-FILL]
+# 2026-12-12 Energy Dance v6 (plan nova-ditto-plan.html: "turn silence 0.6 -> 0.4 s"): the server VAD's end-of-turn silence. Default =
+#   the value every earlier build ran (450 ms with NOVA_LIVE2, else 600); NOVA_TURN_SILENCE_MS overrides it (energy6 pods: 400).
+TURN_SILENCE_MS = int(os.environ.get("NOVA_TURN_SILENCE_MS") or (450 if os.environ.get("NOVA_LIVE2", "0") == "1" else 600))
 LEAD_NAME_WAIT_S = float(os.environ.get("NOVA_LEAD_NAME_WAIT_S", "0.5"))
 BAKED_DIR = os.environ.get("NOVA_BAKED_DIR", "/workspace/audio/energy4")   # 2026-12-07 Energy Dance v4: lead-baked lines (tools/energy4_voice.py)
 LEAD_LIGHT_NONAME = "Ooh, magic light, lift that shoulder!"   # = the page's no-name light line (beta/freeze4.html LEAD_L)
@@ -686,13 +689,20 @@ LEAD_V5_RULES = (
     "YESSS / WHOA / BOOM / ooh / okay okay! (at most one per line).\n"
     "- Answer ONLY what the child just said, in one short line. Never talk about yourself loving dancing; never 'I love dancing'.\n"
     "- Never say the child did a move unless I report it. Never negative words.\n")
+# ENERGY DANCE v6 (2026-12-12, beta/energy6.html, plan /home/claude/work/nova-ditto-plan.html): the page writes every intro line itself
+# (hello, name, explain, the gold bar, ready, "Yesss! Let's go!"); her own words are only her cheer when the camera saw the child under
+# the bar and a short answer to a child's question. No squat demo: the bar line is "get your head under it".
+LEAD_V6_RULES = (
+    "V6: there is no demo - never say 'like this' or 'watch me'. The gold bar: the child gets their HEAD under it. Never ask a "
+    "question back after the name; keep every own answer to one short line.\n")
 def lead_gen_text(kind, variant=""):
-    return (LEAD_GEN_E4 if variant in ("energy4", "energy5") else LEAD_GEN).get(kind)
+    return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant=""):
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
     if variant == "energy4": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"])
     if variant == "energy5": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES
+    if variant == "energy6": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES + LEAD_V6_RULES
     return LEAD_CORE + LEAD_STEP.get(step, LEAD_STEP["NAME"])
 BARGE_GUARD_S = float(os.environ.get("NOVA_BARGE_GUARD_S", "0.3"))
 TCACHE = {}        # (voice, model, text) -> pcm16 24 kHz bytes; lives for the whole process (all sessions)
@@ -1025,7 +1035,7 @@ def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v
                                          # 600ms: 500 (cert value) split "Hi Nova! … my name is Shuki"
                                          # at the pause; 800 delayed turn-end enough to gate the name
                                          # behind Nova's re-invite (he-17). 600 threads both.
-                                         "prefix_padding_ms": 300, "silence_duration_ms": (450 if LIVE2 else 600),
+                                         "prefix_padding_ms": 300, "silence_duration_ms": TURN_SILENCE_MS,
                                          # NOVA-LIVE2: 450 - a split sentence no longer costs the name: the early answer to
                                          # the first piece is dropped when he goes on (rig l2f "Hi ... I'm Shuki"). [CLI-FILL]
                                          "create_response": False, "interrupt_response": False},
@@ -1490,9 +1500,9 @@ async def relay(request):
             v2v = {"greeted": False, "await_name": False}
             if _v2v: print("[V2V-INTRO] on: the intro runs on PROMPT (greet + name, live chat); the page arms the light", flush=True)
             # NOVA-LEAD: Freeze v4, English (the Hebrew step lines are not written yet - docs/NOVA-LEAD-2026-11-26.md section 3)
-            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4", "page-energy5") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
+            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4", "page-energy5", "page-energy6") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
             lead["on"] = _lead
-            lead["variant"] = {"page-energy4": "energy4", "page-energy5": "energy5"}.get(_intro, "")   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
+            lead["variant"] = {"page-energy4": "energy4", "page-energy5": "energy5", "page-energy6": "energy6"}.get(_intro, "")   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
             def lead_intro(): return _lead and not sgate["on"] and not sgate.get("ever")
             # START RIGHT (Refael's plays 2026-11-27: a noise before the greeting was answered "Ooh, Lily! I love that name" /
             # "Ooh, Mia"): nothing from the microphone is a turn until the page's GREET line has been sent; a sound that began
@@ -1906,7 +1916,7 @@ async def relay(request):
                 if room["loud"]:
                     try:
                         await oai.send_json({"type": "session.update", "session": {"type": "realtime", "audio": {"input": {"turn_detection": {
-                            "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": (450 if LIVE2 else 600),
+                            "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": TURN_SILENCE_MS,
                             "create_response": False, "interrupt_response": False}}}}})
                     except Exception as _e: print("[ROOM] VAD update failed:", str(_e)[:80], flush=True)
             # ── LIVE2_OWE (2026-11-30): noise must never cancel a real answer ────────────────────────────────────────────
@@ -2016,7 +2026,7 @@ async def relay(request):
             async def lead_kill_answer(why):
                 """Her own answer to the child's turn (held or being made) is replaced by a written step line: never heard."""
                 owe_drop("the page took the turn: " + why)
-                if lead.get("variant") in ("energy4", "energy5"):
+                if lead.get("variant") in ("energy4", "energy5", "energy6"):
                     # Energy Dance v4 pod run cnkof0ostihs8w (2026-12-07): the child's full turn ("Yes, I am ready.") was accepted while her
                     # baked "Yesss!" played; its answer waited in speak_q ("queued (busy)") and was said in the 3-2-1 ("Awesome, let's do
                     # this together!"). The page took the turn: a queued answer to the child goes too. (energy4 only - Freeze v4 unchanged)
@@ -2107,7 +2117,9 @@ async def relay(request):
                         resp["killed"] = True; audio_buf.clear(); await cancel_speech("lead: baked line"); await lead_idle(1.0)
                     await lead_apply_step()
                     try:
-                        with open(os.path.join(BAKED_DIR, key + ".pcm"), "rb") as _f: data = _f.read()
+                        _bp = os.path.join(BAKED_DIR, key + ".pcm")
+                        if key.startswith(("e6_", "h6_")): _bp = os.path.join("/workspace/audio/energy6", key + ".pcm")   # 2026-12-12 Energy v6 (tools/energy6_voice.py)
+                        with open(_bp, "rb") as _f: data = _f.read()
                     except Exception as _e:
                         print("[LEAD] baked line MISSING:", key, str(_e)[:80], flush=True)
                         try: await ws_client.send_json({"type": "lead_warn", "what": "baked line missing: " + key})
@@ -4425,6 +4437,14 @@ async def beta_energy4_page(request):
         return web.Response(status=503, text="beta energy4 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_energy6_page(request):
+    # 2026-12-12 NOVA ENERGY DANCE v6 "on Ditto" (beta/energy6.html, plan /home/claude/work/nova-ditto-plan.html): one purple studio,
+    # Ditto lips on her chest-up studio body for every talk, SoulX face moments in the dance, ?intro=page-energy6. Needs NOVA_LEAD.
+    try:
+        with open("/workspace/pages/beta/energy6.html", encoding="utf-8") as f:
+            return web.Response(text=f.read(), content_type="text/html", headers={"Cache-Control": "no-store"})
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta energy6 page not deployed")
 async def beta_energy5_page(request):
     # 2026-12-07 NOVA ENERGY DANCE v5 (beta/energy5.html, docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): v4 + her silent FlashTalk gesture
     # clips (media/energy5/) with her live voice in the air, ?intro=page-energy5 (LEAD_CORE_E4 + LEAD_V5_RULES). Needs NOVA_LEAD.
@@ -4634,6 +4654,7 @@ app.router.add_get("/beta/energy", beta_energy_page)
 app.router.add_get("/beta/energy-own", beta_energy_own_page)
 app.router.add_get("/beta/energy4", beta_energy4_page)
 app.router.add_get("/beta/energy5", beta_energy5_page)
+app.router.add_get("/beta/energy6", beta_energy6_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)

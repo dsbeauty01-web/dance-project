@@ -1,0 +1,950 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Nova - Energy Dance</title>
+<script>window.__F4_FLAGS = { live2: true };   /* shared/nova-bridge.js: no extra playout delay on her live voice (as beta/energy-own.html) */</script>
+<script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script><!-- same line as beta/freeze4.html -->
+<!-- NOVA ENERGY DANCE v6 "ON DITTO" (2026-12-12). Plan approved by Refael ("ok approve go"): /home/claude/work/nova-ditto-plan.html.
+     Build doc + every value: docs/NOVA-ENERGY-DANCE-v6-2026-12-12.md. Base = beta/energy4.html (v4, pod proof PASS) + from v5
+     (branch nova-v5-game): her purple-studio chest-up Ditto body (tools/pod/assets/nova_v5_talk_close_1080.mp4), the studio plate,
+     the SoulX face still of the same studio, NAME SAFETY on the brain (leadSay name/noname).
+     ONE ROOM: the purple neon studio for every picture (idle body = the same Ditto body file, the live Ditto lips, the SoulX face, the
+     dance video). Split screen fixed start to end: Nova 60 % left, the child 40 % right (portrait: 50/50). ONE live voice: OpenAI
+     Realtime shimmer; fixed lines (audio/energy6, tools/energy6_voice.py) are the same shimmer, played THROUGH her Ditto lips.
+     Screens: 1 start · 2 camera check · 3 hello (live greeting, name) · 4 name (gold letters) · 5 explain (the ENERGY bar slides in) ·
+     6 the gold bar (no demo; real nose-under-bar 0.2 s; 8 s "Lower, lower!" + the bar slides up; 16 s "Woo! Let's dance!"; close mode =
+     the bar at the shoulders, "Duck under it!") · 7 Ready? (yes / READY = "Yesss! Let's go!") · 3-2-1 (lights dim, her picture zooms
+     into the dance video) · dance (energy bar = score, FIRE, cards, joint glow, sparks; at most 5 SoulX face moments, 3-4 s, one per
+     20 s, never over a card; the music ducks under her) · confetti -> back to her body (0.5 s) · goodbye (live, true facts) · result.
+     ?live=0 = offline test with the in-page stand-in (yellow TEST tag). -->
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{ --purple:#7b4dff; --night:#160a33; --gold:#ffc83d; --gold2:#fff1b8; --flame:#ff8a1f; --pink:#ff7ad9; --cyan:#7df0ff; --ink:#fff;
+  --disp:'Baloo 2',Nunito,system-ui,sans-serif; --body:Nunito,system-ui,sans-serif; --xf:300ms }
+*{box-sizing:border-box} html,body{margin:0;height:100%;overflow:hidden;background:var(--night);color:var(--ink);font-family:var(--body)}
+button{font-family:var(--disp);cursor:pointer;border:0}
+#banner{position:fixed;left:0;right:0;top:0;z-index:99;background:#c4002b;color:#fff;font:800 18px var(--body);padding:10px 16px;display:none}
+#soundFix{display:none;margin-left:14px;background:#fff;color:#c4002b;font:800 18px var(--body);padding:6px 16px;border-radius:999px}
+#testTag{position:fixed;left:8px;bottom:8px;z-index:98;background:#ffe600;color:#000;font:800 12px var(--body);padding:3px 8px;border-radius:6px;pointer-events:none}
+
+/* ── THE STAGE: two fixed panels (CSS only - nothing in the game ever changes their size or place) ── */
+#stage{position:fixed;inset:0;display:flex;flex-direction:row}
+#novaPanel{position:relative;flex:0 0 60%;min-width:0;min-height:0;overflow:hidden;background:#2a1450;container-type:size}
+#kidPanel{position:relative;flex:0 0 40%;min-width:0;min-height:0;overflow:hidden;background:#12062b;border-left:4px solid rgba(255,200,61,.55)}
+@media (max-aspect-ratio: 1/1){ #stage{flex-direction:column} #novaPanel,#kidPanel{flex-basis:50%} #kidPanel{border-left:0;border-top:4px solid rgba(255,200,61,.55)} }
+
+/* Nova's panel (v6): ONE room. Behind her chest-up body = the studio plate built from the same clip's wall (v5 media/energy5/
+   studio_plate_close.jpg) - never a blurred copy of her, never black bars. Her idle body (#novaIdle = the Ditto body file itself) and her
+   LIVE Ditto lips (#novaWide) have the SAME framing: full panel height, centred, soft side + top edges, so idle -> live is no cut.
+   Face on screen = 532 px x panel height / 1920 (lipcheck: 455 px at 1536x770 cover; 213 px at this contain framing; >= 200 law). */
+#plate{position:absolute;top:0;left:50%;height:100%;width:auto;max-width:none;translate:-50% 0;pointer-events:none}
+#novaPanel::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 8vmin rgba(22,10,51,.55)}
+#novaPanel video.body{position:absolute;bottom:0;left:50%;height:100%;width:auto;max-width:none;translate:-50% 0;opacity:0;transform-origin:50% 30%;
+  transition:opacity var(--xf) ease-in-out,scale .3s ease-out,filter .4s;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 4%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 4%);mask-composite:intersect}
+#nova{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity var(--xf) ease-in-out,scale .5s cubic-bezier(.3,0,.2,1),filter .4s}
+#novaPanel[data-show=idle] #novaIdle, #novaPanel[data-show=wide] #novaWide, #novaPanel[data-show=dance] #nova{opacity:1}
+/* listening: she leans in (skill nova-smart-reactions: scale 1.045, a little brighter) */
+#novaPanel.listening video.body{scale:1.045;filter:brightness(1.06)}
+/* THE TRANSITIONS (plan): talk -> game = the studio lights dim, her picture zooms INTO the dance video on the first beat; game -> talk =
+   confetti, then back to her chest-up body in 0.5 s (--xf is set to 500 ms for that one crossfade) */
+#dim{position:absolute;inset:0;z-index:4;pointer-events:none;background:radial-gradient(70% 60% at 50% 40%,rgba(22,10,51,.15),rgba(10,4,26,.82));opacity:0;transition:opacity .6s}
+#novaPanel.dim #dim{opacity:1}
+#novaPanel.zoom video.body{scale:1.35;opacity:0;filter:blur(3px);transition:opacity .45s ease-in,scale .45s cubic-bezier(.5,0,.8,.4),filter .45s}
+#novaPanel.zoom #nova{scale:1.18}
+#novaPanel.zoomIn #nova{scale:1;transition:opacity .45s ease-out,scale .5s cubic-bezier(.2,.8,.2,1)}
+/* SoulX face moments in the dance: her live face fades in at the TOP CORNER of her side, soft edges, no round frame. Box = 46 % face
+   (landmarks 10->152 on tools/pod/assets/nova_v5_halfbody_face_ref.png = 0.456 of the square) -> box >= 440 px for a >= 200 px face. */
+#face{position:absolute;z-index:6;left:1.5%;top:1.5%;width:clamp(180px,min(60cqh,50cqw),480px);aspect-ratio:1;opacity:0;scale:.92;transform-origin:0 0;pointer-events:none;
+  transition:opacity .35s ease-out,scale .35s cubic-bezier(.2,1.3,.4,1);
+  -webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
+#face.on{opacity:1;scale:1}
+#face video,#face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#faceCap{position:absolute;z-index:7;left:2%;font:800 clamp(16px,2.6vh,30px) var(--disp);color:var(--gold2);text-shadow:0 2px 0 #3a1d7a,0 0 14px rgba(0,0,0,.6);opacity:0;transition:opacity .3s;pointer-events:none}
+#faceCap.on{opacity:1}
+/* MAGIC: the child's name in gold letters with sparkles at the top of the child's camera */
+#nameTag{position:absolute;left:50%;top:3%;translate:-50% 0;z-index:7;font:800 clamp(30px,7vh,84px)/1 var(--disp);letter-spacing:.06em;white-space:nowrap;pointer-events:none;
+  background:linear-gradient(180deg,#fff6c9 0%,var(--gold) 45%,#e88a00 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 0 #6b2fd6) drop-shadow(0 0 18px rgba(255,200,61,.8));opacity:0;transform:scale(.4)}
+#nameTag.on{animation:nameIn .9s cubic-bezier(.2,1.5,.4,1) forwards}
+#nameTag .sp{position:absolute;font-size:.5em;-webkit-text-fill-color:#fff6c9;animation:twinkle 1.2s ease-in-out infinite}
+@keyframes nameIn{0%{opacity:0;transform:scale(.4) rotate(-6deg)}60%{opacity:1;transform:scale(1.12) rotate(2deg)}100%{opacity:1;transform:scale(1)}}
+@keyframes twinkle{50%{opacity:.2;scale:.6}}
+/* confetti (game -> talk) over the whole stage */
+#confetti{position:fixed;inset:0;z-index:17;pointer-events:none;width:100%;height:100%}
+#novaState{position:absolute;left:50%;bottom:3%;translate:-50% 0;z-index:6;display:none;font:800 clamp(13px,1.5vw,20px) var(--disp);color:#fff;background:rgba(58,29,122,.9);
+  padding:.15em .8em;border-radius:999px;box-shadow:0 0 0 3px rgba(255,200,61,.7);white-space:nowrap;pointer-events:none}
+#novaState.on{display:block} #novaState.listen{background:var(--gold);color:#3a1d7a} #novaState.talk{background:var(--pink);color:#3a1d7a}
+#wideNote{position:absolute;left:6%;right:6%;top:4%;z-index:7;display:none;text-align:center;font:800 clamp(12px,1.3vw,16px) var(--body);color:#3a1d00;background:#ffb547;padding:6px 10px;border-radius:12px}
+#wideNote.on{display:block}
+#herCap{position:absolute;left:5%;right:5%;bottom:10%;z-index:6;text-align:center;font:800 clamp(14px,1.8vw,24px)/1.2 var(--disp);color:#fff;text-shadow:0 2px 0 #3a1d7a,0 0 14px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .2s}
+#herCap.on{opacity:1}
+/* the dance HUD inside her panel: the energy bar along the bottom (the score), the small move card at the top, the 3-2-1 */
+#meter{position:absolute;z-index:5;left:4%;right:4%;bottom:3.5%;height:clamp(26px,7%,64px);border-radius:999px;background:linear-gradient(#2a1268,#12062b);
+  box-shadow:inset 0 0 0 4px rgba(255,255,255,.25),0 0 24px rgba(0,0,0,.5);display:none;transition:transform .08s ease-out}
+#meter.on{display:block} #meter.beat{transform:scaleY(1.12)}
+/* MAGIC (explain): the bar slides in under her from below and fills a little with a whoosh while she says "ENERGY bar" */
+#meter.slide{display:block;animation:meterIn .7s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes meterIn{0%{translate:0 180%;opacity:0}100%{translate:0 0;opacity:1}}
+#meterClip{position:absolute;inset:0;border-radius:999px;overflow:hidden}
+#meterFill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--flame),var(--gold) 60%,var(--gold2));box-shadow:0 0 24px var(--gold);transition:width .12s linear}
+#meterLbl{position:absolute;left:3%;top:50%;translate:0 -50%;font:800 clamp(13px,2.2vh,28px) var(--disp);color:#fff;letter-spacing:.08em;text-shadow:0 2px 0 #3a1d7a}
+#meterFlame{position:absolute;top:50%;translate:-50% -62%;font-size:clamp(30px,7vh,80px);display:none;animation:flick .25s steps(2) infinite}
+#meter .tick{position:absolute;top:12%;bottom:12%;width:4px;border-radius:2px;background:rgba(255,255,255,.45)}
+#meter.paused #meterFill{filter:saturate(.4) brightness(.8)}
+body.fire #meterFlame{display:block}
+body.fire #meter{box-shadow:inset 0 0 0 4px var(--gold2),0 0 40px var(--flame),0 0 90px rgba(255,138,31,.7)}
+@keyframes flick{50%{scale:1.12}}
+#card{position:absolute;z-index:6;left:50%;top:3.5%;translate:-50% 0;display:flex;align-items:center;gap:.4em;font:800 clamp(18px,3.4vh,40px)/1 var(--disp);color:#fff;
+  padding:.25em .8em .2em;border-radius:18px;background:linear-gradient(135deg,rgba(123,77,255,.95),rgba(58,29,122,.95));border:4px solid var(--gold);
+  box-shadow:0 0 30px rgba(255,200,61,.5);opacity:0;transform:translateY(-30%) scale(.8);transition:transform .3s cubic-bezier(.2,1.2,.4,1),opacity .25s;white-space:nowrap}
+#card.in{opacity:1;transform:none} #card.now{animation:nowFlash .5s ease-out}
+#card .pict{width:1.4em;height:1.4em} #card .lbl{display:block;font-size:.42em;color:var(--gold2);letter-spacing:.1em}
+@keyframes nowFlash{30%{transform:scale(1.15);filter:brightness(1.8)}}
+#count{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;pointer-events:none;font:800 min(30vh,22vw)/1 var(--disp);color:var(--gold);text-shadow:0 0 60px var(--flame),0 10px 0 #3a1d7a}
+#count.on{display:flex} #count span{animation:countHit .7s cubic-bezier(.2,1.5,.4,1) forwards} #count.go span{color:var(--gold2);font-size:.55em;animation:countGo 1.1s cubic-bezier(.2,1.5,.4,1) forwards}
+@keyframes countHit{0%{opacity:0;transform:scale(1.9)}15%{opacity:1;transform:scale(.92)}30%{transform:scale(1.05)}75%{opacity:1}100%{opacity:.15;transform:scale(.96)}}
+@keyframes countGo{0%{opacity:0;transform:scale(.4) rotate(-6deg)}20%{opacity:1;transform:scale(1.2) rotate(3deg)}45%{transform:scale(1)}85%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
+#pulse{position:fixed;inset:0;z-index:2;pointer-events:none;box-shadow:inset 0 0 12vw rgba(255,138,31,0);transition:box-shadow .18s}
+body.fire #pulse{box-shadow:inset 0 0 9vw rgba(255,138,31,.35)} body.fire #pulse.beat{box-shadow:inset 0 0 14vw rgba(255,138,31,.85)}
+
+/* the child's panel: the camera (cover, mirrored) + the joint glow + the light engine (gold bar) + the words */
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#camFx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#kidPanel .nova-lights{z-index:3}
+#kidPanel{box-shadow:inset 0 0 0 0 rgba(255,200,61,0);transition:box-shadow .3s}
+body.dancing #kidPanel{box-shadow:inset 0 0 calc(10px + 40px*var(--lvl,0)) rgba(255,200,61,calc(.15 + .5*var(--lvl,0)))}
+body.fire #kidPanel{box-shadow:inset 0 0 70px rgba(255,138,31,.9)}
+#camSpin{position:absolute;inset:0;z-index:5;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(22,10,51,.85);font:800 clamp(16px,2vw,26px) var(--disp);color:var(--gold);text-align:center;padding:10px}
+#camSpin.on{display:flex}
+.bar{width:70%;height:12px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
+.bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,var(--gold),var(--flame));animation:slide 1.1s ease-in-out infinite}
+@keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+#checkUi{position:absolute;inset:0;z-index:4;pointer-events:none;display:none}
+#checkUi.on{display:block}
+#outline{position:absolute;left:50%;top:5%;height:84%;translate:-50% 0;filter:drop-shadow(0 0 12px var(--c,#b49bff));opacity:.85}
+#checkWord{position:absolute;left:0;right:0;bottom:14%;text-align:center;font:800 clamp(24px,4.6vh,60px) var(--disp);color:var(--gold);text-shadow:0 0 20px rgba(0,0,0,.6),0 4px 0 #3a1d7a}
+#parts{position:absolute;left:50%;bottom:3%;translate:-50% 0;display:flex;gap:5px;flex-wrap:nowrap}
+#parts span{font:800 clamp(10px,1.6vh,18px) var(--disp);padding:4px 9px;border-radius:999px;background:rgba(20,8,50,.75);color:#cbb8ff;border:2px solid rgba(203,184,255,.4);white-space:nowrap}
+#parts span.on{background:var(--gold);color:#3a1d7a;border-color:#fff} #parts span.bonus.on{background:var(--flame)}
+#holdRing{position:absolute;right:5%;top:5%;width:12vmin;height:12vmin;border-radius:50%;background:conic-gradient(var(--gold) calc(var(--p,0)*1%),rgba(255,255,255,.15) 0);display:none}
+#holdRing::after{content:'';position:absolute;inset:14%;border-radius:50%;background:rgba(22,10,51,.85)}
+#kidHint{position:absolute;left:50%;top:4%;translate:-50% 0;z-index:6;display:none;font:800 clamp(16px,2.8vh,34px) var(--disp);color:#3a1d7a;background:var(--gold);padding:.12em .8em;border-radius:999px;white-space:nowrap;box-shadow:0 0 20px rgba(255,200,61,.6)}
+#kidHint.on{display:block}
+#you{position:absolute;left:50%;bottom:16%;translate:-50% 0;z-index:7;max-width:88%;text-align:center;font:700 clamp(14px,2.2vh,22px)/1.25 var(--body);color:var(--cyan);background:rgba(8,20,34,.8);
+  border:2px solid rgba(125,240,255,.55);padding:6px 14px;border-radius:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+#you.on{opacity:1}
+#readyBtn{position:absolute;left:50%;bottom:7%;translate:-50% 0;z-index:8;display:none;font:800 clamp(28px,6vh,64px) var(--disp);padding:.15em 1.2em;border-radius:999px;
+  background:radial-gradient(circle at 35% 30%,#ffe27a,var(--gold) 45%,#ff9f1c);color:#3a1d7a;box-shadow:0 0 0 8px rgba(255,200,61,.3),0 0 50px rgba(255,200,61,.7);animation:breathe 1.2s ease-in-out infinite}
+#readyBtn.on{display:block}
+@keyframes breathe{50%{scale:1.06}}
+#got{position:absolute;left:50%;top:42%;translate:-50% -50%;z-index:9;display:none;font:800 clamp(40px,9vh,110px)/1 var(--disp);color:var(--gold2);text-shadow:0 0 40px var(--gold),0 0 90px var(--flame),0 8px 0 #b34700;white-space:nowrap;pointer-events:none}
+#got.on{display:block;animation:countGo 1.3s cubic-bezier(.2,1.5,.4,1) forwards}
+#pop,#fireWord{position:absolute;left:50%;top:38%;width:0;display:flex;justify-content:center;white-space:nowrap;pointer-events:none;z-index:8}
+#fireWord{font:800 clamp(50px,11vh,140px)/1 var(--disp);color:var(--gold2);text-shadow:0 0 40px var(--flame),0 0 90px var(--flame),0 8px 0 #b34700;display:none}
+#fireWord span{display:block;translate:0 -50%}
+body.fire #fireWord{display:flex} body.fire #fireWord span{animation:popWord 2.6s ease-out forwards}
+@keyframes popWord{0%{opacity:0;transform:scale(.4) rotate(-8deg)}25%{opacity:1;transform:scale(1.15) rotate(4deg)}70%{opacity:1;transform:scale(1)}100%{opacity:0;transform:translateY(-4vh)}}
+#lost{position:absolute;left:50%;bottom:8%;translate:-50% 0;z-index:8;font:800 clamp(18px,2.6vh,32px) var(--disp);background:var(--flame);color:#fff;padding:6px 20px;border-radius:999px;display:none}
+#lost.on{display:block}
+
+/* START (screen 1) lives in the child's panel: "the camera starts here" - Nova stands in her panel already */
+#startUi{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:1vh;padding:2vh 2vw;
+  background:radial-gradient(120% 90% at 50% 20%,#5a2fd0 0%,#2a1268 55%,#12062b 100%);text-align:center}
+#startUi.off{display:none}
+#title{font:800 clamp(28px,6.2vh,72px)/.9 var(--disp);color:var(--gold);text-shadow:0 0 30px rgba(255,200,61,.55),0 5px 0 #6b2fd6}
+#title small{display:block;font-size:.42em;color:#fff;text-shadow:none;letter-spacing:.08em}
+#camHere{font:800 clamp(13px,2vh,20px) var(--body);opacity:.85;border:3px dashed rgba(255,255,255,.4);border-radius:16px;padding:.6em 1em}
+#setup{display:flex;align-items:center;gap:.6em;font:800 clamp(11px,1.8vh,17px)/1.3 var(--body);text-align:left}
+#setup svg{width:clamp(90px,22vh,200px);height:auto;flex:none}
+#setup ol{margin:0;padding-left:1.2em}
+@media (max-height:620px){ #setup svg{display:none} }
+#consent{display:flex;gap:8px;align-items:flex-start;font:700 clamp(11px,1.6vh,14px)/1.3 var(--body);background:rgba(0,0,0,.25);padding:8px 12px;border-radius:12px;border:3px solid rgba(255,200,61,.55);cursor:pointer;text-align:left;max-width:96%}
+#consent input{width:26px;height:26px;flex:none;accent-color:var(--gold);margin:0}
+#consent a{color:var(--gold2)}
+#play{width:clamp(110px,22vh,240px);height:clamp(110px,22vh,240px);border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe27a,var(--gold) 45%,#ff9f1c);
+  color:#3a1d7a;font-size:clamp(24px,4.6vh,52px);font-weight:800;box-shadow:0 0 0 10px rgba(255,200,61,.25),0 0 60px rgba(255,200,61,.6)}
+#play[disabled]{filter:saturate(.35) brightness(.8);box-shadow:none;font-size:clamp(16px,2.6vh,26px)}
+#play:not([disabled]){animation:breathe 1.6s ease-in-out infinite}
+#loadBar{width:70%;height:10px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden}
+#loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--flame));transition:width .2s}
+#loadTxt{font:700 13px var(--body);opacity:.85;margin-top:-.6vh}
+/* phones (the child's panel = the lower half): one-line title, no setup picture, smaller Play - everything fits in 50 % of the height */
+@media (max-aspect-ratio: 1/1){ #startUi{justify-content:space-around;padding:1vh 4vw;gap:.6vh} #title{font-size:min(8.4vw,4.4vh);white-space:nowrap} #title small{display:inline;font-size:.5em;margin-left:.4em}
+  #setup{display:none} #camHere{padding:.3em .8em} #play{width:clamp(80px,12vh,150px);height:clamp(80px,12vh,150px)} #loadTxt{margin-top:0} }
+/* camera waiting (v3): over the child's panel */
+#camWait{position:absolute;inset:0;z-index:11;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2vh;text-align:center;background:radial-gradient(120% 90% at 50% 30%,#5a2fd0 0%,#2a1268 55%,#12062b 100%);padding:2vw}
+#camWait.on{display:flex}
+#camWait .ico{font-size:clamp(50px,9vh,100px);animation:breathe 1.2s ease-in-out infinite}
+#camWait h2{font:800 clamp(24px,4.4vh,52px) var(--disp);color:var(--gold);margin:0}
+#camWait p{font:700 clamp(14px,2vh,22px) var(--body);margin:0;opacity:.9}
+/* RESULT (screen 9) covers the child's panel only (Freeze v4 medal screen: her half stays uncovered) */
+#result{position:absolute;inset:0;z-index:12;display:none;flex-direction:column;align-items:center;justify-content:center;gap:2.5vh;text-align:center;background:radial-gradient(120% 90% at 50% 20%,#5a2fd0 0%,#2a1268 55%,#12062b 100%);padding:2vw}
+#result.on{display:flex}
+#resStars{display:flex;gap:1.5vmin}
+.star{position:relative;width:min(13vh,9vw);height:min(13vh,9vw)} .star svg{position:absolute;inset:0;width:100%;height:100%}
+@media (max-aspect-ratio: 1/1){ .star{width:11vh;height:11vh} }
+.star .fill{clip-path:inset(calc(100% - var(--p,0)*100%) 0 0 0);transition:clip-path .3s}
+.star.done{animation:starPop .6s cubic-bezier(.2,1.6,.4,1)} @keyframes starPop{0%{scale:.7}60%{scale:1.2}100%{scale:1}}
+#resLine{font:800 clamp(24px,4.6vh,56px) var(--disp);color:var(--gold)}
+#resFacts{display:flex;gap:1vmin;flex-wrap:wrap;justify-content:center}
+#resFacts span{font:800 clamp(16px,2.6vh,28px) var(--disp);background:rgba(255,255,255,.12);padding:6px 18px;border-radius:999px}
+.big{font:800 clamp(18px,3vh,26px) var(--disp);padding:12px 30px;border-radius:999px;background:var(--gold);color:#3a1d7a;margin:6px}
+.big.alt{background:rgba(255,255,255,.14);color:#fff}
+/* full-screen overlays: the grown-up card, pause, camera denied */
+#okOv,#pauseOv,#denied{position:fixed;inset:0;z-index:60;background:rgba(18,6,43,.8);display:none;align-items:center;justify-content:center;flex-direction:column;gap:2vh;text-align:center;padding:4vw}
+#okOv.on,#pauseOv.on,#denied.on{display:flex}
+.card2{max-width:min(620px,92vw);background:linear-gradient(160deg,#5a2fd0,#2a1268);border:4px solid var(--gold);border-radius:28px;padding:24px 28px;box-shadow:0 20px 80px rgba(0,0,0,.6)}
+.card2 h2,#pauseOv h1,#denied h1{font:800 clamp(26px,3.6vw,46px) var(--disp);color:var(--gold);margin:0 0 8px}
+.card2 p,#denied p{font:700 clamp(15px,1.6vw,20px)/1.45 var(--body);margin:0 0 14px} .card2 a{color:var(--gold2)}
+#pauseOv{cursor:pointer} #pauseOv .big{font-size:clamp(24px,3.4vw,44px);padding:16px 44px;animation:breathe 1.4s ease-in-out infinite}
+#ctl{display:none} #ctl.on{display:block}
+#ctl button{position:fixed;z-index:30;top:10px;width:44px;height:44px;border-radius:50%;background:rgba(22,10,51,.6);color:#fff;font-size:18px;border:2px solid rgba(255,255,255,.45)}
+#bPause{left:10px} #bQuit{right:10px}
+#flash{position:fixed;inset:0;z-index:18;pointer-events:none;background:radial-gradient(circle at 50% 45%,rgba(255,241,184,.85),rgba(255,200,61,.35) 40%,transparent 70%);opacity:0}
+#flash.on{animation:flashOut .8s ease-out} @keyframes flashOut{0%{opacity:1}100%{opacity:0}}
+</style>
+</head>
+<body>
+<div id="banner"><span id="bannerTxt"></span><button id="soundFix">Tap to start the sound</button></div>
+<div id="stage">
+  <section id="novaPanel" data-show="idle">
+    <img id="plate" alt="" src="../media/energy5/studio_plate_close.jpg">
+    <video id="novaIdle" class="body" playsinline muted loop></video>
+    <video id="novaWide" class="body" playsinline muted autoplay></video>
+    <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
+    <div id="dim"></div>
+    <div id="face"><video id="faceV" playsinline muted autoplay></video></div><div id="faceCap"></div>
+    <div id="card"></div><div id="count"></div>
+    <div id="meter"><div id="meterClip"><div id="meterFill"></div></div><div id="meterLbl">ENERGY</div><div id="meterFlame">🔥</div></div>
+    <div id="herCap"></div><div id="novaState"></div><div id="wideNote">Nova is reconnecting…</div>
+  </section>
+  <section id="kidPanel">
+    <video id="cam" playsinline muted></video><canvas id="camFx"></canvas>
+    <div id="checkUi">
+      <svg id="outline" viewBox="0 0 200 460" aria-hidden="true"><path fill="none" stroke="var(--c,#b49bff)" stroke-width="5" stroke-dasharray="14 10"
+        d="M100 20 a30 34 0 1 1 -0.1 0 M70 92 q30 -12 60 0 l40 20 q10 6 8 18 l-14 90 h-14 l8 -80 l-16 -6 v120 l10 150 h-30 l-12 -130 l-12 130 h-30 l10 -150 v-120 l-16 6 l8 80 h-14 l-14 -90 q-2 -12 8 -18 z"/></svg>
+      <div id="checkWord"></div><div id="holdRing"></div>
+      <div id="parts"><span data-p="head">Head</span><span data-p="shoulders">Shoulders</span><span data-p="hips">Hips</span><span data-p="knees">Knees</span><span data-p="ankles" class="bonus">Feet ⭐</span></div>
+    </div>
+    <div id="kidHint"></div><div id="you"></div><div id="nameTag"></div><button id="readyBtn">READY!</button>
+    <div id="got">GOT IT!</div><div id="fireWord"><span>FIRE!</span></div><div id="lost">Step back! ⬅</div>
+    <div id="camSpin">📷 Getting the camera ready...<div class="bar"><i></i></div></div>
+    <div id="startUi">
+      <div id="title">ENERGY DANCE<small>with Nova</small></div>
+      <div id="setup">
+        <svg viewBox="0 0 400 220" aria-label="Laptop on a chair, screen upright, stand two big steps back">
+          <defs><linearGradient id="cone" x1="0" x2="1"><stop offset="0" stop-color="#ffc83d" stop-opacity=".55"/><stop offset="1" stop-color="#ffc83d" stop-opacity=".05"/></linearGradient></defs>
+          <rect x="0" y="198" width="400" height="4" rx="2" fill="#b49bff"/>
+          <rect x="30" y="128" width="70" height="10" rx="4" fill="#cbb8ff"/><rect x="34" y="138" width="8" height="60" fill="#cbb8ff"/><rect x="88" y="138" width="8" height="60" fill="#cbb8ff"/><rect x="30" y="70" width="8" height="66" rx="3" fill="#cbb8ff"/>
+          <rect x="44" y="122" width="52" height="6" rx="2" fill="#fff"/><rect x="88" y="78" width="6" height="46" rx="2" fill="#fff"/><circle cx="91" cy="84" r="3" fill="#ffc83d"/>
+          <polygon points="93,84 330,20 330,190" fill="url(#cone)"/>
+          <g fill="#ffc83d"><ellipse cx="170" cy="205" rx="11" ry="5"/><ellipse cx="230" cy="211" rx="11" ry="5"/></g>
+          <g fill="#ff7ad9"><circle cx="315" cy="62" r="15"/><rect x="301" y="80" width="28" height="56" rx="12"/><rect x="303" y="134" width="10" height="58" rx="5"/><rect x="317" y="134" width="10" height="58" rx="5"/></g>
+        </svg>
+        <ol><li>Laptop on a chair</li><li>Screen upright</li><li>2 big steps back</li></ol>
+      </div>
+      <div id="camHere">📷 Your camera starts here</div>
+      <label id="consent"><input type="checkbox" id="ok"><span><b>Grown-up:</b> Nova uses the camera and microphone to see and hear the dance. Nothing is recorded. <a href="../privacy.html" target="_blank">Privacy</a>.</span></label>
+      <button id="play" disabled>LOADING</button>
+      <div id="loadBar"><i></i></div><div id="loadTxt">Getting ready...</div>
+    </div>
+    <div id="camWait"><div class="ico">📷</div><h2 id="camWaitH">Getting the camera ready...</h2><p id="camWaitP">If your browser asks, tap <b>Allow</b>.</p><div class="bar"><i></i></div></div>
+    <div id="result"><div id="resStars"></div><div id="resLine"></div><div id="resFacts"></div><div><button class="big" id="again">Play again</button><button class="big alt" id="home2">Home</button></div></div>
+  </section>
+</div>
+<div id="pulse"></div><div id="flash"></div><canvas id="confetti"></canvas>
+<div id="okOv"><div class="card2"><h2>Hi grown-up! 👋</h2><p>Nova uses the <b>camera and microphone</b> to see and hear your child dance.<br>Nothing is recorded. <a href="../privacy.html" target="_blank">Privacy</a></p>
+  <button class="big" id="okGo">✓ OK - let's dance!</button><button class="big alt" id="okNo">Not now</button></div></div>
+<div id="denied"><h1>Nova needs the camera to see you dance</h1><p>Tap the camera icon in the address bar, choose <b>Allow</b>, then tap <b>Try again</b>.<br><span id="deniedWhy" style="opacity:.6;font-size:15px"></span></p>
+  <div><button class="big" id="retry">Try again</button><button class="big alt" id="home1">Home</button></div></div>
+<div id="ctl"><button id="bPause" title="Pause">⏸</button><button id="bQuit" title="Quit">✕</button></div>
+<div id="pauseOv"><h1 id="pauseH">Taking a break!</h1><button class="big" id="resume">▶ Tap to keep dancing!</button><button class="big alt" id="quit2" style="font-size:20px;animation:none">Exit</button></div>
+
+<script type="module">
+import { BC, createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createReactions, createEnergy, createArmEnergy, bodyOf, SONG, SC, CLOSE, MV, FPS_RELAX, beatS, CUE } from './lib/energy2-game.js';
+import { createPose } from './lib/energy2-source.js';
+import { standingBar, closeBar, createLowBeat, LOW } from './lib/low-beat.js';
+import { catchName } from './lib/name-catch.js';
+import { createLights } from '../shared/nova-lights.js';
+import { sessionLog } from '../shared/session-log.js';
+import { attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, novaFact, holdMicFor, pageLog, onHerAudio, micState, herCurtain, releaseMicHold, sayBy } from '../shared/nova-bridge.js';
+
+const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), BASE = '../';
+const T0 = performance.now(), LOG = []; window.__e2 = { LOG, screen: 'start', T0 };
+const SL = window.__e2.SL = sessionLog('energy6');
+const LIVE = Q.get('live') !== '0';
+function log(kind, detail = ''){ const e = { t: +((performance.now() - T0) / 1000).toFixed(2), kind, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) }; LOG.push(e); SL.push(e); console.log(`[E6] ${e.t} ${kind} ${e.detail}`); }
+log('page', { w: innerWidth, h: innerHeight, dpr: devicePixelRatio || 1, ua: navigator.userAgent, sid: SL.sid, live: LIVE });
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+if (!LIVE || Q.get('replay')){ const t = document.createElement('div'); t.id = 'testTag'; t.textContent = 'TEST' + (LIVE ? '' : ': no live brain (stand-in)') + (Q.get('replay') ? ' · recorded child ' + Q.get('replay') : ''); document.body.appendChild(t); }
+function fatal(msg){ $('bannerTxt').textContent = '⚠ ' + msg; $('banner').style.display = 'block'; $('play').disabled = true; log('FATAL', msg); }
+function soundBanner(msg){ $('bannerTxt').textContent = '🔇 ' + msg; $('soundFix').style.display = 'inline-block'; $('banner').style.display = 'block'; }
+function soundBannerOff(){ if ($('soundFix').style.display === 'inline-block'){ $('banner').style.display = 'none'; $('soundFix').style.display = 'none'; } }
+/* the screen number (1 start ... 9 result) - for the log and the proof's contact sheet; the layout never changes with it */
+function screen(id){ window.__e2.screen = id; log('screen', id); }
+
+/* ── NOVA'S PANEL: one of three pictures, 300 ms crossfade (CSS --xf). Panels never move. ── */
+const PIC = { idle: $('novaIdle'), wide: $('novaWide'), dance: $('nova') };
+function novaShow(which, why = ''){ const p = $('novaPanel'); if (p.dataset.show === which) return; p.dataset.show = which; log('nova-show', { which, why }); }
+function drawBg(){}   // v6: no blurred self-copy - the studio plate is a fixed picture behind her (one room)
+/* v6: only the Listening badge is shown (v5 error 9: no Talking / Thinking pills) - the other states are logged only */
+function herState(st){ const b = $('novaState'), on = st === 'listen'; b.className = on ? 'on listen' : ''; b.textContent = on ? '👂 Listening' : ''; }
+let capT = 0; function herCap(text){ if (LIVE) return; const c = $('herCap'); c.textContent = text ? '“' + text + '”' : ''; c.classList.toggle('on', !!text); clearTimeout(capT); if (text) capT = setTimeout(() => c.classList.remove('on'), 3500); }
+
+/* ── PRELOAD (v3 kept: progress, tracker prewarm, blobs - no blurry frames) ── */
+const AC = new (window.AudioContext || window.webkitAudioContext)();
+const ASSETS = { song: 'media/nova-dance-along.mp4', idle: 'media/energy6/nova_idle.mp4', ref: 'media/nova-dance-ref.json' };
+/* tools/energy6_voice.py (shimmer = her live voice): e6_* through her Ditto lips live (pod/rt_lk.py lead-baked), in the air offline;
+   h6_* = the smart listening hums (closed-mouth sounds, in the air at once, skill nova-smart-reactions) */
+const BAKED = ['e6_lower', 'e6_woo', 'e6_go', 'h6_mmhm', 'h6_mmm', 'h6_hmm'];
+const BLOB = {}, BUF = {}; let REF = null, LINES = null, E4L = null, CARDS = [], NOVAF = null, READY = false;
+const pose = createPose({ base: BASE, q: Q, songClock: () => window.__e2.testClock ? window.__e2.testClock.from + (performance.now() - window.__e2.testClock.at) / 1000 : (window.__e2.songT ?? null) });
+let loadShare = { files: 0, tracker: 0 }, loadStep = 'Getting ready';
+function progress(){ const p = Math.round(100 * (0.7 * loadShare.files + 0.3 * loadShare.tracker)); $('loadBar').firstElementChild.style.width = p + '%'; $('loadTxt').textContent = p < 100 ? `${loadStep}... ${p}%` : 'Ready! Tap PLAY'; if (p < 100) $('play').textContent = p + '%'; }
+async function fetchProg(path, onBytes){ const r = await fetch(BASE + path); if (!r.ok) throw new Error(`missing ${path} (HTTP ${r.status})`);
+  const len = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;){ const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; onBytes(got, len); } return new Blob(parts); }
+async function preload(){
+  try {
+    const VOICE = (await (await fetch(BASE + 'audio/energy2/voice.json')).json()).default;          // the body-check + offline lines (shimmer)
+    const lr = await fetch(`${BASE}audio/energy2/${VOICE}/lines.json`); if (!lr.ok) throw new Error('missing audio/energy2/' + VOICE + '/lines.json'); LINES = await lr.json();
+    const el = await fetch(BASE + 'audio/energy6/lines.json'); if (!el.ok) throw new Error('missing audio/energy6/lines.json'); E4L = await el.json();
+    const sizes = {}, got = {}, keys = Object.keys(LINES.lines); let n = 0;
+    const upd = () => { const tot = Object.values(sizes).reduce((a, b) => a + b, 0) || 1, g = Object.values(got).reduce((a, b) => a + b, 0); loadShare.files = 0.9 * Math.min(1, g / tot) + 0.1 * n / (keys.length + BAKED.length); progress(); };
+    const vids = ['song', 'idle'].map(async k => { const b = await fetchProg(ASSETS[k], (g, l) => { got[k] = g; sizes[k] = l || g; upd(); }); BLOB[k] = URL.createObjectURL(b); });
+    const aud = [...keys.map(k => [k, `audio/energy2/${VOICE}/${k}.mp3`]), ...BAKED.map(k => [k, `audio/energy6/${k}.mp3`])].map(async ([k, p]) => {
+      const r = await fetch(BASE + p); if (!r.ok) throw new Error('missing ' + p); BUF[k] = await AC.decodeAudioData(await r.arrayBuffer()); n++; upd(); });
+    const json = (async () => { REF = await (await fetch(BASE + ASSETS.ref)).json(); })();
+    const trk = pose.load((step, p) => { loadShare.tracker = p; if (step === 'warming up') loadStep = 'Warming up the dance camera'; progress(); }, { warm: true });
+    await Promise.all([...vids, ...aud, json, trk]);
+    CARDS = cueSchedule(REF); NOVAF = novaFires(REF);
+    PIC.dance.src = BLOB.song; PIC.idle.src = BLOB.idle; PIC.idle.play().catch(() => {});
+    if (!LIVE) $('face').innerHTML = '<img alt="" src="../media/energy6/nova_face_still.png">';   // offline: the SoulX face still in the box (layout check only)
+    await Promise.all([PIC.dance, PIC.idle].map(v => new Promise(ok => { if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); v.load(); })));
+    PIC.idle.play().catch(() => {});
+    log('preload', { voice: VOICE, cards: CARDS.map(c => c.move + '@' + c.at).join(' '), backend: pose.S.backend, warmMs: pose.S.warmMs ?? null, ms: Math.round(performance.now() - T0) });
+    loadShare = { files: 1, tracker: 1 }; progress(); READY = true; $('play').disabled = false; $('play').textContent = 'PLAY';
+  } catch (e){ fatal('Could not load the game: ' + (e?.message || e)); }
+}
+if (Q.get('consent') === '1') $('ok').checked = true;   // test harness only
+$('ok').addEventListener('change', () => log('consent', $('ok').checked ? 'grown-up OK ticked' : 'unticked'));
+
+/* ── SOUND: one graph (Energy OWN v2 fix 2): the song through its gain + analyser; every start is checked, a refusal = red banner ── */
+const DUCK = 0.55, SOUND_CHECK_S = 2.5, SILENT_DB = -60;    // Energy OWN v2 values (cited there)
+const master = AC.createGain(), meterA = AC.createAnalyser(); meterA.fftSize = 2048; master.connect(meterA).connect(AC.destination);
+const songGain = AC.createGain(), songA = AC.createAnalyser(); songA.fftSize = 2048; songGain.connect(songA); songGain.connect(master);
+let graphOn = false;
+function graph(){ if (graphOn) return; graphOn = true; try { AC.createMediaElementSource(PIC.dance).connect(songGain); log('audio', { graph: 'on' }); } catch (e){ graphOn = 'off'; log('audio-fail', { why: 'graph ' + (e?.message || e) }); } }
+function dbOf(an){ const b = new Float32Array(an.fftSize); an.getFloatTimeDomainData(b); let s = 0; for (const x of b) s += x * x; return +(10 * Math.log10(s / b.length + 1e-12)).toFixed(1); }
+function audioState(){ const v = PIC.dance; return { ctx: AC.state, song: v.paused ? 'paused' : 'playing', t: +v.currentTime.toFixed(2), gain: +songGain.gain.value.toFixed(2), songDb: dbOf(songA), outDb: dbOf(meterA) }; }
+function unlockAudio(){ graph(); const r = AC.resume(); const v = PIC.dance; v.muted = false; const p = v.play(); if (p) p.then(() => v.pause()).catch(e => log('audio', { unlock: 'song', refused: e?.name || String(e) })); return r; }
+async function startSound(v, what){ v.muted = false; v.volume = 1;
+  try { if (AC.state !== 'running') await AC.resume(); await v.play(); }
+  catch (e){ log('audio-fail', { what, why: 'play refused: ' + (e?.name || e), ...audioState() }); soundBanner(`The ${what} could not start (${e?.name || e}).`); return false; }
+  (async () => { const t0 = v.currentTime, a0 = AC.currentTime; let peak = -200; await new Promise(ok => { const w = () => { peak = Math.max(peak, dbOf(songA)); if (AC.currentTime - a0 >= SOUND_CHECK_S) return ok(); requestAnimationFrame(w); }; w(); });
+    const moved = v.currentTime - t0, ok = AC.state === 'running' && moved >= SOUND_CHECK_S * 0.5 && (graphOn !== true || peak > SILENT_DB);
+    log(ok ? 'audio-ok' : 'audio-fail', { what, moved: +moved.toFixed(2), peakDb: +peak.toFixed(1), ...audioState() }); if (!ok) soundBanner(AC.state !== 'running' ? 'The sound is blocked by the browser.' : `No sound from the ${what}.`); })();
+  return true; }
+$('soundFix').onclick = async () => { await AC.resume(); if (window.__e2.screen === '9-dance' && !PAUSED){ try { await PIC.dance.play(); } catch {} } log('audio', { fix: 'tap', after: audioState() }); soundBannerOff(); };
+SL.probe(() => ({ screen: window.__e2.screen, fps: pose.S.fedFps, songT: +(window.__e2.songT ?? 0).toFixed(1), level: G ? +G.score.S.level.toFixed(2) : null, audio: audioState(), show: $('novaPanel').dataset.show, wideFps: wideFps(), w: innerWidth, h: innerHeight }));
+/* a baked line IN THE AIR (body check, offline stand-in): through the master, the song ducked under it */
+let lineSrc = null, lineEndAt = 0;
+function sayLine(key, why = ''){ const b = BUF[key]; if (!b){ fatal('missing voice line ' + key); return 0; }
+  try { lineSrc?.stop(); } catch {}
+  const s = AC.createBufferSource(); s.buffer = b; s.connect(master); s.start(); lineSrc = s; lineEndAt = AC.currentTime + b.duration;
+  if (window.__e2.screen === '9-dance'){ songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); s.onended = () => { if (AC.currentTime >= lineEndAt - 0.05) songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); }; }
+  const text = LINES.lines[key]?.text || E4L.lines[key]?.text; log('say', `${key} "${text}" ${why}`); herCap(text); return b.duration; }
+function tone(freq, dur, type = 'sine', vol = 0.25, when = 0, slide = 0){ const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + when; o.type = type; o.frequency.setValueAtTime(freq, t); if (slide) o.frequency.exponentialRampToValueAtTime(freq * slide, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(master); o.start(t); o.stop(t + dur + 0.02); }
+function noise(dur, vol, f0, f1, when = 0, type = 'bandpass'){ const n = AC.createBuffer(1, Math.ceil(AC.sampleRate * dur), AC.sampleRate), d = n.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(), t = AC.currentTime + when; s.buffer = n; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); s.connect(f).connect(g).connect(master); s.start(t); }
+const SFX = { count(n){ if (n){ tone(150, 0.18, 'sine', 0.55, 0, 0.35); noise(0.12, 0.35, 1800, 900); tone(n === 1 ? 880 : 660, 0.14, 'triangle', 0.18); } else { tone(110, 0.5, 'sine', 0.7, 0, 0.3); noise(0.5, 0.45, 600, 6000); [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 'triangle', 0.14, i * 0.04)); } },
+  tick(streak = 0){ const k = Math.pow(2, Math.min(streak, 12) / 12); tone(660 * k, 0.12, 'square', 0.12, 0, 1.6); tone(1320 * k, 0.18, 'sine', 0.12, 0.05); noise(0.15, 0.12, 5000, 9000, 0.02, 'highpass'); },
+  chime(){ [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.45, 'sine', 0.24, i * 0.08)); },
+  pop(){ tone(220, 0.12, 'sine', 0.5, 0, 2.2); noise(0.08, 0.3, 3000, 8000, 0, 'highpass'); },
+  fire(beats){ noise(2.8, 0.30, 400, 2600); for (let i = 0; i < 26; i++) noise(0.05, 0.12 + 0.1 * Math.random(), 2500, 1200, i * 0.1); for (const w of beats) tone(70, 0.25, 'sine', 0.5, w, 0.5); },
+  card(){ tone(523, 0.08, 'triangle', 0.15); tone(784, 0.12, 'triangle', 0.15, 0.08); } };
+
+/* ── THE CHILD'S PANEL: camera + the Energy Dance 2 joint glow (camFx) + the light engine (shared/nova-lights.js: the gold bar) ── */
+const cam = $('cam'), fx = $('camFx'), fctx = fx.getContext('2d');
+const lights = createLights(fx, { video: cam });
+let lastFrame = null, lastFrameT = 0, glowLevel = 0;
+function camMap(){ const W = fx.clientWidth, H = fx.clientHeight, w = pose.S.w || cam.videoWidth || 640, h = pose.S.h || cam.videoHeight || 480, s = Math.max(W / w, H / h);
+  return { W, H, f: (x, y) => [W - ((W - w * s) / 2 + x * w * s), (H - h * s) / 2 + y * h * s] }; }
+const GLOW = ['nose', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist', 'lHip', 'rHip', 'lKnee', 'rKnee', 'lAnkle', 'rAnkle'];
+const BONES = [['lShoulder', 'rShoulder'], ['lShoulder', 'lElbow'], ['lElbow', 'lWrist'], ['rShoulder', 'rElbow'], ['rElbow', 'rWrist'], ['lShoulder', 'lHip'], ['rShoulder', 'rHip'], ['lHip', 'rHip'], ['lHip', 'lKnee'], ['rHip', 'rKnee'], ['lKnee', 'lAnkle'], ['rKnee', 'rAnkle']];
+const SPARKS = [];
+function drawFx(){
+  const dpr = Math.min(2, devicePixelRatio || 1), W = fx.clientWidth, H = fx.clientHeight;
+  if (fx.width !== Math.round(W * dpr)){ fx.width = Math.round(W * dpr); fx.height = Math.round(H * dpr); }
+  fctx.setTransform(dpr, 0, 0, dpr, 0, 0); fctx.clearRect(0, 0, W, H);
+  const f = lastFrame, M = camMap();
+  if (f && performance.now() / 1000 - lastFrameT < 0.5 && GLOW_ON){
+    const ok = n => f[n] && f[n][2] >= (n.endsWith('Ankle') ? 0.45 : 0.3) && f[n][1] <= 0.99;
+    const ls = ok('lShoulder') && ok('rShoulder') ? Math.hypot(...[0, 1].map(i => (M.f(...f.lShoulder)[i] - M.f(...f.rShoulder)[i]))) : 60;
+    const r = Math.max(8, ls * 0.13), lvl = 0.35 + 0.65 * glowLevel;
+    fctx.globalCompositeOperation = 'lighter'; fctx.lineCap = 'round';
+    for (const [a, b] of BONES) if (ok(a) && ok(b)){ const p = M.f(...f[a]), q = M.f(...f[b]); fctx.strokeStyle = `rgba(255,200,61,${0.22 * lvl})`; fctx.lineWidth = r * 1.1; fctx.beginPath(); fctx.moveTo(...p); fctx.lineTo(...q); fctx.stroke(); }
+    for (const n of GLOW) if (ok(n)){ const [x, y] = M.f(...f[n]); for (const [rr, a] of [[r * 2.6, 0.18], [r * 1.5, 0.35], [r * 0.6, 0.95]]){ const g = fctx.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, `rgba(255,241,184,${a * lvl})`); g.addColorStop(0.5, `rgba(255,200,61,${a * 0.6 * lvl})`); g.addColorStop(1, 'rgba(255,138,31,0)'); fctx.fillStyle = g; fctx.beginPath(); fctx.arc(x, y, rr, 0, 7); fctx.fill(); } }
+  }
+  const now = performance.now() / 1000;
+  for (let i = SPARKS.length - 1; i >= 0; i--){ const s = SPARKS[i], age = now - s.t0; if (age > s.life){ SPARKS.splice(i, 1); continue; }
+    const k = age / s.life; fctx.globalCompositeOperation = 'lighter'; fctx.fillStyle = `hsla(${s.hue},100%,${60 + 20 * (1 - k)}%,${1 - k * k})`; fctx.beginPath(); fctx.arc(s.x + s.vx * age, s.y + s.vy * age + 260 * age * age, s.r * (1 - k * 0.5), 0, 7); fctx.fill(); }
+  fctx.globalCompositeOperation = 'source-over';
+}
+let GLOW_ON = true;
+function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = fx.clientWidth, H = fx.clientHeight, now = performance.now() / 1000;
+  for (let i = 0; i < n; i++){ const a = Math.random() * Math.PI * 2, sp = 120 + Math.random() * 380, g = () => (Math.random() + Math.random() + Math.random() - 1.5);
+    SPARKS.push({ x: (at ? at[0] : W / 2) + g() * 30, y: (at ? at[1] : H * 0.4) + g() * 30, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 200, r: 3 + Math.random() * 5, hue: hues[i % hues.length], life: 0.45 + Math.random() * 0.35, t0: now }); } }
+const toK = f => { if (!f) return null; const k = {}; for (const n of GLOW) if (f[n] && f[n][2] >= 0.3) k[n] = { x: f[n][0], y: f[n][1], vis: f[n][2] }; return k; };
+function hint(text){ const h = $('kidHint'); h.textContent = text || ''; h.classList.toggle('on', !!text); }
+
+/* ── SCREEN 2: THE BODY CHECK (Energy Dance 2, unchanged rules; drawn inside the child's panel) ── */
+let BCK = null, calmE = null, calmArm = null, calmSamples = [], calmUpper = [], baseFrames = [], noseFrames = [], shFrames = [], closeMode = false, checkSaid = { at: -99, key: null, hint: null, since: 0 }, checkDone = null;
+const WORDS = { none: ['STEP IN', '👋'], back: ['STEP BACK', '⬅'], closer: ['COME CLOSER', '➡'], hold: ['HOLD STILL', '✋'], ok: ['I SEE YOU!', '⭐'], close: ['ARMS DANCE!', '🙌'] };
+function startCheck(){ BCK = createBodyCheck(); calmE = createEnergy(); calmArm = createArmEnergy(); calmSamples = []; calmUpper = []; baseFrames = []; noseFrames = []; shFrames = []; closeMode = false; checkSaid = { at: -99, key: null, hint: null, since: 0 };
+  screen('2-check'); $('checkUi').classList.add('on'); herState('watch'); log('check-start'); return new Promise(ok => { checkDone = ok; }); }
+function checkFrame(f, t){
+  const A = (pose.S.h || 480) / (pose.S.w || 640), st = BCK.feed(f, t, A);
+  const e = f ? calmE.feed(f, t, A) : null; if (st.hint === 'hold' && e != null) calmSamples.push(e);
+  const ea = f ? calmArm.feed(f, t, A) : null; if (st.seen.upper && ea != null && calmArm.n > 0){ calmUpper.push(ea); if (calmUpper.length > 90) calmUpper.shift(); }
+  if (f && bodyOf(f, A)){ baseFrames.push(f); if (baseFrames.length > 40) baseFrames.shift(); }
+  if (f && f.nose && f.nose[2] >= LOW.minConf){ noseFrames.push(f); if (noseFrames.length > 40) noseFrames.shift(); }
+  if (f && f.lShoulder?.[2] >= LOW.minConf && f.rShoulder?.[2] >= LOW.minConf){ shFrames.push(f); if (shFrames.length > 40) shFrames.shift(); }   // v6 close mode: the bar under the shoulders
+  const [w, ico] = WORDS[st.hint] || WORDS.none; $('checkWord').innerHTML = `<span>${ico}</span> ${w}`;
+  for (const s of document.querySelectorAll('#parts span')) s.classList.toggle('on', !!st.seen[s.dataset.p]);
+  $('holdRing').style.display = st.hint === 'hold' ? 'block' : 'none'; $('holdRing').style.setProperty('--p', Math.round(st.holdP * 100));
+  $('outline').style.setProperty('--c', st.hint === 'hold' || st.hint === 'ok' ? '#ffc83d' : '#b49bff');
+  if (st.hint !== checkSaid.hint){ checkSaid.hint = st.hint; checkSaid.since = t; }
+  const key = st.hint === 'back' || st.hint === 'none' ? 'bc_step_back' : st.hint === 'closer' ? 'bc_closer' : null, nearClose = !st.pass && st.waitedS > BC.closeAfterS - 3;
+  if (key && !nearClose && t - checkSaid.since >= 0.8 && (checkSaid.key !== key || t - checkSaid.at > 7) && t - checkSaid.at > 3){ sayLine(key, 'body check ' + st.hint); checkSaid.at = t; checkSaid.key = key; }
+  if (!window.__e2.bcLog || t - window.__e2.bcLog > 1){ window.__e2.bcLog = t; log('check', { hint: st.hint, seen: Object.entries(st.seen).filter(([, v]) => v === true).map(([k]) => k).join(','), hold: +st.holdP.toFixed(2), waited: +st.waitedS.toFixed(1), fps: pose.S.fedFps }); }
+  if (st.done && checkDone){ const d = checkDone; checkDone = null; closeMode = st.closeMode; TIMES.checkDone = performance.now();
+    log('check-done', { pass: st.pass, closeMode, waited: +st.waitedS.toFixed(1), calmN: calmSamples.length, msFromPlay: Math.round(performance.now() - TIMES.play) });
+    $('checkWord').innerHTML = closeMode ? '🙌 ARMS DANCE!' : '⭐ I SEE YOU!';
+    setTimeout(() => { $('checkUi').classList.remove('on'); }, 900);
+    const wait = Math.max(0, lineEndAt - AC.currentTime);
+    setTimeout(() => d(), closeMode ? sayLine('bc_close_mode', 'close mode') * 1000 + 300 : wait * 1000 + 300); }
+}
+
+/* ── HER LIVE SIDE: the brain (pod/rt_lk.py, ?intro=page-energy6) + her Ditto body (nova-wide-video, talk phases) + her SoulX face
+   (nova-face video, the dance moments only; FACE_RENDERER=dual - the speak gate 'air' = SoulX, 'engine' = Ditto). Attached at the
+   Play tap, warm by the end of the body check. ── */
+const herV = { on: false, startedAt: 0, endedAt: 0 }; window.__e2.herV = herV;   // read by the pod proof (tools/pod/e4_proof.py): the child answers when her voice is quiet
+const wideTimes = [];
+function wideFps(ms = 1000){ const now = performance.now(); let n = 0; for (let i = wideTimes.length - 1; i >= 0 && now - wideTimes[i] <= ms; i--) n++; return Math.round(n * 1000 / ms); }
+{ const v = PIC.wide; if (v.requestVideoFrameCallback){ const cb = () => { wideTimes.push(performance.now()); if (wideTimes.length > 400) wideTimes.splice(0, 200); v.requestVideoFrameCallback(cb); }; v.requestVideoFrameCallback(cb); } }
+let WIDE = null, FACE = null, leadAcked = null, liveTried = false, NAME_OK = null;
+const DANCE_SCREENS = /^(8-count|9-dance)/;
+/* [CLI-FILL] "flowing" = >= 10 new pictures in the last second (beta/freeze4.html REVEAL.fps); "stopped" = none for 1.5 s */
+const wideLive = () => !!WIDE && wideFps(1000) >= 10;
+async function attachLive(micStream){
+  if (!LIVE){ log('live', 'off (test link ?live=0) - the in-page stand-in answers'); return; }
+  liveTried = true;
+  onHerAudio({ playing: () => { herV.on = true; herV.startedAt = performance.now(); replyMark('voice'); $('novaPanel').classList.remove('listening'); if (!DANCE_SCREENS.test(window.__e2.screen)) herState('talk');   // the dance: no state pill (pod run cnkof0ostihs8w)
+ if (window.__e2.screen === '9-dance'){ songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); faceMoment('voice'); } },
+               ended: () => { herV.on = false; herV.endedAt = performance.now(); if (window.__e2.screen !== '9-dance') herState(LISTENING ? 'listen' : null); else { songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); faceMoment('ended'); } } });
+  addEventListener('nova:lead-name', e => { NAME_OK = e.detail?.path === 'written' ? e.detail.name : null; log('name-check', e.detail); });
+  addEventListener('nova:lead', e => { leadAcked = !!e.detail; log('lead', { on: e.detail }); });
+  addEventListener('nova:kid', e => log('kid', e.detail));
+  setLead(true);
+  try { await attachNova({ intro: 'page-energy6', echoGuard: true, micStream, micMeter: true, fastMic: true,
+    onFace: s => { FACE = s; $('faceV').srcObject = s; if (s) $('faceV').play().catch(() => {}); log('live-face', s ? 'her live SoulX face arrived' : 'her live face gone'); },
+    onWide: s => { WIDE = s; PIC.wide.srcObject = s; if (s) PIC.wide.play().catch(() => {}); log('live-wide', s ? 'her live Ditto body arrived' : 'her live body gone'); } }); }
+  catch (e){ log('live-error', String(e?.message || e)); }
+  routeVoice('engine');                                       // talk phases: her Ditto body; the dance switches to 'air' (SoulX face moments)
+  for (let i = 0; i < 20 && leadAcked == null; i++){ if (bridgeState().ws) leadHello(); await sleep(i < 3 ? 1000 : 2000); }
+  log('live-ready', { bridge: bridgeState(), lead: leadAcked, wideFps: wideFps() });
+  pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight);
+}
+/* her picture in a talking phase: the live body when it flows; if it stops, her idle body + an amber line (never a silent swap) */
+let TALKING_PHASE = false;
+setInterval(() => { if (!TALKING_PHASE || !LIVE || PAUSED) return; const live = wideLive();
+  if (live && $('novaPanel').dataset.show !== 'wide'){ novaShow('wide', 'live picture flows'); $('wideNote').classList.remove('on'); }
+  if (!live && $('novaPanel').dataset.show === 'wide' && performance.now() - (wideTimes[wideTimes.length - 1] || 0) > 1500){ novaShow('idle', 'live picture stopped'); $('wideNote').classList.add('on'); log('wide-lost', { fps: wideFps() }); } }, 200);
+function talkPhase(on){ TALKING_PHASE = on; if (on && (!LIVE || wideLive())) novaShow(LIVE ? 'wide' : 'idle', 'talking phase'); }
+
+/* ── THE OFFLINE STAND-IN (?live=0 only): answers the same calls the brain answers, with written test words, so every screen can be
+   reached headless. Every line it "says" is logged 'standin' and shown as a caption; the TEST tag is on screen. ── */
+const STANDIN = { win: name => `YESSS! So low${name ? ', ' + name : ''}!`, answer: (step, kid) => step === 'READY' ? "Yay! Let's dance!" : 'Ooh, okay okay!' };
+function standinSay(text, id, ms){ const d = ms ?? Math.max(900, text.split(/\s+/).length * 330); log('standin', { text, id }); herCap(text);
+  setTimeout(() => { herV.on = true; herV.startedAt = performance.now(); replyMark('voice'); $('novaPanel').classList.remove('listening'); herState('talk'); dispatchEvent(new CustomEvent('nova:said', { detail: text }));
+    if (window.__e2.screen === '9-dance'){ songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); faceMoment('voice'); } }, 600);
+  setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(LISTENING ? 'listen' : null); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: id ?? text, src: 'standin' } }));
+    if (window.__e2.screen === '9-dance'){ songGain.gain.setTargetAtTime(1, AC.currentTime, 0.12); faceMoment('ended'); } }, 600 + d); }
+const L_SAY = (text, o) => LIVE ? leadSay(text, o) : (o?.name && (NAME_OK = o.name, log('name-check', { name: o.name, path: 'written', standin: true })), standinSay(text));
+const L_GEN = (kind, o) => LIVE ? leadGen(kind, o) : standinSay(kind === 'win' ? STANDIN.win(NAME_OK) : 'Ooh!', 'gen:' + o.id);
+const L_ANSWER = () => { if (LIVE) return leadAnswer(); standinSay(STANDIN.answer(leadS.step, kid.text)); };
+const L_DROP = () => { if (LIVE) leadDrop(); };
+function L_BAKED(key, o = {}){ if (LIVE) return leadBaked(key, o); const d = sayLine(key, 'offline: in the air'); herV.on = true; herV.startedAt = performance.now(); replyMark('voice'); herState('talk');
+  setTimeout(() => { herV.on = false; herV.endedAt = performance.now(); herState(null); dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: key, src: 'standin' } })); }, d * 1000 + 100); }
+
+/* ── REPLY TIME (plan error 3: target ~2.4-2.6 s from "the child stops" to "her voice"): every turn is measured and logged.
+   kid stop = the brain's end-of-speech (status kid_stopped, its voice length) as received; her voice = the first sound of her answer on
+   the page (bridge onHerAudio 'playing'). One 'reply-time' line per turn; summary in the dance-start and result lines. ── */
+const REPLY = { open: null, all: [] }; window.__e2.reply = REPLY;
+function replyMark(what){ if (what !== 'voice' || !REPLY.open) return; const ms = Math.round(performance.now() - REPLY.open.at);
+  if (ms > 60 && ms < 15000){ const r = { step: REPLY.open.step, ms, kidVoiceS: REPLY.open.d, screen: window.__e2.screen }; REPLY.all.push(r); log('reply-time', r); pageLog('reply-time', r); }
+  REPLY.open = null; }
+function replyStats(){ const a = REPLY.all.map(r => r.ms).sort((x, y) => x - y); return a.length ? { n: a.length, median: a[a.length >> 1], max: a[a.length - 1], all: a } : { n: 0 }; }
+
+/* ── SCREENS 3-7: THE INTRO (plan screens 3-7, Freeze v4 LEAD machinery from beta/energy4.html: leadSay / leadGen / leadBaked,
+   the NAME ladders and numbers of LEAD_T, the brain's NAME SAFETY). The order is the plan's, written lines word for word:
+   HELLO greet -> NAME "Shuki? Hi Shuki!" (only when both transcripts agree, else "Hi! I'm so happy you're here!") + the gold name
+   -> EXPLAIN (the ENERGY bar slides in) -> THE GOLD BAR (no demo; the bar slides down onto the child's camera) -> READY. ── */
+const kid = { pending: false, hearingAt: 0, text: '', textAt: 0 };
+const leadS = { dropAt: 0, dropsAll: 0, unans: 0, waiting: false, waitFrom: 0, waitedMs: 0, on: false, step: '', name: null, backups: [], t: {}, unclear: 0, turns: 0, drops: 0, stopS: 0, stopAt: 0, talking: false, hearAt: 0, her: { text: '', at: 0 }, said: [], dropped: [] };
+window.__e2.lead = leadS;
+const LEAD_L = { greet: "Hiii! I'm Nova! What's your name?", reask: "I'm Nova! What's your name?", noname: "Hi! I'm so happy you're here!", again: 'Hm, say that again?',
+  nameOk: n => `${n}? Hi ${n}!`, explain: 'When the music plays, we dance and fill the ENERGY bar!', bar: 'See the gold bar? Get your head under it!',
+  barClose: 'See the gold bar? Duck under it!', ready: 'Are you ready?' };                         // plan screens 3-7, word for word
+const LEAD_T = { pushMax: 2, nameQuietMs: 6000, nameCapMs: 12000, unclearMax: 2, turnsMax: 2, monoS: 8, tailMs: 350, answerGraceMs: 2500, pieceGapMs: 2500, againMs: 1200, afterStopMs: 1000, nameHardMs: 18000, herStartMs: 3500 };   // = beta/energy4.html LEAD_T (cited there)
+/* "ENERGY bar" in her explain line: 'energy' starts at 3.46 s of the 4.16 s shimmer take (whisper word times on audio/energy6/t6_explain.mp3)
+   = 0.83 of the line. Her live verbatim line runs ~3-3.5 s [CLI-FILL: the shimmer fixed lines run 2.5-4.2 s], so the bar slides in 2.6 s
+   after her voice starts. */
+const ENERGY_AT_MS = 2600, ENERGY_SHOW = 0.15;
+const BAR_SLIDE_MS = 700;   // the bar slides down onto the camera [CLI-FILL: game-vfx-juice anticipation 0.5-0.8 s]
+const INTRO_TURN_MS = 6000;
+let LISTENING = false;
+const youEl = $('you'); let youT = 0;
+function youShow(text){ youEl.textContent = 'You: ' + text; youEl.classList.add('on'); clearTimeout(youT); youT = setTimeout(() => youEl.classList.remove('on'), 6000); }
+/* listening: she leans in while the child talks (every turn); a SMART hum only when the child spoke >= 1.2 s, not on two turns in a row,
+   >= 8 s since the last, rotated, never over her voice, never in the dance (skill nova-smart-reactions). In HER voice (shimmer clips,
+   closed-mouth "mm-hm" sounds - her lips stay closed, so they play in the air at once). */
+const HUM = { keys: ['h6_mmhm', 'h6_mmm', 'h6_hmm'], last: -1, at: -1e9, prevTurn: false, minVoiceS: 1.2, gapMs: 8000 };
+function maybeHum(d){ const why = [], now = performance.now();
+  if (!TALKING_PHASE || DANCE_SCREENS.test(window.__e2.screen)) why.push('not a talk phase');
+  if (d < HUM.minVoiceS) why.push('short turn ' + d.toFixed(1) + ' s');
+  if (HUM.prevTurn) why.push('hummed last turn');
+  if (now - HUM.at < HUM.gapMs) why.push('< 8 s since the last');
+  if (herV.on || PAUSED) why.push('her voice on');
+  if (why.length){ HUM.prevTurn = false; log('react', 'no hum: ' + why.join(', ')); return; }
+  let k = (HUM.last + 1) % HUM.keys.length; HUM.last = k; HUM.at = now; HUM.prevTurn = true;
+  sayLine(HUM.keys[k], 'smart hum (child spoke ' + d.toFixed(1) + ' s)'); if (LIVE) holdMicFor(900); log('react', 'hum ' + HUM.keys[k]); }
+addEventListener('nova:hearing', () => { kid.pending = true; kid.hearingAt = performance.now(); leadS.talking = true; leadS.hearAt = performance.now(); if (TALKING_PHASE && !herV.on) $('novaPanel').classList.add('listening'); });
+addEventListener('nova:kid', e => { kid.pending = false; kid.text = e.detail || ''; kid.textAt = performance.now(); setTimeout(() => { if (!kid.pending) $('novaPanel').classList.remove('listening'); }, 2500);
+  if (leadS.unans){ leadS.unans = 0; if (leadS.waiting){ leadS.waitedMs += performance.now() - leadS.waitFrom; log('lead', 'the child spoke after her silent wait'); } leadS.waiting = false; }
+  if (TALKING_PHASE){ youShow(kid.text); herState('think'); } log('you-text', kid.text); });
+addEventListener('nova:kid-drop', e => { kid.pending = false; $('novaPanel').classList.remove('listening'); if (leadS.on){ leadS.dropAt = performance.now(); leadS.dropsAll++; if (!/^noise/.test(e.detail?.why || '')) leadS.drops++; log('lead-kid', { unclear: e.detail?.text || '', why: e.detail?.why || '' }); } });
+addEventListener('nova:kid-stopped', e => { const d = +e.detail || 0, now = performance.now(); leadS.talking = false; leadS.stopS = (now - d * 1000 - leadS.stopAt < LEAD_T.pieceGapMs) ? leadS.stopS + d : d; leadS.stopAt = now;
+  if (TALKING_PHASE && !herV.on){ REPLY.open = { at: now, d: +d.toFixed(2), step: leadS.step }; maybeHum(d); } });
+addEventListener('nova:said', e => { leadS.her = { text: String(e.detail || ''), at: performance.now() }; if (leadS.on) log('lead-her', { step: leadS.step, text: leadS.her.text }); });
+addEventListener('nova:lead-warn', e => { log('lead-warn', e.detail); });
+const leadPlayedAt = new Map();
+addEventListener('nova:lead-played', e => { leadPlayedAt.set(e.detail.text, performance.now()); log('lead-played', e.detail); });
+function leadBackup(what){ leadS.backups.push(what); log('lead', 'backup: ' + what); }
+function leadPush(key){ if (/^(greet|reask|again)$/.test(key)){ leadS.unans++; log('lead', 'push ' + leadS.unans + ' of ' + LEAD_T.pushMax + ' (' + key + ')'); } }
+function leadQuiet(){ const q = leadS.unans >= LEAD_T.pushMax; if (q && !leadS.waiting){ leadS.waiting = true; leadS.waitFrom = performance.now(); leadBackup('quiet: ' + leadS.unans + ' lines of hers unanswered - she waits silently'); hint("Say hi when you're ready! 👋"); } if (!q) leadS.waiting = false; return q; }
+function leadLine(key, text, opts = {}){ leadS.said.push(key); leadPush(key); leadPlayedAt.delete(text); L_SAY(text, opts); herState('think'); log('line', text); return text; }
+let leadGenN = 0;
+function leadMake(kind, opts = {}){ const key = 'gen:' + (++leadGenN); leadS.said.push(kind); L_GEN(kind, { ...opts, id: leadGenN }); herState('think'); log('line', '[her own words: ' + kind + '] ' + key); return key; }
+function leadBakedLine(key, kind, opts = {}){ leadS.said.push(kind); leadPlayedAt.delete(key); L_BAKED(key, opts); log('line', '[fixed line through her lips] ' + key + ' "' + (E4L.lines[key]?.text || '') + '"'); return key; }
+async function leadPlayed(text, capMs){ const t0 = performance.now();
+  while (performance.now() - t0 < capMs){ if (leadPlayedAt.has(text) && !herV.on && performance.now() - herV.endedAt > LEAD_T.tailMs) return true; await sleep(40); }
+  leadBackup('no played-out for "' + String(text).slice(0, 18) + '…" in ' + Math.round(capMs / 1000) + ' s'); return false; }
+async function waitVoiceStart(capMs, from = performance.now()){ const t0 = performance.now();
+  while (performance.now() - t0 < capMs){ if (herV.startedAt > from) return true; await sleep(20); } return false; }
+/* the child's words while she explains / shows the bar get NO answer of their own (v5 error 4: "Yes. I love dancing." after the squat);
+   they are logged - her next written line answers the moment */
+let DROP_TURNS = false;
+addEventListener('nova:kid', e => { if (DROP_TURNS && leadS.on){ L_DROP(); leadS.dropped.push(e.detail || ''); log('lead-kid', { step: leadS.step, text: e.detail || '', dropped: 'no answer in ' + leadS.step }); } });
+function nameTag(n){ const t = $('nameTag'); t.innerHTML = `${n.toUpperCase()}<span class="sp" style="left:-.7em;top:-.2em">✨</span><span class="sp" style="right:-.8em;top:.1em;animation-delay:.4s">✨</span><span class="sp" style="left:40%;top:-.6em;animation-delay:.8s">✦</span>`;
+  t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); const r = t.getBoundingClientRect(), k = $('kidPanel').getBoundingClientRect();
+  burst(60, [r.left - k.left + r.width / 2, r.top - k.top + r.height / 2], [42, 50, 300]); SFX.chime(); log('magic', { name: n, shown: 'gold letters + sparkles' }); }
+function energySlide(){ const m = $('meter'); for (const t of m.querySelectorAll('.tick')) t.remove(); $('meterFill').style.width = '0%'; m.classList.remove('slide'); void m.offsetWidth; m.classList.add('slide');
+  noise(0.6, 0.35, 300, 3500); tone(330, 0.5, 'sine', 0.15, 0.1, 2.2); setTimeout(() => { $('meterFill').style.width = (ENERGY_SHOW * 100) + '%'; SFX.card(); }, 450); log('magic', { energy: 'bar slid in, filled ' + ENERGY_SHOW }); }
+let DROP = null;   // the gold bar while it runs: { beat, armedAt }
+function slideBar(bar){ const t0 = performance.now(), y1 = bar.barY; return new Promise(ok => { const st = () => { const k = Math.min(1, (performance.now() - t0) / BAR_SLIDE_MS), e = 1 - Math.pow(1 - k, 3);
+  lights.levelBar({ y: -0.05 + (y1 + 0.05) * e, p: 0 }); if (k < 1) requestAnimationFrame(st); else ok(); }; st(); }); }
+async function leadIntro(){
+  const tAsk = performance.now();
+  const step = st => { leadS.step = st; leadS.t[st] = Math.round(performance.now() - tAsk); leadS.turns = 0; leadS.unclear = 0; log('lead', 'step ' + st + ' ' + leadS.t[st]); };
+  const mono = () => leadS.stopS > LEAD_T.monoS && performance.now() - leadS.stopAt < 6000;
+  const talking = () => leadS.talking && performance.now() - leadS.hearAt < 20000;
+  const idleNow = () => !herV.on && !kid.pending && !talking();
+  let lastKidAt = 0; const fresh = () => { const f = kid.textAt - lastKidAt > LEAD_T.pieceGapMs; lastKidAt = kid.textAt; return f; };
+  let seenAt = tAsk, dropSeen = leadS.drops;
+  /* ── 3 HELLO ── */
+  screen('3-hello'); LISTENING = true; leadStep('NAME'); step('GREET');
+  leadLine('greet', LEAD_L.greet, { step: 'GREET' });
+  if (!await waitVoiceStart(12000, tAsk)) leadBackup('her greeting had no sound in 12 s');
+  log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
+  log('lead', 'greeting played=' + await leadPlayed(LEAD_L.greet, 15000)); herState('listen');
+  /* ── 4 NAME (Freeze v4 NAME ladder: say-again once, re-ask at 6 s quiet, closed at 12-18 s; never stuck) ── */
+  step('NAME'); leadS.unans = 1; let name = null, gotName = false;
+  { const tName = performance.now(); let quietFrom = tName, reasked = false, againAt = 0;
+    while (!gotName){ if (PAUSED){ await sleep(100); continue; } const now = performance.now();
+      if (kid.textAt > seenAt){ seenAt = kid.textAt; againAt = 0; if (fresh()) leadS.turns++;
+        name = /\?\s*$/.test(kid.text) ? null : catchName(kid.text, { asked: leadS.turns === 1 });
+        log('lead-kid', { step: 'NAME', text: kid.text, name, turns: leadS.turns });
+        if (name){ gotName = true; break; }
+        if (leadS.turns > LEAD_T.turnsMax || mono()){ leadBackup('no name in ' + leadS.turns + ' turns'); break; }
+        L_ANSWER(); quietFrom = now + LEAD_T.answerGraceMs; continue; }
+      if (leadS.drops > dropSeen){ dropSeen = leadS.drops; againAt = now + LEAD_T.againMs; }
+      if (againAt && now > againAt && idleNow() && now - leadS.stopAt > LEAD_T.afterStopMs){ againAt = 0; leadS.unclear++;
+        if (leadS.unclear === 1){ leadBackup('unclear sound in NAME: "say that again?"'); leadLine('again', LEAD_L.again, { step: 'NAME' }); quietFrom = now + LEAD_T.answerGraceMs; continue; } }
+      if ((herV.on || kid.pending || talking()) && quietFrom < now) quietFrom = now;
+      if (kid.pending && !talking() && now - kid.hearingAt > INTRO_TURN_MS) kid.pending = false;
+      const idle = idleNow();
+      if (leadQuiet()){ if (now - tName > LEAD_T.nameHardMs + 6000) { leadBackup('no name (quiet child, NAME closed)'); break; } await sleep(120); continue; }
+      hint(null);
+      if (leadS.unclear >= LEAD_T.unclearMax && idle && now - quietFrom > 1500){ leadBackup('no name (' + leadS.unclear + ' unclear turns)'); break; }
+      if (!reasked && idle && now - quietFrom > LEAD_T.nameQuietMs){ reasked = true; leadBackup('name asked again (6 s quiet)'); leadLine('reask', LEAD_L.reask, { step: 'NAME' }); quietFrom = performance.now() + LEAD_T.answerGraceMs; continue; }
+      if (idle && now - tName > LEAD_T.nameCapMs && now - quietFrom > 2500){ leadBackup('no name (' + Math.round((now - tName) / 1000) + ' s)'); break; }
+      if (idle && now - tName > LEAD_T.nameHardMs && now - quietFrom > 600){ leadBackup('no name (NAME closed)'); break; }
+      await sleep(60); } }
+  hint(null); screen('4-name');
+  if (gotName){ leadS.name = name;
+    /* NAME SAFETY (plan error 5): the brain says "<name>? Hi <name>!" only when BOTH transcripts of the turn agree on the name
+       (pod/rt_lk.py lead_say_1, edit distance <= 1), else the written no-name line; it tells the page which (nova:lead-name) */
+    const line = leadLine('name-ok', LEAD_L.nameOk(name), { kill: true, step: 'NAME', name, noname: LEAD_L.noname });
+    const t0 = performance.now(); await waitVoiceStart(9000, t0); log('name', { caught: name, confirmed: NAME_OK });
+    if (NAME_OK) nameTag(NAME_OK); else log('magic', { name: 'not shown - the name was not confirmed by both ears' });
+    await leadPlayed(line, 9000); }
+  else { NAME_OK = null; await leadPlayed(leadLine('noname', LEAD_L.noname, { step: 'NAME' }), 9000); }
+  /* ── 5 EXPLAIN ── */
+  screen('5-explain'); step('EXPLAIN'); DROP_TURNS = true; herState(null);
+  { const t0 = performance.now(); const line = leadLine('explain', LEAD_L.explain, { step: 'EXPLAIN' });
+    if (await waitVoiceStart(9000, t0)){ const vs = performance.now(); (async () => { while (performance.now() - vs < ENERGY_AT_MS) await sleep(30); energySlide(); })(); } else { leadBackup('explain line had no sound in 9 s'); energySlide(); }
+    await leadPlayed(line, 12000); }
+  /* ── 6 THE GOLD BAR (no squat demo - she points to the bar) ── */
+  screen('6-bar'); step('LIGHT'); leadStep('LIGHT');
+  const A = (pose.S.h || 480) / (pose.S.w || 640), src = baseFrames.length >= 5 ? baseFrames : noseFrames;
+  let bar = closeMode ? null : standingBar(src, A), how = 'standing nose (body check)';
+  if (!bar){ bar = closeBar(shFrames.length ? shFrames : src, A); how = 'close mode: under the shoulders'; }
+  log('drop-bar', { ...bar, how, frames: src.length, A: +A.toFixed(3), closeMode });
+  let res = null;
+  if (!bar){ leadBackup('no body measured in the camera check: no bar can be placed - straight to Ready (nothing claimed)'); res = 'nobar'; }
+  else {
+    const t0 = performance.now(), close = bar.point === 'shoulders'; const line = leadLine('bar', close ? LEAD_L.barClose : LEAD_L.bar, { step: 'LIGHT' });
+    await waitVoiceStart(LEAD_T.herStartMs, t0);
+    const beat = createLowBeat({ bar }); DROP = { beat, armedAt: performance.now() }; beat.start(performance.now()); await slideBar(bar);
+    hint(close ? '⬇ Duck under the bar!' : '⬇ Head under the bar!'); log('drop', 'bar armed with her line (' + how + ')');
+    if (Q.get('replay') && Q.get('sync') === '1'){ window.__e2.testClock = { from: +(Q.get('dropat') || 32), at: performance.now() }; log('TEST', 'replay clock moved to the recorded child\'s GO LOW (song ' + (Q.get('dropat') || 32) + ' s)'); }
+    let base = 0, lowered = false;
+    while (!res){ const now = performance.now();
+      if (PAUSED){ if (base) base += 60; await sleep(60); continue; }        // the bar's clock stops while paused
+      if (DROP.won){ res = 'win'; break; }
+      if (!base && leadPlayedAt.has(line) && !herV.on){ base = now; log('lead', 'bar line out - the ladder counts from here'); }
+      if (!base && now - DROP.armedAt > 9000){ base = DROP.armedAt + 5000; leadBackup('no played-out for the bar line in 9 s (ladder counted from 5 s in)'); }
+      if (base && !lowered && now - base > LOW.lowerMs){ lowered = true; const y = beat.raise(); lights.levelBar({ y, p: beat.progress() }); SFX.card();
+        leadBackup('bar: "Lower, lower!" + the bar slides up to ' + y + ' (' + ((now - base) / 1000).toFixed(1) + ' s, not under yet)'); leadBakedLine('e6_lower', 'lower', { step: 'LIGHT' }); }
+      if (base && now - base > LOW.passMs && !herV.on){ leadBackup('bar: passed (' + ((now - base) / 1000).toFixed(1) + ' s - nothing claimed)'); res = 'pass'; break; }
+      await sleep(60); }
+    DROP.done = true; window.__e2.testClock = null;
+    if (res !== 'win'){ lights.levelBar(null); hint(null); } }
+  /* the result: a real win = her live cheer with the name (flash/pop/chime/SO LOW! already fired in dropFrame); the pass = "Woo! Let's dance!" */
+  let last = null;
+  if (res === 'win'){ const tw = performance.now(); while (herV.on && performance.now() - tw < 7000) await sleep(40);
+    if (LIVE) novaFact('level drop'); leadStep('GO'); last = leadMake('win', { step: 'GO' }); }
+  else if (res === 'pass'){ leadStep('GO'); last = leadBakedLine('e6_woo', 'woo', { step: 'GO' }); }
+  if (last) log('lead', 'bar result line played=' + await leadPlayed(last, 14000));
+  DROP_TURNS = false;
+  log('lead', 'done: greeting -> ready ' + Math.round(performance.now() - tAsk) + ' ms, bar ' + res + ', name ' + (leadS.name || '-') + ' confirmed ' + (NAME_OK || '-') + ', backups ' + leadS.backups.length);
+  window.__e2.drop = { res, bar: DROP?.beat?.state?.() || null };
+  return res;
+}
+/* the real test: the beat sees the nose (close mode: the shoulder centre) under the bar for 0.2 s -> flash + pop + chime + SO LOW! + sparks at once */
+function dropFrame(f){ if (!DROP || DROP.done || DROP.won) return; const t = performance.now(); const r = DROP.beat.feed(f, t);
+  lights.levelBar({ p: DROP.beat.progress() });
+  if (r === 'win'){ DROP.won = true; const W = fx.clientWidth, H = fx.clientHeight, M = camMap(), n = f.nose ? M.f(f.nose[0], f.nose[1]) : [W / 2, H * 0.45];
+    lights.levelBar({ hit: true }); lights.flash({ x: n[0], y: n[1] }); lights.burst({ x: n[0], y: n[1] }, 'gold', 90);
+    burst(120, n, [42, 30, 50, 300]); SFX.pop(); setTimeout(() => SFX.chime(), 90); const g = $('got'); g.textContent = 'SO LOW!'; g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
+    const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); hint(null);
+    log('drop-win', { msFromArm: Math.round(t - DROP.armedAt), nose: f.nose, ...DROP.beat.state() }); } }
+
+/* ── 7 READY? "Are you ready?" (she leans in), the breathing READY button + Listening; "yes" or the button = "Yesss! Let's go!" at once
+   (fixed shimmer line through her lips); other words = her own live answer, then go; 5 s of silence goes on. ── */
+const YES_RE = /\b(yes+|yeah|yep|yup|okay|ok|ready|sure)\b/i, NOT_RE = /\b(no|not|nope|don'?t|wait|later)\b/i;
+const isYes = t => YES_RE.test(t || '') && !NOT_RE.test(t || '');
+const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;   // plan "5 s silence -> goes on"; 9 s / 8 s = Energy OWN v2 (cited in energy4)
+async function readyTurn(dropRes){
+  screen('7-ready'); leadS.step = 'READY'; leadStep('READY');
+  const q = leadLine('ready', LEAD_L.ready, { step: 'READY' }); await leadPlayed(q, 9000);
+  const t0 = performance.now(), R = { kid: null, fast: null, button: false, herAt: null, words: '' }; herState('listen'); LISTENING = true; $('novaPanel').classList.add('listening');
+  $('readyBtn').classList.add('on'); log('ready-open', { live: LIVE, bridge: LIVE ? bridgeState() : null, mic: LIVE ? micState() : null });
+  const fastYes = (txt, from) => { if (R.fast) return; R.fast = { from, text: txt, ms: Math.round(performance.now() - t0) }; L_DROP(); log('fast-yes-heard', R.fast); };
+  const onDelta = e => { R.words = (R.words + ' ' + (e.detail || '')).trim().slice(-60); if (R.kid == null && isYes(R.words)) fastYes(R.words, 'delta'); };
+  const onKid = e => { if (R.kid != null) return; R.kid = e.detail || ''; R.kidAt = performance.now() - t0; log('ready-kid', { text: R.kid, fast: !!R.fast });
+    if (R.fast){ L_DROP(); return; } if (isYes(R.kid)) return fastYes(R.kid, 'turn'); L_ANSWER(); };
+  const onSaid = () => { if (R.kid != null && !R.fast && R.herAt == null) R.herAt = performance.now() - t0; };
+  $('readyBtn').onclick = () => { R.button = true; fastYes('[READY button]', 'button'); };
+  addEventListener('nova:kid-delta', onDelta); addEventListener('nova:kid', onKid); addEventListener('nova:said', onSaid);
+  await new Promise(ok => { const w = () => { const s = (performance.now() - t0) / 1000;
+    if (R.fast) return ok();
+    if (R.herAt != null && !herV.on && performance.now() - herV.endedAt > 300) return ok();
+    if (R.kid == null && s >= (kid.pending ? READY_MAX_S : READY_WAIT_S)) return ok();
+    if (R.kid != null && s - R.kidAt / 1000 >= ANSWER_CAP_S) return ok();
+    setTimeout(w, 60); }; w(); });
+  removeEventListener('nova:kid-delta', onDelta); removeEventListener('nova:kid', onKid); removeEventListener('nova:said', onSaid);
+  if (R.fast && R.kid == null){ const late = e => { removeEventListener('nova:kid', late); L_DROP(); log('ready-kid', { text: e.detail || '', late: true, dropped: true }); };
+    addEventListener('nova:kid', late); setTimeout(() => removeEventListener('nova:kid', late), 6000); }
+  $('readyBtn').classList.remove('on'); LISTENING = false; herState(null); $('novaPanel').classList.remove('listening');
+  if (R.kid == null && !R.fast) log('ready-silence', { s: READY_WAIT_S });
+  /* "Yesss! Let's go!" (yes, button, silence, or after her own answer) - THE transition starts on it: the studio lights dim */
+  const tg = performance.now() - 1; const k = leadBakedLine('e6_go', 'go', { step: 'READY', kill: !!R.fast });
+  if (await waitVoiceStart(6000, tg)) $('novaPanel').classList.add('dim'); else { leadBackup('"Let\'s go!" had no sound in 6 s'); $('novaPanel').classList.add('dim'); }
+  log('ready-yes', { ...(R.fast || { from: R.kid == null ? 'silence' : 'her answer' }) });
+  await leadPlayed(k, 8000);
+  if (LIVE) holdMicFor(30 * 60 * 1000);          // the dance: her ear is closed (the music + her own lines would be heard as the child)
+  log('ready-done', R); return R;
+}
+
+/* ── 3-2-1 + THE DANCE (Energy Dance 2 / OWN v2: the energy bar is the score, FIRE, move cards, joint glow, sparks) ──
+   THE TRANSITION talk -> game (plan): the lights dimmed on "Let's go!"; the song starts at 19.1 s and her picture zooms INTO the dance
+   video, landing on the first beat (19.49 s = the "3"); the gold 3-2-1 on the beats; DANCE! at 21.87 s.
+   No talking in the dance except the SoulX FACE MOMENTS (max 5, one per 20 s, never over a move card, 3-4 s each; the music ducks). */
+const LEAD_IN = { from: 19.1, count: [19.49, 20.29, 21.08], go: 21.87 };   // beta/energy-own.html LEAD (measured on the song, cited there)
+/* FACE MOMENTS (plan table). FAST_AT = the fastest part of the song: her dance's joint speed (media/nova-dance-ref.json, MoveNet, 5 fps;
+   mean wrist/elbow/knee/ankle/nose/hip speed) is highest in the 8 s window from 80.2 s (0.443 vs 0.17-0.27 in 60-76 s); 76-80 s rises
+   into it. The line is asked when the card of 68.72 s has gone (70.2 s) so it is out before the 78.38 s card shows (77.17 s).
+   LAST = "the last 15 s": SONG.end 150.65 - 15 = 135.65; the cards at 136.93 / 143.57 cover 135.72-138.43 / 142.36-145.07, so the only
+   stretch long enough is after the last card: asked 145.1-145.9 s, said ~146.5-149.5 s. [CLI-FILL] FACE_LAT_S 2.2 = her line generated
+   + the SoulX start (game lines on the face: 0.44-1.34 s, pod/rt_lk.py GAME LINES) - a moment is asked only when no card is due in
+   FACE_LAT_S + 3 s (her face stays >= 3 s). The fixed moments (fast, last) keep their slot: another moment is not asked if its 20 s gap
+   would cover their whole asking window. */
+const MOMENT = { max: 5, gapS: 20, showMinS: 3, showMaxS: 4, latS: 2.2, FAST_AT: 80.2, fastAskAt: 70.25, fastAskTo: 71.6, lastAskAt: 145.1, lastAskTo: 145.9,
+  lines: { first: n => `Yes${n ? ' ' + n : ''}! I see you!`, fire: () => "FIRE! You're on fire!", fast: () => "Fast part! You're ready!", back: () => 'There you are!', last: () => 'Last one! Like the gold bar!' } };
+const PICT = { swing: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="20" r="11" fill="#ffc83d"/><path d="M50 32 v34 M50 66 l-14 26 M50 66 l14 26 M50 42 l-20 14 M50 42 l20 14" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>',
+  low: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="38" r="11" fill="#ffc83d"/><path d="M50 50 v18 M50 68 l-18 6 l2 18 M50 68 l18 6 l-2 18 M50 56 l-18 12 M50 56 l18 12" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>',
+  sky: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="34" r="11" fill="#ffc83d"/><path d="M50 46 v26 M50 72 l-12 22 M50 72 l12 22 M50 50 l-16 -30 M50 50 l16 -30" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>' };
+const LABEL = { swing: 'SWING', low: 'GO LOW', sky: 'SKY', jump: 'JUMP' };
+function showCard(move, now = false){ const c = $('card'); c.innerHTML = `${PICT[move] || ''}<div><span class="lbl">${now ? 'NOW!' : 'NEXT'}</span>${LABEL[move]}!</div>`; c.classList.add('in'); if (now){ c.classList.remove('now'); void c.offsetWidth; c.classList.add('now'); } else SFX.card(); }
+function hideCard(){ $('card').classList.remove('in', 'now'); }
+let G = null;
+async function leadIn(){
+  const v = PIC.dance, c = $('count'), P = $('novaPanel');
+  const seeked = (v.currentTime = LEAD_IN.from, Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), sleep(1500)]));
+  screen('8-count'); TALKING_PHASE = false; herState(null);
+  for (const t of $('meter').querySelectorAll('.tick')) t.remove(); const tk = document.createElement('div'); tk.className = 'tick'; tk.style.left = (SC.goldLevel * 100) + '%'; $('meter').appendChild(tk);
+  $('meter').classList.remove('slide'); $('meter').classList.add('on'); $('meterFill').style.width = '0%';
+  await seeked; songGain.gain.value = 1;
+  P.classList.add('zoom');                                                          // her body starts to zoom in, the dance video waits at 1.18x
+  if (!await startSound(v, 'music')){ v.muted = true; await v.play().catch(() => {}); }
+  log('song-start', { from: LEAD_IN.from, audio: audioState() });
+  let k = 0, zoomed = false;
+  await new Promise(ok => { const w = () => { if (PAUSED) return requestAnimationFrame(w);
+    const t = v.currentTime; window.__e2.songT = t;
+    if (!zoomed && t >= LEAD_IN.from + 0.02){ zoomed = true; novaShow('dance', 'zoom into the dance video (lands on the first beat)'); requestAnimationFrame(() => P.classList.add('zoomIn')); }
+    if (k < LEAD_IN.count.length && t >= LEAD_IN.count[k]){ if (k === 0){ P.classList.remove('dim'); } const n = LEAD_IN.count.length - k; c.innerHTML = `<span>${n}</span>`; c.className = 'on'; SFX.count(n); log('count', { n, songT: +t.toFixed(2) }); k++; }
+    if (k === LEAD_IN.count.length && t >= LEAD_IN.go){ k++; c.innerHTML = '<span>DANCE!</span>'; c.className = 'on go'; SFX.count(0); log('count', { n: 'DANCE', songT: +t.toFixed(2) });
+      log('play-to-dance', { fromPlayS: +((performance.now() - TIMES.play) / 1000).toFixed(1), fromCheckS: TIMES.checkDone ? +((performance.now() - TIMES.checkDone) / 1000).toFixed(1) : null });
+      const f = $('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on'); burst(120, null, [42, 30, 50, 300]); setTimeout(() => { c.className = ''; P.classList.remove('zoom', 'zoomIn'); }, 1100); return ok(); }
+    requestAnimationFrame(w); }; w(); });
+}
+async function runDance(){
+  const A = () => (pose.S.h || 480) / (pose.S.w || 640);
+  G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode, effortBy: 'seen' }), moves: createMoves(closeMode), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
+    card: 0, cardShown: -1, lastSongT: null, wasPaused: false, fireUntil: 0, ended: false, said: [], moments: [], want: {} };
+  const cal = G.score.setCalm(calmSamples.length >= 3 ? calmSamples : closeMode ? calmUpper : []); G.moves.setBase(baseFrames, A());
+  log('dance-start', { closeMode, calm: cal, full: G.score.S.full, reply: replyStats() });
+  if (LIVE){ routeVoice('air'); log('face-route', 'air: her voice + SoulX face for the moments'); }   // pod/rt_lk.py speak_gate air -> face_mode pip (FACE_RENDERER=dual)
+  await leadIn(); screen('9-dance'); document.body.classList.add('dancing'); $('ctl').classList.add('on');
+  return new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
+}
+function danceFrame(f){
+  if (!G || G.ended || PAUSED || window.__e2.screen !== '9-dance') return;
+  const v = PIC.dance, songT = v.currentTime, A = (pose.S.h || 480) / (pose.S.w || 640);
+  if (G.lastSongT == null){ G.lastSongT = songT; return; }
+  const dt = Math.max(0, Math.min(0.5, songT - G.lastSongT)); G.lastSongT = songT;      // clock law: the song video is the clock
+  const b = f ? bodyOf(f, A) : null, seen = !!b && (closeMode || !!(b.hc)), e = b ? G.E.feed(f, songT, A) : null, evs = G.moves.feed(f, songT, A);
+  if (songT >= SONG.meterFrom && songT <= SONG.meterTo){
+    const k = G.score.tick(seen ? e : null, seen, dt, songT);
+    $('meter').classList.toggle('paused', k.paused); $('lost').classList.toggle('on', k.paused && songT - SONG.meterFrom > SC.lostS);
+    if (G.wasPaused && !k.paused && songT - SONG.meterFrom > SC.lostS){ log('back-in-frame', { songT: +songT.toFixed(1) }); moment('back', songT); } G.wasPaused = k.paused;
+    if (k.fire) fire(songT); }
+  for (const ev of evs){
+    if (songT < SONG.meterFrom - 2 || songT > SONG.meterTo) continue;
+    if (G.lastBonus[ev.move] != null && songT - G.lastBonus[ev.move] < 4) continue;
+    G.lastBonus[ev.move] = songT; G.counts[ev.move]++; G.streak++;
+    const withNova = (NOVAF[ev.move] || []).some(x => Math.abs(x - songT) <= 1.5); if (withNova) G.withNova++;
+    SFX.tick(G.streak); const W = fx.clientWidth, H = fx.clientHeight, big = ev.move === 'jump' || (ev.move === 'sky' && ev.both); burst(big ? 160 : withNova ? 100 : 70, [W / 2, H * 0.35]);
+    log('bonus', { move: ev.move, n: G.counts[ev.move], withNova, songT: +songT.toFixed(2) });
+    if (!G.firstMove){ G.firstMove = ev.move; G.firstMoveAt = songT; log('first-move', { move: ev.move, songT: +songT.toFixed(2) }); } }
+}
+function fire(songT){ document.body.classList.remove('fire'); void document.body.offsetWidth; document.body.classList.add('fire'); G.fireUntil = songT + 2.6;
+  const beats = []; for (let b = CUE.beat0 + Math.ceil((songT - CUE.beat0) / beatS) * beatS; b < songT + 2.6; b += beatS) beats.push(b - songT);
+  SFX.fire(beats); burst(140, null, [20, 32, 45, 55]); log('FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) }); if (!G.moments.some(m => m.kind === 'fire')){ G.want.fire = null; delete G.want.fire; moment('fire', songT); } }   // the first FIRE it can be said at (a slot may be taken: then the next real FIRE)
+/* a card is on screen from showAt to at + 1.5 s (cueSchedule); a moment needs [ask, ask + latS + lineS] free of cards */
+const cardFree = (from, to) => !CARDS.some(c => c.showAt - 0.3 < to && c.at + 1.5 > from);
+const reserveOk = (kind, t) => (kind === 'fast' || G.moments.some(m => m.kind === 'fast') || t >= MOMENT.fastAskTo || t + MOMENT.gapS <= MOMENT.fastAskTo)
+                            && (kind === 'last' || t + MOMENT.gapS <= MOMENT.lastAskTo || t >= MOMENT.lastAskTo);
+function moment(kind, songT){
+  if (!G || G.ended) return false;
+  const why = [];
+  if (G.moments.length >= MOMENT.max) why.push('5 used');
+  const lastAt = G.moments.length ? G.moments[G.moments.length - 1].songT : -1e9; if (songT - lastAt < MOMENT.gapS) why.push('< 20 s since the last');
+  if (!cardFree(songT, songT + MOMENT.latS + MOMENT.showMinS)) why.push('a move card would be on screen');
+  if (!reserveOk(kind, songT)) why.push('keeps the slot of a timed moment');
+  if (herV.on || FACEM.on) why.push('she is talking');
+  if (G.moments.some(m => m.kind === kind)) why.push('already said');
+  if (why.length){ if (!G.want[kind]){ G.want[kind] = songT; log('moment-wait', { kind, songT: +songT.toFixed(1), why }); } return false; }
+  const text = MOMENT.lines[kind](NAME_OK); G.moments.push({ kind, songT: +songT.toFixed(1), text }); delete G.want[kind];
+  FACEM.asked = performance.now(); FACEM.kind = kind; FACEM.text = text;
+  if (LIVE){ if (!bridgeState().ws){ log('live-missing', { why: 'brain not connected in the dance: moment skipped', text }); return false; } sayBy(text, 0); }   // the dance = speak gate 'air': an exact staged line buys this gap's one credited line (pod/rt_lk.py nova-say) -> voice + SoulX face
+  else standinSay(text);
+  log('moment', { kind, text, songT: +songT.toFixed(1), n: G.moments.length });
+  return true; }
+/* her face shows only while her voice plays (+ a short tail), 3-4 s in all; never left on screen */
+const FACEM = { on: false, asked: 0, kind: '', text: '', shownAt: 0, t: 0 };
+function faceMoment(ev){ const el = $('face');
+  if (ev === 'voice' && G && !G.ended){ FACEM.on = true; FACEM.shownAt = performance.now(); el.classList.add('on'); clearTimeout(FACEM.t);
+    FACEM.t = setTimeout(() => faceMoment('cap'), MOMENT.showMaxS * 1000); log('face-on', { kind: FACEM.kind, latMs: Math.round(FACEM.shownAt - FACEM.asked), faceFlows: LIVE ? !!FACE : 'offline still' }); }
+  if ((ev === 'ended' || ev === 'cap' || ev === 'off') && FACEM.on){ const shown = performance.now() - FACEM.shownAt, wait = ev === 'ended' ? Math.max(0, MOMENT.showMinS * 1000 - shown) : 0;
+    clearTimeout(FACEM.t); FACEM.t = setTimeout(() => { el.classList.remove('on'); FACEM.on = false; log('face-off', { kind: FACEM.kind, shownS: +((performance.now() - FACEM.shownAt) / 1000).toFixed(1), why: ev }); }, wait); } }
+function danceLoop(){
+  if (!G || G.ended) return;
+  const v = PIC.dance, songT = v.currentTime; window.__e2.songT = songT;
+  const lvl = G.score.S.level; $('meterFill').style.width = (lvl * 100) + '%'; glowLevel = lvl; document.body.style.setProperty('--lvl', lvl.toFixed(2)); $('meterFlame').style.left = Math.max(4, lvl * 100) + '%';
+  const bph = ((songT - CUE.beat0) / beatS) % 1; $('meter').classList.toggle('beat', songT >= SONG.meterFrom && bph >= 0 && bph < 0.15);
+  if (document.body.classList.contains('fire')){ $('pulse').classList.toggle('beat', bph < 0.25); if (songT > G.fireUntil) document.body.classList.remove('fire'); }
+  const c = CARDS[G.card];
+  if (c){ if (songT >= c.showAt && G.cardShown !== G.card){ G.cardShown = G.card; showCard(c.move); log('card', { move: c.move, at: c.at, songT: +songT.toFixed(2) }); }
+    if (G.cardShown === G.card && !G.cardNow && songT >= c.at){ G.cardNow = true; showCard(c.move, true); }
+    if (songT >= c.at + 1.5){ hideCard(); G.card++; G.cardNow = false; } }
+  fpsWatch(songT);
+  /* the moments: a real trigger may wait for a free slot (a card, the 20 s gap) - first move within 25 s, FIRE / back within 10 s */
+  /* priority when several wait for the same free slot: FIRE (the biggest real moment) > back in the picture > the first move seen */
+  if (G.want.fire != null && songT - G.want.fire < 10) moment('fire', songT);
+  if (G.want.back != null && songT - G.want.back < 10) moment('back', songT);
+  if (G.firstMoveAt != null && !G.moments.some(m => m.kind === 'first') && songT - G.firstMoveAt < 25) moment('first', songT);
+  if (songT >= MOMENT.fastAskAt && songT < MOMENT.fastAskTo) moment('fast', songT);
+  if (songT >= MOMENT.lastAskAt && songT < MOMENT.lastAskTo) moment('last', songT);
+  if (FACEM.on && CARDS.some(c => songT >= c.showAt && songT <= c.at + 1.5)){ log('face-over-card', { songT: +songT.toFixed(1) }); faceMoment('off'); }   // never over a move card
+  if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); faceMoment('off'); log('dance-end', danceSummary()); return G.done(); }
+  requestAnimationFrame(danceLoop);
+}
+function fpsWatch(songT){ const n = performance.now() / 1000, fps = +(pose.S.fedFps || 0); if (G.fpsAt && n - G.fpsAt < 1) return; G.fpsAt = n;
+  G.fpsLow = fps < FPS_RELAX.belowFps ? (G.fpsLow || 0) + 1 : 0; G.fpsOk = fps >= 12 ? (G.fpsOk || 0) + 1 : 0; const was = !!G.relaxed;
+  if (!was && G.fpsLow >= 2){ G.relaxed = true; G.moves.setLowHold(FPS_RELAX.lowHoldS); } else if (was && G.fpsOk >= 5){ G.relaxed = false; G.moves.setLowHold(closeMode ? CLOSE.lowHoldS : MV.lowHoldS); }
+  if (was !== G.relaxed) log('fps-relax', { on: G.relaxed, fps }); (G.fpsAll = G.fpsAll || []).push(fps); }
+function danceSummary(){ return { stars: G.score.stars(), effort: +G.score.effort().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, closeMode, moments: G.moments, seenS: +G.score.seenS().toFixed(1),
+  fps: G.fpsAll?.length ? { median: [...G.fpsAll].sort((a, b) => a - b)[G.fpsAll.length >> 1], n: G.fpsAll.length } : null }; }
+
+/* ── GOODBYE (plan screen 10): confetti on the last beat -> back to her chest-up body (0.5 s) -> her LIVE goodbye on Ditto lips, only true
+   facts from this game, the name only if both ears confirmed it; the stars start filling on the child's side while she talks.
+   RESULT (screen 11): 1-3 stars one by one with a chime (min 1), 2 true fact chips, Play again. ── */
+function confetti(){ const cv = $('confetti'), cx = cv.getContext('2d'), dpr = Math.min(2, devicePixelRatio || 1); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const P = [], cols = ['#ffc83d', '#fff1b8', '#ff8a1f', '#ff7ad9', '#7df0ff', '#7b4dff'], t0 = performance.now();
+  for (let i = 0; i < 220; i++){ const fromL = i % 2 === 0; P.push({ x: fromL ? innerWidth * 0.12 : innerWidth * 0.48, y: innerHeight * 0.85, vx: (fromL ? 1 : -1) * (120 + Math.random() * 420) + (Math.random() - .5) * 200, vy: -(500 + Math.random() * 700), r: Math.random() * 6.3, vr: (Math.random() - .5) * 12, w: 6 + Math.random() * 8, h: 4 + Math.random() * 6, c: cols[i % cols.length] }); }
+  SFX.chime(); noise(0.4, 0.4, 2000, 8000, 0, 'highpass');
+  const st = () => { const t = (performance.now() - t0) / 1000; cx.clearRect(0, 0, innerWidth, innerHeight); if (t > 3.2) return;
+    for (const p of P){ const x = p.x + p.vx * t, y = p.y + p.vy * t + 700 * t * t; cx.save(); cx.translate(x, y); cx.rotate(p.r + p.vr * t); cx.globalAlpha = Math.max(0, 1 - t / 3.2); cx.fillStyle = p.c; cx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); cx.restore(); }
+    requestAnimationFrame(st); }; st(); log('magic', { confetti: 'last beat' }); }
+function goodbyeText(stars){
+  const c = G.counts, F = G.score.S.fires, nm = NAME_OK ? ' ' + NAME_OK : '', open = stars === 3 ? `Wooow${nm}!` : stars === 2 ? `Yay${nm}!` : `That was fun${nm}!`;
+  const best = ['swing', 'low', 'sky', 'jump'].filter(m => c[m] > 0).sort((a, b) => c[b] - c[a])[0], word = { swing: 'swings', low: 'go lows', sky: 'sky reaches', jump: 'jumps' };
+  const fact = F > 0 ? `You hit FIRE ${F === 1 ? 'one time' : F + ' times'}!` : best ? `${c[best]} ${c[best] === 1 ? word[best].replace(/s$/, '') : word[best]}!` : 'We danced the whole song together!';
+  const low = window.__e2.drop?.res === 'win' ? ' And you went SO low!' : '';          // only when the camera really saw it under the bar
+  return `${open} ${fact}${low} Bye bye!`; }
+async function runEnding(){
+  const stars = G.score.stars(); $('ctl').classList.remove('on'); document.body.classList.remove('fire', 'dancing'); hideCard(); $('meter').classList.remove('on'); $('lost').classList.remove('on');
+  window.__e2.songT = null;
+  confetti(); await sleep(400);
+  if (LIVE) routeVoice('engine');                                                   // back to her Ditto body (speak gate off -> face_mode wide)
+  screen('10-goodbye'); document.documentElement.style.setProperty('--xf', '500ms');   // plan: back to her chest-up body in 0.5 s
+  TALKING_PHASE = true; talkPhase(true); if (!LIVE) novaShow('idle', 'goodbye (offline)'); else if (!wideLive()){ novaShow('idle', 'goodbye: live picture not flowing'); $('wideNote').classList.add('on'); }
+  setTimeout(() => document.documentElement.style.setProperty('--xf', '300ms'), 700);
+  const text = goodbyeText(stars), t0 = performance.now(); log('goodbye', { text, stars, live: LIVE, name: NAME_OK });
+  L_SAY(text, { step: 'END' }); const filled = (async () => { await waitVoiceStart(8000, t0); showResult(stars, true); })();
+  await leadPlayed(text, 15000); await filled;
+  log('goodbye-said', { ms: Math.round(performance.now() - t0) }); await sleep(600);
+  showResult(stars, false);
+}
+function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L31 59 L2 38 L38 38 Z';
+  return `<svg viewBox="0 0 100 100"><path d="${p}" fill="rgba(255,255,255,.12)" stroke="#ffc83d" stroke-width="4"/></svg><svg class="fill" viewBox="0 0 100 100"><path d="${p}" fill="#ffc83d"/></svg>`; }
+let resShown = false;
+function showResult(stars, during){
+  stars = Math.max(1, Math.min(3, stars || 1));          // everybody gets at least 1
+  if (!resShown){ resShown = true; const el = $('resStars'); el.innerHTML = ''; for (let i = 0; i < 3; i++){ const s = document.createElement('div'); s.className = 'star'; s.innerHTML = starSvg(); el.appendChild(s);
+      s.style.setProperty('--p', 0); if (i < stars) setTimeout(() => { s.style.setProperty('--p', 1); s.classList.add('done'); SFX.chime(); }, 500 + i * 700); }
+    $('resLine').textContent = stars === 3 ? 'You were on FIRE!' : stars === 2 ? 'So much energy!' : "Let's dance again!";
+    const F = []; if (G.score.S.fires) F.push(`🔥 FIRE ×${G.score.S.fires}`);
+    if (window.__e2.drop?.res === 'win') F.push('⬇ SO LOW!');
+    for (const m of ['swing', 'low', 'sky', 'jump'].sort((a, b) => G.counts[b] - G.counts[a])) if (G.counts[m]) F.push(`${LABEL[m]} ×${G.counts[m]}`);
+    $('resFacts').innerHTML = F.slice(0, 2).map(x => `<span>${x}</span>`).join('');      // 2 fact chips, only true, never a zero
+    $('result').classList.add('on'); $('again').parentElement.style.visibility = 'hidden'; G.chips = F.slice(0, 2); }
+  if (!during){ screen('11-result'); herState(null); $('again').parentElement.style.visibility = 'visible';
+    log('result', { ...danceSummary(), chips: G.chips, shownStars: stars, reply: replyStats(), name: NAME_OK, drop: window.__e2.drop?.res }); SL.end('result'); }
+  else log('magic', { stars: 'filling while she says goodbye' });
+}
+
+/* ── PAUSE / QUIT / TAB HIDDEN (v3 kept) ── */
+let PAUSED = false, PAUSE_WHY = null, PAUSE_PLAYING = [];
+const PAUSABLE = ['3-hello', '4-name', '5-explain', '6-bar', '7-ready', '8-count', '9-dance', '10-goodbye'];
+function pause(why){ if (PAUSED || !PAUSABLE.includes(window.__e2.screen)) return; PAUSED = true; PAUSE_WHY = why;
+  $('pauseH').textContent = why === 'tab hidden' ? 'Nova is waiting for you!' : 'Taking a break!'; $('pauseOv').classList.add('on');
+  /* plan error 6: pause stops HER VOICE and HER PICTURE too (not only the music): her voice output is muted at once (bridge curtain),
+     her live body / face / idle freeze; the intro clocks stop (the loops wait while PAUSED) */
+  PAUSE_PLAYING = [PIC.dance, PIC.wide, PIC.idle, $('faceV')].filter(v => v && !v.paused); for (const v of PAUSE_PLAYING) v.pause(); try { lineSrc?.stop(); } catch {}
+  if (LIVE){ herCurtain(true); holdMicFor(24 * 3600 * 1000); } AC.suspend(); log('pause', { why, screen: window.__e2.screen, her: herV.on ? 'voice muted mid-line' : 'quiet' }); }
+async function resume(how = 'tap'){ if (!PAUSED) return; PAUSED = false; $('pauseOv').classList.remove('on'); try { await AC.resume(); } catch {}
+  if (G) G.lastSongT = null; for (const v of PAUSE_PLAYING) v.play().catch(e => log('audio-fail', { why: 'resume ' + (e?.name || e) }));
+  if (LIVE){ herCurtain(false); if (!DANCE_SCREENS.test(window.__e2.screen)) releaseMicHold(); }
+  log('resume', { how, ctx: AC.state }); if (AC.state !== 'running'){ PAUSED = true; $('pauseOv').classList.add('on'); log('resume-needs-tap'); } }
+function quit(){ log('quit', window.__e2.screen); SL.end('quit'); location.href = location.pathname + location.search.replace(/([?&])autoplay=1&?/, '$1'); }
+$('bPause').onclick = () => pause('button'); $('resume').onclick = e => { e.stopPropagation(); resume('tap'); }; $('bQuit').onclick = quit; $('quit2').onclick = e => { e.stopPropagation(); quit(); };
+$('pauseOv').onclick = () => resume('tap');
+document.addEventListener('visibilitychange', () => { log('visibility', document.hidden ? 'hidden' : 'visible'); if (document.hidden) pause('tab hidden'); else if (PAUSED && PAUSE_WHY === 'tab hidden') setTimeout(() => resume('tab back'), 400); });
+
+/* ── THE FLOW ── */
+const TIMES = { play: null, checkDone: null };
+let poseStarted = false, firstPose = false;
+function onPose(f, t){ if (!firstPose){ firstPose = true; $('camSpin').classList.remove('on'); log('first-pose', { msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+  lastFrame = f; lastFrameT = performance.now() / 1000; const k = toK(f); if (k) lights.feed(k);
+  if (checkDone) checkFrame(f, t); else if (DROP && !DROP.done) dropFrame(f); else danceFrame(f); }
+/* TEST ONLY (?replay=<clip>&sync=1): the recorded child's own video is kept on the same clock as her pose track (picture = what is tracked) */
+const REPLAY_SYNC = !!Q.get('replay') && Q.get('sync') === '1';
+function replayClock(){ const c = window.__e2.testClock; return c ? c.from + (performance.now() - c.at) / 1000 : (window.__e2.songT ?? null); }
+function renderLoop(){ drawFx(); drawBg();
+  if (REPLAY_SYNC && cam.readyState >= 1){ const ct = replayClock(); if (ct != null && Math.abs(cam.currentTime - ct) > 0.4) cam.currentTime = ct; }
+  requestAnimationFrame(renderLoop); } requestAnimationFrame(renderLoop);
+async function waitLiveReady(capMs){ const t0 = performance.now();
+  while (performance.now() - t0 < capMs){ const b = bridgeState(); if (b.ws && b.voice && leadAcked === true && wideLive()) return { ok: true, ms: Math.round(performance.now() - t0) }; await sleep(150); }
+  return { ok: false, ms: Math.round(performance.now() - t0), bridge: bridgeState(), lead: leadAcked, wideFps: wideFps() }; }
+async function play(){
+  $('play').disabled = true; TIMES.play = performance.now(); screen('1-start'); if (LIVE) log('prime', primeAudio()); const r = unlockAudio(); log('play', { tap: true });
+  $('startUi').classList.add('off'); $('camWait').classList.add('on');
+  const slowAsk = setTimeout(() => { $('camWaitH').textContent = 'Tap "Allow" at the top ⬆'; $('camWaitP').innerHTML = 'Nova needs the camera to see you dance.'; log('cam-wait', 'still asking after 2.5 s'); }, 2500);
+  await r;
+  let micStream = null;
+  if (LIVE && !pose.S.rec){ try { const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: true });
+      s.getVideoTracks().forEach(t => t.stop()); micStream = new MediaStream(s.getAudioTracks()); log('mic', 'one permission: camera + microphone'); } catch (e){ log('mic-denied', e?.name || String(e)); } }
+  if (LIVE && pose.S.rec){ try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e){ log('mic-denied', e?.name || String(e)); } }
+  const liveP = attachLive(micStream);           // never awaited here: she warms up during the body check
+  try { await pose.open(cam); clearTimeout(slowAsk); log('camera', { w: pose.S.w, h: pose.S.h, msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+  catch (e){ clearTimeout(slowAsk); $('camWait').classList.remove('on'); log('camera-denied', e?.name || String(e)); $('deniedWhy').textContent = '(' + (e?.name || e) + ')'; $('denied').classList.add('on'); return; }
+  if (!firstPose) $('camSpin').classList.add('on');
+  if (!poseStarted){ pose.start(onPose); poseStarted = true; }
+  const checkP = startCheck(); $('camWait').classList.remove('on');
+  await checkP;
+  /* she is shown live only when her picture flows + her brain and voice are connected (Freeze v4 READY REVEAL); 45 s cap
+     (beta/freeze4.html READY_WAIT_MS), then the red banner - never a silent start without her */
+  if (LIVE){ hint('✨ Nova is coming…'); const w = await waitLiveReady(45000); hint(null); log('live-reveal', w);
+    if (!w.ok){ fatal("Nova's live voice or picture did not connect (" + JSON.stringify({ ws: w.bridge?.ws, voice: w.bridge?.voice, lead: w.lead, wideFps: w.wideFps }) + ')'); return; } }
+  talkPhase(true); leadS.on = true; $('ctl').classList.add('on');
+  const res = await leadIntro();
+  await readyTurn(res);
+  $('ctl').classList.remove('on');
+  await runDance();
+  await runEnding();
+}
+$('play').onclick = () => { if ($('ok').checked) return play(); log('consent-ask', 'Play tapped without the tick'); $('okOv').classList.add('on'); };
+$('okGo').onclick = () => { $('ok').checked = true; log('consent', 'grown-up OK (card)'); $('okOv').classList.remove('on'); play(); };
+$('okNo').onclick = () => { $('okOv').classList.remove('on'); log('consent', 'not now'); };
+$('retry').onclick = () => location.reload();
+$('home1').onclick = $('home2').onclick = () => quit();
+$('again').onclick = () => location.reload();
+window.__e2.audioState = audioState; window.__e2.layout = () => ({ nova: $('novaPanel').getBoundingClientRect().toJSON(), kid: $('kidPanel').getBoundingClientRect().toJSON(), W: innerWidth, H: innerHeight });
+screen('1-start'); herState(null);
+preload().then(() => { if (Q.get('autoplay') === '1' && READY && $('ok').checked) play(); });
+</script>
+</body>
+</html>

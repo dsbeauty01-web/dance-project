@@ -106,6 +106,7 @@ export function bargeState() { return { on: bargeOn, n: barge.n, floor: +bargeFl
 // BARGE_LEARN her-loud buffers of a session only learn (no barge-in yet); later ones are learnt unless a talk-over is building.
 function bargeFloor() { if (!barge.hist.length) return 0; const a = barge.hist.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(a.length * 0.9))]; }
 export function holdMicFor(ms) { localHoldUntil = Math.max(localHoldUntil, performance.now() + ms); }
+export function releaseMicHold() { localHoldUntil = 0; }   // 2026-12-12 Energy v6: the pause held the mic; resume in a talk phase opens it again (additive)
 // NOVA-FINAL: several listeners (a page's music ducking AND shared/nova-live.js's "her line is said" both need it;
 // a second onHerAudio() used to silently replace the first).
 const _herL = { playing: [], ended: [] };

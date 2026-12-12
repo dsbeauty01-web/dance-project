@@ -34,6 +34,10 @@ def health():
 
 def restart(env):
     e = dict(os.environ); e.update(env)
+    subprocess.run(["pkill", "-f", "ditto_server.py"])               # ditto_up.sh exits at once while a server answers ready (pod jk39vypp2mtuhl: configs B-E ran on A)
+    for _ in range(50):
+        if "err" in health(): break
+        time.sleep(0.2)
     t = time.time(); r = subprocess.run(["bash", f"{R}/tools/pod/ditto_take8/ditto_up.sh"], env=e, capture_output=True, text=True, timeout=600)
     log("ditto restart", env, "rc", r.returncode, f"{time.time() - t:.0f} s", (r.stdout or "").strip().splitlines()[-1:])
     return health().get("ready")

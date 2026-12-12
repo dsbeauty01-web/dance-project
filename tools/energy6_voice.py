@@ -20,7 +20,10 @@ LINES = {"e6_go": "Yesss! Let's go!",
          "t6_hello": "Hiii! I'm Nova! What's your name?",
          "t6_explain": "When the music plays, we dance and fill the ENERGY bar!",
          "t6_bar": "See the gold bar? Get your head under it!"}
+# smart hums (skill nova-smart-reactions: in HER voice, closed-mouth sounds, played in the air at once while her lips stay closed)
+HUMS = {"h6_mmhm": "Mm-hmm!", "h6_mmm": "Mmmm!", "h6_hmm": "Hmm!"}
 COPY = {"e6_lower": "audio/energy4/e4_lower.mp3", "e6_woo": "audio/energy4/e4_woo.mp3"}
+COPY_TEXT = {"e6_lower": "Lower, lower!", "e6_woo": "Woo! Let's dance!"}
 PAD = 0.10                                     # as energy4_voice.py: closed mouth in/out of a played line
 
 
@@ -31,7 +34,18 @@ def pcm(mp3, out):
                     "-ar", "48000", "-ac", "1", out[:-4] + ".wav"], check=True)
 
 
+def hums():
+    V.OAI_STYLE = O.FAST_STYLE + " This is only a short, warm, closed-mouth listening hum - lips together."
+    meta = json.load(open(os.path.join(OUT, "lines.json")))
+    for k, text in HUMS.items():
+        raw, mp3 = os.path.join(OUT, k + ".raw.mp3"), os.path.join(OUT, k + ".mp3")
+        V.tts("oai_shimmer", text, text, raw); V.finish(raw, mp3); os.remove(raw)
+        meta["lines"][k] = {"text": text, "hum": True, **V.measure(mp3, text)}; print(k, meta["lines"][k]["dur_s"], flush=True)
+    json.dump(meta, open(os.path.join(OUT, "lines.json"), "w"), indent=1)
+
+
 def main():
+    if sys.argv[1:] == ["hums"]: return hums()
     os.makedirs(OUT, exist_ok=True)
     meta = {"voice": "oai_shimmer", "style": O.FAST_STYLE, "pad_s": PAD, "lines": {}}
     V.OAI_STYLE = O.FAST_STYLE
@@ -55,7 +69,7 @@ def main():
         print(k, meta["lines"][k]["words_ok"], meta["lines"][k]["dur_s"], "s |", best[2], flush=True)
     for k, src in COPY.items():
         shutil.copy(os.path.join(V.ROOT, src), os.path.join(OUT, k + ".mp3")); pcm(os.path.join(OUT, k + ".mp3"), os.path.join(OUT, k + ".pcm"))
-        meta["lines"][k] = {"copied_from": src}
+        meta["lines"][k] = {"text": COPY_TEXT[k], "copied_from": src}
     json.dump(meta, open(os.path.join(OUT, "lines.json"), "w"), indent=1)
 
 
