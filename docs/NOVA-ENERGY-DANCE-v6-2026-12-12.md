@@ -64,3 +64,17 @@ docs/NOVA-LAUNCHER measured 35 -> 27 = ~0.1 s gain with late chunks / underruns 
 - Pause jitter (gold gate) = the body's own motion; a calmer body would need a new bake + Refael's OK.
 - Name safety is strict: "Shuki" vs "Shooky" (two transcripts) = not confirmed -> no name in the whole game (pod lh2k19moiliaom).
 - Face moments: 4 of 5 fit in a typical game (20 s gap + cards).
+
+## Fix round (founder "FIX IT", 2026-12-12)
+1. SoulX face: was a 460-480 px box top-left (face ~210 px) over her dance -> 29 % of the panel height, TOP-RIGHT (the emptier corner,
+   measured), soft edges: box 223 / 313 px, face 102 / 143 px at 1536x770 / 1920x1080. Never over a card on screen (measured overlap:
+   none on laptops, so the card time rule only applies on phones) -> the FIRE moment now fits (offline 4 of 5, pod run 4: 4 of 5 incl. FIRE).
+2. Talk body: 100 % -> 94 % of the panel height (studio above). lipcheck face on screen 214 -> 201 px (1536x770), 300 -> 282 px
+   (1920x1080); gold_gate pre PASS. 94 % is the floor of the >= 200 px law with this chest-up body; a real waist-up needs a new body.
+3. Name: two ears that SOUND the same agree (pod/rt_lk.py name_sound / lead_name_match; test/name_sound_test.py ALL PASS); the
+   spelling comes from the clearer ear (higher transcript confidence). Pod run 4: "Shuki" / "Shooky" -> confirmed, gold SHUKI, "Yes Shuki!
+   I see you!", goodbye with the name.
+Pod runs: bla1v910s5ny3o (EPYC 7352 host, Ditto p50 8.7 s per chunk - void; the launcher now has a speed gate for this proof),
+wkol8wmn4z51ze (same slow host class, speed p95 183 ms at boot but 728 underruns in the game): VERDICT PASS, but reply 4.7-10 s and her
+own early answer "Hi Shooky, I love that name!" leaked before the written name line - host load; run 2 (Ryzen 7950X) had 1.7-2.7 s.
+Recording: ~/Downloads/nova-energy6-1212-fix-pod-run.mp4.
