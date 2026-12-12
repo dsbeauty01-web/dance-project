@@ -171,6 +171,14 @@ def one_machine():
         while time.time() - POD["t0"] < CAP * 60:
             st = stages()
             if "e6: start" in st and not seen: seen = True; say("E6 PROOF started", f"after {(time.time() - POD['t0']) / 60:.1f} min", (re.findall(r"speed: [^\n]*", st) or [""])[-1][:200])
+            m6 = re.search(r"speed: (\{[^\n]*\})", st)                           # 2026-12-12: the speed gate for this proof too (pod bla1v910s5ny3o:
+            if m6 and not POD.get("e6speed"):                                     # p50 8.7 s per chunk, 150 underruns - the whole proof was void)
+                POD["e6speed"] = True
+                try: sp = json.loads(m6.group(1).replace("'", '"'))
+                except Exception: sp = {}
+                line6 = f"p95 {sp.get('wide_render_ms_p95')} ms, late {sp.get('wide_chunks_late')}/{sp.get('wide_chunks')}, underruns {sp.get('underruns')}"; say("speed gate:", line6)
+                if (sp.get("wide_render_ms_p95") or 0) > LIM_P95 or (sp.get("wide_chunks_late") or 0) > LIM_LATE or (sp.get("underruns") or 0) > LIM_UNDER:
+                    machine_row("SLOW, thrown away", line6); kill_pod("SLOW HOST -- e6 proof void, another machine"); POD.pop("e6speed", None); return 5
             if "e6: done" in st or "FAILED: Ditto not ready" in st: break
             if not seen and time.time() - POD["t0"] > 20 * 60: machine_row("never ready (20 min)", "-"); kill_pod("FAILED before the e6 proof (20 min)"); return 3
             time.sleep(15)
