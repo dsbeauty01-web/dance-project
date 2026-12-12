@@ -99,6 +99,8 @@ def confirm_gone(pid, list_fn=None, sleep=time.sleep, checks=2, gap_s=10.0, trie
 
 def volume(vid):
     """the network volume's record (id, name, size, dataCenterId) from GraphQL; refuses an unknown id"""
+    if os.environ.get("NF_VOLUME_DC"):   # 2026-12-07: this key's GraphQL answers 401 - the volume's data center given (CONTEXT.md: nova-vol in EU-RO-1)
+        return {"id": vid, "name": "given", "size": "?", "dataCenterId": os.environ["NF_VOLUME_DC"]}
     s, d = req("POST", "https://api.runpod.io/graphql", {"query": "query { myself { networkVolumes { id name size dataCenterId } } }"})
     for v in ((d or {}).get("data", {}).get("myself", {}) or {}).get("networkVolumes", []) if isinstance(d, dict) else []:
         if v["id"] == vid: return v
@@ -137,6 +139,8 @@ def registry_auth_id():
 
 def create(commit):
     bal, rate = balance()
+    if bal is None and os.environ.get("NF_BALANCE_ASSUMED"):   # 2026-12-07: this key's GraphQL answers 401 (REST works); the balance read elsewhere, said here
+        bal = float(os.environ["NF_BALANCE_ASSUMED"]); print("balance lookup failed - using the balance read elsewhere:", bal)
     print("balance", bal, "spend/h now", rate)
     if bal is None or float(bal) < FLOOR: raise SystemExit(f"REFUSED: balance {bal} < ${FLOOR}")
     if any(p.get("name") == NAME for p in pods()): raise SystemExit(f"REFUSED: a pod named {NAME} already exists")
@@ -146,7 +150,7 @@ def create(commit):
         # field set mirrors maya-lt maya_launch/providers/runpod.py create() (the body Maya's lives boot with)
         "name": NAME, "imageName": IMAGE, "computeType": "GPU", "gpuTypeIds": ["NVIDIA GeForce RTX 4090"], "gpuCount": 1,
         "gpuTypePriority": "custom", "cloudType": "SECURE", "containerDiskInGb": 60, "volumeInGb": 0, "volumeMountPath": "/workspace",
-        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)], "supportPublicIp": True, "containerRegistryAuthId": registry_auth_id(),
+        "ports": ["8099/http", "8765/http"] + [f"{8765 + k}/http" for k in range(1, NF_MULTI)], "supportPublicIp": True, "containerRegistryAuthId": None if vol else registry_auth_id(),   # 2026-12-07: the fast boot (public image) needs none; the listing has no REST v2 mapping
         "dockerEntrypoint": ["/bin/bash", "-c"],
         "dockerStartCmd": [f"mkdir -p /root/out; curl -fsSL {url} -o /root/f4.sh >> /root/out/fetch.log 2>&1; "
                            f"NF_BRANCH={os.environ.get('NF_BRANCH', 'nova-final')} bash /root/f4.sh; sleep infinity"],
@@ -156,10 +160,10 @@ def create(commit):
                 **({"DITTO_PRIME": os.environ["DITTO_PRIME"]} if os.environ.get("DITTO_PRIME") else {}),
                 **({"NF_LIVE2": "1", "ELEVENLABS_API_KEY": K.get("ELEVENLABS_API_KEY", "")} if os.environ.get("NF_LIVE2") == "1" else {}),
                 **({"NF_LEAD": "1"} if os.environ.get("NF_LEAD") == "1" else {}),   # NOVA-LEAD: she leads, native voice (needs NF_LIVE2=1)
-                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "NF_CFACE", "NF_FACEFIX", "NF_MULTI", "NF_MULTI_FAST", "NF_MULTI_STAY", "NF_MULTI_TIMEOUT", "MULTI_PLAN", "MULTI_STAGGER_S", "MULTI_SCEN", "MULTI_FALLBACK", "MULTI_REC", "MULTI_ROUTER", "MULTI_ENGINE_ONLY", "MULTI_ENGINE_S", "MULTI_ENGINE_PLAN", "CAP_ENGINES", "CAP_NS", "CAP_NMAX", "CAP_KILL_DITTO_AT", "CAP_THREADS", "AB_PLAN", "AB_FULL", "AB_C_EXTRA", "NOVA_RT_EFFORT_KID", "AB_GAME_S", "FACE_AHEAD_VIDEO_LAG_MS", "MULTI_PAGE_EXTRA", "NF_ENERGY_PROOF") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
+                **{k: os.environ[k] for k in ("FACE_BURST", "NOVA_EL_OPENERS", "NOVA_EL_JOIN", "NOVA_BARGE", "NF_CAP_TEST", "NF_ROOM", "NF_AB", "NF_CFACE", "NF_FACEFIX", "NF_MULTI", "NF_MULTI_FAST", "NF_MULTI_STAY", "NF_MULTI_TIMEOUT", "MULTI_PLAN", "MULTI_STAGGER_S", "MULTI_SCEN", "MULTI_FALLBACK", "MULTI_REC", "MULTI_ROUTER", "MULTI_ENGINE_ONLY", "MULTI_ENGINE_S", "MULTI_ENGINE_PLAN", "CAP_ENGINES", "CAP_NS", "CAP_NMAX", "CAP_KILL_DITTO_AT", "CAP_THREADS", "AB_PLAN", "AB_FULL", "AB_C_EXTRA", "NOVA_RT_EFFORT_KID", "AB_GAME_S", "FACE_AHEAD_VIDEO_LAG_MS", "MULTI_PAGE_EXTRA", "NF_ENERGY_PROOF", "NF_DITTO_SRC", "NF_E5_STAY", "NF_FACE_IMG", "E5_CAP_S", "FACE_WAIT_MS_GOLD", "LIP6_CFGS", "LIP6_LIVE", "NF_LIP6_TIMEOUT", "DITTO_AMP", "NF_E6_TIMEOUT", "E6_PLAN", "NOVA_TURN_SILENCE_MS", "FACE_VOICE_PREBUF_MS", "NOVA_RT_EFFORT") if os.environ.get(k)}},   # 2026-12-03: capacity test, own LiveKit room, intro A/B   # NOVA-LIVE2: burst A/B   # NOVA-LIVE2   # NOVA-GO5: shorter lip delay trial
     }
     if vol:
-        body.pop("containerRegistryAuthId")
+        body.pop("containerRegistryAuthId", None)
         body |= {"imageName": NF_IMAGE, "networkVolumeId": vol["id"], "dataCenterIds": [vol["dataCenterId"]], "volumeMountPath": "/nfb"}
         body["env"]["NF_VOLUME_DIR"] = "/nfb"
         print("fast boot: volume", vol["id"], vol["name"], vol["size"], "GB", vol["dataCenterId"], "| image", NF_IMAGE)

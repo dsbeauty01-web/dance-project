@@ -54,7 +54,7 @@ export FACE_RENDERER_DIR=$MO
 BR=${NF_BRANCH:-nova-final}
 git clone -q --depth 1 --filter=blob:none --no-checkout -b "$BR" https://github.com/dsbeauty01-web/dance-project /root/repo \
  && cd /root/repo && git sparse-checkout set --no-cone '/beta/*.html' '/beta/*.css' '/beta/*.js' '/beta/lib/' '/beta/freeze2/' '/shared/' \
-      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/energy-own/' '/media/energy-own/' '/audio/energy4/' '/media/energy4/' '/media/energy-own-room.jpg' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
+      '/freezegame/' '/audio/freeze2/' '/audio/intro/*.mp4' '/test/clips/' '/test/phrases/' '/test/closeup_harness.html' '/pod/' '/tools/pod/' '/media/wave-ref.mp4' '/media/upperbody-ref.mp4' '/media/nova-dance-along.mp4' '/media/nova-dance-ref.json' '/media/energy-*.mp4' '/media/energy2-*' '/audio/energy/' '/audio/energy2/' '/audio/energy-own/' '/media/energy-own/' '/audio/energy4/' '/media/energy4/' '/media/energy5/' '/audio/energy6/' '/media/energy6/' '/media/energy-own-room.jpg' '/audio/says/' '/audio/react/' '/models/' '/nova-session-rec.js' '/nova-ending.js' '/pod-registry.js' '/nova-joined-small.mp4' && git checkout -q "$BR"
 R=/root/repo; stage "repo $(cd $R && git rev-parse --short HEAD) body $(ls -la $R/tools/pod/assets/nova_talk_wide.mp4 | awk '{print $5}')"
 # NOVA-FASTBOOT (NF_VOLUME_DIR set by the launcher's NF_VOLUME=<id>; unset = the old boot, unchanged): the heavy parts
 # come from Nova's network volume, see tools/pod/nova_fastboot.sh and docs/NOVA-FASTBOOT.md
@@ -78,6 +78,10 @@ if [ "$NF_AUDIT" = 1 ] && [ "${NF_CALM:-1}" = 1 ] && [ -s $R/tools/pod/assets/no
 #   Ditto Gold: nova_talk_calm.mp4 body BLOCK (mouth open 3.6 % of frames) -> takes BLOCK (87 open frames in silence);
 #   nova_talk_calm_closed.mp4 body PASS (open 0.0 %, jitter 0.07). The original file is kept.
 if [ "${NF_GO5:-1}" = 1 ] && [ "${NF_CLOSED:-1}" = 1 ] && [ "$(basename "$DITTO_SRC")" = nova_talk_calm.mp4 ] && [ -s $R/tools/pod/assets/nova_talk_calm_closed.mp4 ]; then export DITTO_SRC=$R/tools/pod/assets/nova_talk_calm_closed.mp4; fi
+# 2026-12-07 Energy Dance v5: NF_DITTO_SRC=<repo path> = her Ditto talk body for this boot (v5: tools/pod/assets/nova_v5_talk_close_1080.mp4 =
+#   round-3 FlashTalk talk_idle_close_s42, silent, mouth closed, Lanczos 1080x1920 + unsharp; gold_gate body PASS jitter 0.48 open 0 %;
+#   round-4 live take approved by Refael by eye 2026-12-07, release/lab-flashtalk/nova-v5-2026-12-07/round4/notes.md). Unset = unchanged.
+[ -n "${NF_DITTO_SRC:-}" ] && [ -s "$R/$NF_DITTO_SRC" ] && export DITTO_SRC=$R/$NF_DITTO_SRC
 # NOVA-LIVE2 speed (Refael 2026-11-25 "how can you reduce it to 2 s"): the face voice cushion 400 -> 200 ms under NF_LIVE2. [CLI-FILL]
 # NOVA-LIVE2 SPEED (2026-11-25, Refael "DO IT"): Zara's co-host face timing (maya-lt lane/cohost-live, 1.38 s median):
 #   no cushion, start on one full chunk (FACE_START_FULL, 120 ms idle), wait 250 ms mid-line before padding (Zara 120; offline sim
@@ -195,6 +199,8 @@ cp -r $R/audio/energy-own /workspace/audio/energy-own 2>/dev/null   # v2: the pa
 # baked lines the brain plays through her lips (pod/rt_lk.py lead-baked reads /workspace/audio/energy4/<key>.pcm)
 cp $R/beta/energy4.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy4; cp $R/media/energy4/*.mp4 /workspace/media/energy4/ 2>/dev/null
 cp -r $R/audio/energy4 /workspace/audio/energy4 2>/dev/null
+# 2026-12-07 Nova Energy Dance v5 (served at /beta/energy5; docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md): the page + her silent gesture clips + the studio plates
+cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg $R/media/energy5/*.json /workspace/media/energy5/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -317,6 +323,9 @@ print(json.dumps({"fps_bursts": res, "fps_best": max(res), "need": 41}))
 PYB
 stage "ditto burst: $(tail -1 $OUT/ditto_burst.json)"
 grep -q '"fps_best"' $OUT/ditto_burst.json && python3 -c "import json,sys;d=json.load(open('$OUT/ditto_burst.json'));sys.exit(0 if d['fps_best']>=41 else 1)" || stage "WARNING: LIP ENGINE UNDER 41 FPS - this machine is too slow for Zara's timing"
+# 2026-12-12 Energy Dance v6 STEP 1 (NF_PROOF_PAGE=lip6): Ditto configs on the studio body, offline at real-time pace, BEFORE the face
+#   server holds Ditto (tools/pod/lip6_test.py restarts ditto_server per config; the last restart = LIP6_LIVE for the live take)
+if [ "${NF_PROOF_PAGE:-}" = lip6 ]; then stage "lip6: offline start"; ( cd $R/tools/pod && OUT=$OUT R=$R timeout ${NF_LIP6_TIMEOUT:-900} $PY -u lip6_test.py offline > $OUT/lip6.log 2>&1 ); stage "lip6: offline exit $? | $(tail -1 $OUT/lip6.log | cut -c1-300)"; fi
 wait $WPID; stage "weights: $(head -1 $OUT/weights.txt)"
 [ -s "$SOULX_ROOT/ACTIVATE.sh" ] && . "$SOULX_ROOT/ACTIVATE.sh"
 # ENERGY OWN (2026-12-06, NF_PROOF_PAGE=own; default = this boot unchanged): her intro close-up lines baked OFFLINE with real lips
@@ -351,6 +360,9 @@ cd $R/tools/pod
 # buffers). 60 puts the lips about 10 ms before the voice, the side the eye forgives. docs/NOVA-INTRO-AB-2026-12-03.md "finish". With NF_MULTI the same flags go to every
 # seat's face server (tools/pod/nova_multi.py).
 [ "${NF_FACEFIX:-0}" = 1 ] && export FACE_PIP_PROC=1 FACE_NOSPIN=1 FACE_PIP_PREP=1 FACE_PIP_AHEAD=1 FACE_AHEAD_VIDEO_LAG_MS=${FACE_AHEAD_VIDEO_LAG_MS:-60} && stage "facefix: SoulX in its own process, no spinning wait, voice ahead of the pictures (picture lag ${FACE_AHEAD_VIDEO_LAG_MS} ms)"
+# 2026-12-08 Energy Dance v5 HALF: NF_FACE_IMG=<repo path> = her SoulX face still (v5: tools/pod/assets/nova_v5_halfbody_face_ref.png = the
+#   square head of media/energy5/nova_halfbody.jpg, so the page pastes her live head back on that body). Unset = unchanged.
+[ -n "${NF_FACE_IMG:-}" ] && [ -s "$R/$NF_FACE_IMG" ] && export FACE_IMG=$R/$NF_FACE_IMG && stage "face still: $FACE_IMG"
 FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
   setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done
@@ -371,6 +383,37 @@ curl -s -m60 -X POST "http://127.0.0.1:8010/finish?tag=speed" > /dev/null
 #   result with her live brain (LEAD intro, level-drop) + her live Ditto body: the recorded test girl as the camera, the recorded child's
 #   name / chat answer / "Yes! I am ready!" into the microphone (tools/pod/e4_proof.py). Recorded with sound; the session log lands on
 #   the volume. No face is ever asked for (no SoulX in this game).
+# ENERGY DANCE v6 STEP 1 (2026-12-12, NF_PROOF_PAGE=lip6): her real shimmer lines through the LIVE face server (Ditto wide) -> the
+#   in-sync recording of what was published (face/wide_published_L6.mp4) for gold_gate take. No browser, no brain session.
+if [ "${NF_PROOF_PAGE:-}" = lip6 ]; then
+  stage "lip6: live start"; ( cd $R/tools/pod && OUT=$OUT R=$R timeout 300 $PY -u lip6_test.py live >> $OUT/lip6.log 2>&1 ); stage "lip6: live exit $? | $(tail -1 $OUT/lip6.log | cut -c1-300)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/lip6_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/lip6_ditto_end.json
+  curl -s -m180 -X POST "http://127.0.0.1:8010/finish?tag=L6" > $OUT/lip6_finish.json
+  [ -s $OUT/face/wide_published_L6.mp4 ] && ffmpeg -loglevel error -y -i $OUT/face/wide_published_L6.mp4 -c:v libx264 -preset medium -crf 18 -c:a aac -b:a 128k -movflags +faststart $OUT/lip6-live-1080.mp4
+  stage "lip6: files $(ls $OUT/lip6-*.mp4 2>/dev/null | xargs -n1 basename | tr '\n' ' ')"
+  [ -n "$NFB" ] && nfb_save
+  stage "lip6: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
+# ENERGY DANCE v5 PROOF (2026-12-07, NF_PROOF_PAGE=energy5): as energy4, the page /beta/energy5 (tools/pod/e5_proof.py). The child also talks
+#   while it tries the squat (kid_chat "Yes! I love dancing.") - she must not answer it (v4 error 4).
+if [ "${NF_PROOF_PAGE:-}" = energy5 ]; then
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
+  export OUT; stage "e5: start (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; clips $(ls /workspace/media/energy5/*.mp4 2>/dev/null | wc -l))"
+  cd $R/tools/pod && timeout ${NF_E5_TIMEOUT:-720} $PY -u e5_proof.py > $OUT/e5-proof.log 2>&1; stage "e5: exit $? | $(tail -1 $OUT/e5-proof.log | cut -c1-400)"
+  # 2026-12-08: the face server's own numbers + its recording CLOSED (finished mp4 with her voice) for the proof run
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/e5_face_end.json; curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=e5proof" > $OUT/e5_finish.json
+  stage "e5: face $(python3 -c "import json;d=json.load(open('$OUT/e5_face_end.json'));print({k:d.get(k) for k in ('underruns','voice_holes','voice_holes_midline','pip_chunks_late','pub_late_frames','pub_max_lag_ms','pip_proc','pip_prep')})" 2>&1 | cut -c1-300) | finish $(cut -c1-200 $OUT/e5_finish.json)"
+  # every LIVE visit after the proof: when its page log says ended, the face server's numbers and its recording are saved + closed
+  ( k=0; seen=$(grep -l '"ended": true' $NOVA_SESSIONS_DIR/*/*.summary.json 2>/dev/null | wc -l)
+    while true; do sleep 10; c=$(grep -l '"ended": true' $NOVA_SESSIONS_DIR/*/*.summary.json 2>/dev/null | wc -l)
+      if [ "$c" -gt "$seen" ]; then seen=$c; k=$((k+1)); curl -s -m5 http://127.0.0.1:8010/ > $OUT/face_live$k.json
+        curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=live$k" > $OUT/finish_live$k.json; stage "live $k: face recording closed $(cut -c1-160 $OUT/finish_live$k.json)"; fi; done ) &
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "e5: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
 if [ "${NF_PROOF_PAGE:-}" = energy4 ]; then
   curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
     -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null

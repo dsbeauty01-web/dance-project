@@ -43,7 +43,7 @@ LIM_P95 = float(os.environ.get("NF_SPEED_P95", "300"))
 NEED = ("RUNPOD_API_KEY", "OPENAI_API_KEY", "LIVEKIT_URL", "LIVEKIT_API_KEY", "LIVEKIT_API_SECRET")   # MAYA_ASSETS_TOKEN is empty here and the fast boot (volume) runs without it
 UA = {"User-Agent": "nova-final/1.0"}             # the RunPod proxy answers 403 to Python's default User-Agent
 POD = {"id": None, "t0": 0.0, "note": "", "unconfirmed": []}
-DOCS = os.path.join(HERE, "..", "..", "docs", "MACHINES.md")
+DOCS = os.environ.get("NF_MACHINES_DOC") or os.path.join(HERE, "..", "..", "docs", "MACHINES.md")   # 2026-12-12: a run may log elsewhere
 # NOVA-MULTI (2026-12-03, docs/NOVA-MULTI-2026-12-03.md): NF_MULTI=<N> = one pod, N children. The pod plays its own proof
 # (tools/pod/nova_multi.py: N simulated children at once); this launcher waits for it, pulls the files and closes the pod.
 # NF_MULTI_STAY=1: after the proof the N seats stay up for real players - one link, `s=auto` gives each child a free seat.
@@ -94,6 +94,10 @@ def kill_pod(why):
             except Exception as e: say('own-bake listing:', str(e)[:80])
         if os.environ.get('NF_PROOF_PAGE') == 'energy4':   # ENERGY DANCE v4 (2026-12-07): the proof, the brain + face logs
             files += ['e4-proof.log', 'e4-proof.mp4', 'e4-proof-page.json', 'e4_face_end.json', 'e4_ditto_end.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json'] + sorted(set(re.findall(r'(e4-proof-[0-9a-z-]+\.png)', idx)))
+        if os.environ.get('NF_PROOF_PAGE') == 'energy5':   # ENERGY DANCE v5 (2026-12-07): the proof, the brain + face logs
+            files += ['e5-proof.log', 'e5-proof.mp4', 'e5-proof-page.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json', 'rtlk_copy.log', 'e5_face_end.json', 'e5_finish.json', 'face/face_published_e5proof.mp4'] + sorted(set(re.findall(r'(e5-proof-[0-9a-z-]+\.png|face_live\d+\.json|finish_live\d+\.json)', idx))) + ['face/' + f for f in sorted(set(re.findall(r'(face_published_live\d+\.mp4)', get(f'https://{pid}-8099.proxy.runpod.net/face/', 20))))]
+        if os.environ.get('NF_PROOF_PAGE') == 'lip6':   # ENERGY DANCE v6 STEP 1 (2026-12-12): the Ditto lip + speed test of the studio body
+            files += ['lip6.log', 'lip6_offline.json', 'lip6_face_end.json', 'lip6_ditto_end.json', 'lip6_finish.json', 'speed_ditto.json', 'ditto_burst.json', 'face.log', 'boot.log', 'ditto/ditto_server.log', 'ditto_up.log'] + sorted(set(re.findall(r'(lip6-[0-9a-zA-Z_-]+\.mp4)', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
@@ -160,6 +164,43 @@ def one_machine():
         st = stages(); m = re.search(r"e4: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e4 proof: no exit line")
         machine_row("e4 proof " + ("done" if "e4: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v4-2026-12-07.md")
         kill_pod("E4 PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
+    if os.environ.get("NF_PROOF_PAGE") == "lip6":                               # ENERGY DANCE v6 STEP 1 (2026-12-12): no browser, no link - wait, pull, close
+        seen = False
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "lip6: offline start" in st and not seen: seen = True; say("LIP6 started", f"after {(time.time() - POD['t0']) / 60:.1f} min")
+            if "lip6: done" in st or "FAILED: Ditto not ready" in st: break
+            if not seen and time.time() - POD["t0"] > 20 * 60: machine_row("never ready (20 min)", "-"); kill_pod("FAILED before the lip6 test (20 min)"); return 3
+            time.sleep(15)
+        st = stages(); say((re.findall(r"speed: [^\n]*", st) or ["no speed line"])[-1][:200]); say((re.findall(r"lip6: [^\n]*", st) or ["no lip6 line"])[-1][:300])
+        machine_row("lip6 test " + ("done" if "lip6: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v6-2026-12-12.md")
+        kill_pod("LIP6 TEST ended"); return 0 if "lip6: done" in st else 3
+    if os.environ.get("NF_PROOF_PAGE") == "energy5":                            # ENERGY DANCE v5 (2026-12-07): the pod's Chrome plays /beta/energy5;
+        seen = False                                                            # NF_E5_STAY=1 + a passing proof = the pod stays up for the founder's live play
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "e5: start" in st and not seen: seen = True; say("E5 PROOF started", f"after {(time.time() - POD['t0']) / 60:.1f} min", (re.findall(r"speed: [^\n]*", st) or [""])[-1][:200])
+            if "e5: done" in st or "FAILED: Ditto not ready" in st: break
+            if not seen and time.time() - POD["t0"] > 20 * 60: machine_row("never ready (20 min)", "-"); kill_pod("FAILED before the e5 proof (20 min)"); return 3
+            time.sleep(15)
+        st = stages(); m = re.search(r"e5: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e5 proof: no exit line")
+        machine_row("e5 proof " + ("done" if "e5: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v5-2026-12-07.md")
+        ok = bool(m and m.group(1) == "0")
+        if os.environ.get("NF_E5_SMOKE") == "1" and m: ok = True; say("SMOKE: the short proof ran (exit " + m.group(1) + ") - the pod serves the page")
+        if not (ok and os.environ.get("NF_E5_STAY") == "1"): kill_pod("E5 PROOF ended"); return 0 if ok else 3
+        say("PROOF FILES: " + base() + "/e5-proof.mp4")
+        say("HOST LINK:\n" + base(8765) + "/beta/energy5")
+        say(f"stays on up to {CAP:.0f} min from boot; stops by itself after {IDLE:.0f} min with nobody on the page")
+        seen_t, size = time.time(), -1
+        while time.time() - POD["t0"] < CAP * 60:
+            time.sleep(30)
+            try:
+                n = int(get(base() + "/rtlk.log", 15, head=True).get("Content-Length") or 0)
+                if n != size: size, seen_t = n, time.time()
+            except Exception: pass
+            if os.path.exists(os.environ.get("NF_STOP_FILE", "/nonexistent-stop")): kill_pod("LIVE ENDED: stop file"); return 0
+            if time.time() - seen_t > IDLE * 60: kill_pod(f"LIVE ENDED: nobody for {IDLE:.0f} min"); return 0
+        kill_pod(f"LIVE ENDED: cap {CAP:.0f} min"); return 0
     if os.environ.get("NF_PROOF_PAGE") == "own":                                # ENERGY OWN (2026-12-06): bake her close-up on the pod, then the pod's
         seen = False                                                            # Chrome plays /beta/energy-own with her live brain + face; wait, pull, close
         while time.time() - POD["t0"] < CAP * 60:
@@ -285,6 +326,8 @@ def main():
     rc = 5
     for k in range(1, TRIES + 1):
         bal, _ = C.balance()
+        if bal is None and os.environ.get("NF_BALANCE_ASSUMED"):   # 2026-12-07: this key's GraphQL answers 401; the balance read elsewhere is passed in and said
+            bal = float(os.environ["NF_BALANCE_ASSUMED"]); say(f"balance lookup failed (GraphQL 401) - using the balance read elsewhere: {bal:.2f}")
         if bal is None or float(bal) < MINBAL + 0.25: say(f"REFUSED: RunPod balance {bal} under {MINBAL + 0.25:.2f} (cap {MINBAL:.2f} + one boot)"); sys.exit(2)
         say(f"nova_go: try {k} of {TRIES} | balance {float(bal):.2f} | commit {SHA[:8]}")
         try: rc = one_machine()
