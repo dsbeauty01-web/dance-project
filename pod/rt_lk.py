@@ -615,11 +615,32 @@ def _edit1(a, b):
         if len(a) == len(b): i += 1
         j += 1
     return True
+# 2026-12-12 Energy v6 (pod zad7t43eybof6b: the child said "Shuki", the two ears wrote "Shuki" / "Shooky" -> the name was blocked all
+# game). Two spellings that SOUND the same agree: name_sound() folds English spelling variants of the same sounds (oo/ou/u, y/ie/ee/ey/i
+# at the end, ph/f, ck/k/c(a,o,u)/q, doubled letters, a silent final e). Names that really differ still block ("Shaky" != "Shuki",
+# "Shaquille" != "Shuki"). Test: test/name_sound_test.py.
+def name_sound(w):
+    import re as _r
+    w = (w or "").lower()
+    w = _r.sub(r"[^a-z]", "", w)
+    for a, b in (("ph", "f"), ("ck", "k"), ("qu", "k"), ("q", "k"), ("x", "ks"), ("wh", "w")): w = w.replace(a, b)
+    w = _r.sub(r"c(?=[aou]|$)", "k", w)
+    w = _r.sub(r"(ee|ea|ie|ey|y)$", "i", w); w = _r.sub(r"(?<=[^aeiou])e$", "", w)
+    w = _r.sub(r"oo|ou|ew|ue", "u", w); w = _r.sub(r"ee|ea", "i", w); w = _r.sub(r"(?<=[a-z])y(?=[^aeiou]|$)", "i", w)
+    w = _r.sub(r"(.)\1+", r"\1", w)
+    return w
+def lead_name_match(name, texts):
+    """-> the matching word (the other ear's spelling) or None: same word within one edit, or the same SOUND (name_sound)."""
+    if not name: return None
+    for t in texts:
+        for w in __import__("re").findall(r"[A-Za-z][A-Za-z'\-]*", t or ""):
+            if _edit1(name, w) or (len(name) >= 3 and name_sound(name) == name_sound(w)): return w
+    return None
 def lead_name_agrees(name, texts):
     """name is one word-run of the page's catch; texts = the OTHER transcripts of the same turn(s)."""
     if not name: return False
     for t in texts:
-        if any(_edit1(name, w) for w in __import__("re").findall(r"[A-Za-z][A-Za-z'\-]*", t or "")): return True
+        if lead_name_match(name, [t]): return True
     return False
 # ENERGY DANCE v4 (2026-12-07, beta/energy4.html, plan /home/claude/work/NOVA-ENERGY-DANCE-v4-PLAN.md, approved by Refael): the
 # commercial Freeze v4 LEAD intro UNCHANGED (greet, name, echo, one tiny chat), except the shoulder-light challenge is a LEVEL-DROP
@@ -2052,7 +2073,7 @@ async def relay(request):
                    name = the page's caught name inside this line (the LIGHT line): NAME SAFETY decides how it is said."""
                 lead["verdict"] = "line"; lead["ev"].set(); owe_drop("a step line from the page")
                 if kill: await lead_kill_answer("the step line replaces it")
-                ear = False
+                ear = False; spoken_line = line
                 if name:
                     t_ = time.time(); ok = False
                     while True:
@@ -2062,6 +2083,15 @@ async def relay(request):
                         if ok or time.time() - t_ >= LEAD_NAME_WAIT_S: break
                         await asyncio.sleep(0.03)
                     ear = not ok
+                    if ok:                                                       # 2026-12-12 Energy v6: the name as the CLEARER ear spelled it
+                        _best, _bc = name, None
+                        for n_ in sorted(lead["tx"])[-3:]:
+                            for src_, tx_ in lead["tx"][n_].items():
+                                w_ = lead_name_match(name, [tx_]); c_ = (lead.get("txc", {}).get(n_, {}).get(src_) or [None])[0]
+                                if w_ and c_ is not None and (_bc is None or c_ > _bc): _best, _bc = w_[:1].upper() + w_[1:].lower(), c_
+                        if _best != name:
+                            print("[LEAD] name spelled as the clearer ear wrote it: %s -> %s (conf %.2f)" % (name, _best, _bc), flush=True)
+                            spoken_line = line.replace(name, _best); name = _best
                     print("[LEAD] name '%s': %s (%s; waited %d ms)" % (name, "both transcripts agree - written line" if ok
                           else "NOT confirmed - the written no-name light line; she may use the name as she heard it later",
                           " | ".join("%s=%s" % kv for n_ in sorted(lead["tx"])[-3:] for kv in lead["tx"][n_].items())[:120],
@@ -2079,7 +2109,7 @@ async def relay(request):
                 await lead_apply_step()
                 spoken.discard(line.lower()); sayenf["tried"].discard(line)      # a ladder may say a line again by design
                 boundary["on"] = True; boundary["why"] = "lead-step"
-                said = (noname or LEAD_LIGHT_NONAME) if ear else line                        # the page still hears "played" for ITS line text
+                said = (noname or LEAD_LIGHT_NONAME) if ear else spoken_line                        # the page still hears "played" for ITS line text
                 tr("lead.say", step or "?", said[:30].replace(" ", "_")); print("[LEAD] step line (" + (step or "?") + "):", said, flush=True)
                 spoken.discard(said.lower()); sayenf["tried"].discard(said)
                 if step == "GREET" and not lead["greeted"]:
@@ -2238,6 +2268,7 @@ async def relay(request):
                 utt.setdefault("txs", {}).setdefault(n, {})[src] = ktxt or ""
                 if lead["on"] and ktxt and not sgate.get("ever"):                # NOVA-LEAD NAME SAFETY: both sources are kept
                     lead["tx"].setdefault(n, {})[src] = ktxt
+                    if conf is not None: lead.setdefault("txc", {}).setdefault(n, {})[src] = conf   # 2026-12-12: the clearer ear spells the name
                 if n in utt["handled"]:
                     if item_id and n in lead["purge"]:                           # START RIGHT: the sound before the greeting leaves her context too
                         lead["purge"].discard(n)

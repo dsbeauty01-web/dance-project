@@ -42,10 +42,13 @@ button{font-family:var(--disp);cursor:pointer;border:0}
    Face on screen = 532 px x panel height / 1920 (lipcheck: 455 px at 1536x770 cover; 213 px at this contain framing; >= 200 law). */
 #plate{position:absolute;top:0;left:50%;height:100%;width:auto;max-width:none;translate:-50% 0;pointer-events:none}
 #novaPanel::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 8vmin rgba(22,10,51,.55)}
-#novaPanel video.body{position:absolute;bottom:0;left:50%;height:100%;width:auto;max-width:none;translate:-50% 0;opacity:0;transform-origin:50% 30%;
+/* v6 fix 2 (Refael via coordinator 2026-12-12: "the close-up is too big"): pulled back to 94 % of the panel height, studio above and
+   around her. 94 % is the floor of the Ditto law face >= 200 px at 1536x770: face = 532 px x 0.94 x 770 / 1920 = 200.5 px (= 26 % of the
+   panel height; it was 213 px / 27.7 % at 100 %). A real waist-up needs a new Ditto body (the waist-up still nova_halfbody.jpg = 165 px). */
+#novaPanel video.body{position:absolute;bottom:0;left:50%;height:94%;width:auto;max-width:none;translate:-50% 0;opacity:0;transform-origin:50% 30%;
   transition:opacity var(--xf) ease-in-out,scale .3s ease-out,filter .4s;
-  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 4%);-webkit-mask-composite:source-in;
-  mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 4%);mask-composite:intersect}
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 6%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 6%);mask-composite:intersect}
 #nova{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity var(--xf) ease-in-out,scale .5s cubic-bezier(.3,0,.2,1),filter .4s}
 #novaPanel[data-show=idle] #novaIdle, #novaPanel[data-show=wide] #novaWide, #novaPanel[data-show=dance] #nova{opacity:1}
 /* listening: she leans in (skill nova-smart-reactions: scale 1.045, a little brighter) */
@@ -59,12 +62,15 @@ button{font-family:var(--disp);cursor:pointer;border:0}
 #novaPanel.zoomIn #nova{scale:1;transition:opacity .45s ease-out,scale .5s cubic-bezier(.2,.8,.2,1)}
 /* SoulX face moments in the dance: her live face fades in at the TOP CORNER of her side, soft edges, no round frame. Box = 46 % face
    (landmarks 10->152 on tools/pod/assets/nova_v5_halfbody_face_ref.png = 0.456 of the square) -> box >= 440 px for a >= 200 px face. */
-#face{position:absolute;z-index:6;left:1.5%;top:1.5%;width:clamp(180px,min(60cqh,50cqw),480px);aspect-ratio:1;opacity:0;scale:.92;transform-origin:0 0;pointer-events:none;
+/* v6 fix 1 (coordinator 2026-12-12: "a big floating head over her dancing body"): a SMALL face, 29 % of the panel height, in the TOP-RIGHT
+   corner = the emptier corner of the dance video: dancer pixels in a 29 % box over the song body (22-144 s, 2 fps, |frame - median| > 25):
+   top-right 0.4 % of the time > 5 % covered, top-left 2.5-4.1 % (1920x1080 / 1536x770 crops). Face inside = 0.456 x box. */
+#face{position:absolute;z-index:6;right:1.5%;top:1.5%;width:29cqh;max-width:40cqw;aspect-ratio:1;opacity:0;scale:.92;transform-origin:100% 0;pointer-events:none;
   transition:opacity .35s ease-out,scale .35s cubic-bezier(.2,1.3,.4,1);
   -webkit-mask-image:radial-gradient(closest-side,#000 62%,transparent 100%);mask-image:radial-gradient(closest-side,#000 62%,transparent 100%)}
 #face.on{opacity:1;scale:1}
 #face video,#face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#faceCap{position:absolute;z-index:7;left:2%;font:800 clamp(16px,2.6vh,30px) var(--disp);color:var(--gold2);text-shadow:0 2px 0 #3a1d7a,0 0 14px rgba(0,0,0,.6);opacity:0;transition:opacity .3s;pointer-events:none}
+#faceCap{position:absolute;z-index:7;right:2%;font:800 clamp(16px,2.6vh,30px) var(--disp);color:var(--gold2);text-shadow:0 2px 0 #3a1d7a,0 0 14px rgba(0,0,0,.6);opacity:0;transition:opacity .3s;pointer-events:none}
 #faceCap.on{opacity:1}
 /* MAGIC: the child's name in gold letters with sparkles at the top of the child's camera */
 #nameTag{position:absolute;left:50%;top:3%;translate:-50% 0;z-index:7;font:800 clamp(30px,7vh,84px)/1 var(--disp);letter-spacing:.06em;white-space:nowrap;pointer-events:none;
@@ -745,7 +751,7 @@ async function runDance(){
   G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode, effortBy: 'seen' }), moves: createMoves(closeMode), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
     card: 0, cardShown: -1, lastSongT: null, wasPaused: false, fireUntil: 0, ended: false, said: [], moments: [], want: {} };
   const cal = G.score.setCalm(calmSamples.length >= 3 ? calmSamples : closeMode ? calmUpper : []); G.moves.setBase(baseFrames, A());
-  log('dance-start', { closeMode, calm: cal, full: G.score.S.full, reply: replyStats() });
+  log('dance-start', { closeMode, calm: cal, full: G.score.S.full, reply: replyStats() }); measureClash();
   if (LIVE){ routeVoice('air'); log('face-route', 'air: her voice + SoulX face for the moments'); }   // pod/rt_lk.py speak_gate air -> face_mode pip (FACE_RENDERER=dual)
   await leadIn(); screen('9-dance'); document.body.classList.add('dancing'); $('ctl').classList.add('on');
   return new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
@@ -774,7 +780,14 @@ function fire(songT){ document.body.classList.remove('fire'); void document.body
   const beats = []; for (let b = CUE.beat0 + Math.ceil((songT - CUE.beat0) / beatS) * beatS; b < songT + 2.6; b += beatS) beats.push(b - songT);
   SFX.fire(beats); burst(140, null, [20, 32, 45, 55]); log('FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) }); if (!G.moments.some(m => m.kind === 'fire')){ G.want.fire = null; delete G.want.fire; moment('fire', songT); } }   // the first FIRE it can be said at (a slot may be taken: then the next real FIRE)
 /* a card is on screen from showAt to at + 1.5 s (cueSchedule); a moment needs [ask, ask + latS + lineS] free of cards */
-const cardFree = (from, to) => !CARDS.some(c => c.showAt - 0.3 < to && c.at + 1.5 > from);
+/* "never over a move card": the card (top centre) and the small face (top right) are measured once at the dance start (the card filled
+   with its widest label); if they do not overlap on this screen the face may show while a card is up, else the time rule holds */
+let CARD_CLASH = true;
+function measureClash(){ const c = $('card'), keep = c.innerHTML; c.innerHTML = `${PICT.low}<div><span class="lbl">NEXT</span>GO LOW!</div>`;
+  const a = c.getBoundingClientRect(), fe = $('face'), f = fe.getBoundingClientRect(), k = 1 / 0.92;      // the face box is drawn at 0.92 until it shows
+  const fx0 = f.right - f.width * k, fy1 = f.top + f.height * k; CARD_CLASH = !(a.right + 8 < fx0 || a.left > f.right + 8 || a.top > fy1 + 8 || a.bottom + 8 < f.top);
+  c.innerHTML = keep; log('face-box', { px: Math.round(f.width * k), facePx: Math.round(f.width * k * 0.456), cardClash: CARD_CLASH }); }
+const cardFree = (from, to) => !CARD_CLASH || !CARDS.some(c => c.showAt - 0.3 < to && c.at + 1.5 > from);
 const reserveOk = (kind, t) => (kind === 'fast' || G.moments.some(m => m.kind === 'fast') || t >= MOMENT.fastAskTo || t + MOMENT.gapS <= MOMENT.fastAskTo)
                             && (kind === 'last' || t + MOMENT.gapS <= MOMENT.lastAskTo || t >= MOMENT.lastAskTo);
 function moment(kind, songT){
@@ -818,7 +831,7 @@ function danceLoop(){
   if (G.firstMoveAt != null && !G.moments.some(m => m.kind === 'first') && songT - G.firstMoveAt < 25) moment('first', songT);
   if (songT >= MOMENT.fastAskAt && songT < MOMENT.fastAskTo) moment('fast', songT);
   if (songT >= MOMENT.lastAskAt && songT < MOMENT.lastAskTo) moment('last', songT);
-  if (FACEM.on && CARDS.some(c => songT >= c.showAt && songT <= c.at + 1.5)){ log('face-over-card', { songT: +songT.toFixed(1) }); faceMoment('off'); }   // never over a move card
+  if (FACEM.on && CARD_CLASH && CARDS.some(c => songT >= c.showAt && songT <= c.at + 1.5)){ log('face-over-card', { songT: +songT.toFixed(1) }); faceMoment('off'); }   // never over a move card
   if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); faceMoment('ended'); log('dance-end', danceSummary()); return G.done(); }
   requestAnimationFrame(danceLoop);
 }
