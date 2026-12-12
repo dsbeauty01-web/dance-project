@@ -525,6 +525,7 @@ function maybeHum(d){ const why = [], now = performance.now();
   if (HUM.prevTurn) why.push('hummed last turn');
   if (now - HUM.at < HUM.gapMs) why.push('< 8 s since the last');
   if (herV.on || PAUSED) why.push('her voice on');
+  if (leadS.step === 'NAME' || leadS.step === 'GREET') why.push('the name turn (her answer says the name)');
   if (why.length){ HUM.prevTurn = false; log('react', 'no hum: ' + why.join(', ')); return; }
   let k = (HUM.last + 1) % HUM.keys.length; HUM.last = k; HUM.at = now; HUM.prevTurn = true;
   sayLine(HUM.keys[k], 'smart hum (child spoke ' + d.toFixed(1) + ' s)'); if (LIVE) holdMicFor(900); log('react', 'hum ' + HUM.keys[k]); }
@@ -795,7 +796,7 @@ function moment(kind, songT){
 /* her face shows only while her voice plays (+ a short tail), 3-4 s in all; never left on screen */
 const FACEM = { on: false, asked: 0, kind: '', text: '', shownAt: 0, t: 0 };
 function faceMoment(ev){ const el = $('face');
-  if (ev === 'voice' && G && !G.ended){ FACEM.on = true; FACEM.shownAt = performance.now(); el.classList.add('on'); clearTimeout(FACEM.t);
+  if (ev === 'voice' && G && !G.ended && !FACEM.on){ FACEM.on = true; FACEM.shownAt = performance.now(); el.classList.add('on'); clearTimeout(FACEM.t);
     FACEM.t = setTimeout(() => faceMoment('cap'), MOMENT.showMaxS * 1000); log('face-on', { kind: FACEM.kind, latMs: Math.round(FACEM.shownAt - FACEM.asked), faceFlows: LIVE ? !!FACE : 'offline still' }); }
   if ((ev === 'ended' || ev === 'cap' || ev === 'off') && FACEM.on){ const shown = performance.now() - FACEM.shownAt, wait = ev === 'ended' ? Math.max(0, MOMENT.showMinS * 1000 - shown) : 0;
     clearTimeout(FACEM.t); FACEM.t = setTimeout(() => { el.classList.remove('on'); FACEM.on = false; log('face-off', { kind: FACEM.kind, shownS: +((performance.now() - FACEM.shownAt) / 1000).toFixed(1), why: ev }); }, wait); } }
@@ -818,7 +819,7 @@ function danceLoop(){
   if (songT >= MOMENT.fastAskAt && songT < MOMENT.fastAskTo) moment('fast', songT);
   if (songT >= MOMENT.lastAskAt && songT < MOMENT.lastAskTo) moment('last', songT);
   if (FACEM.on && CARDS.some(c => songT >= c.showAt && songT <= c.at + 1.5)){ log('face-over-card', { songT: +songT.toFixed(1) }); faceMoment('off'); }   // never over a move card
-  if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); faceMoment('off'); log('dance-end', danceSummary()); return G.done(); }
+  if (v.ended || songT >= SONG.end - 0.1){ G.ended = true; v.pause(); faceMoment('ended'); log('dance-end', danceSummary()); return G.done(); }
   requestAnimationFrame(danceLoop);
 }
 function fpsWatch(songT){ const n = performance.now() / 1000, fps = +(pose.S.fedFps || 0); if (G.fpsAt && n - G.fpsAt < 1) return; G.fpsAt = n;
@@ -847,10 +848,14 @@ function goodbyeText(stars){
 async function runEnding(){
   const stars = G.score.stars(); $('ctl').classList.remove('on'); document.body.classList.remove('fire', 'dancing'); hideCard(); $('meter').classList.remove('on'); $('lost').classList.remove('on');
   window.__e2.songT = null;
-  confetti(); await sleep(400);
+  confetti(); { const tf = performance.now(); while (FACEM.on && performance.now() - tf < 3500) await sleep(50); }   // her last face moment ends first
   if (LIVE) routeVoice('engine');                                                   // back to her Ditto body (speak gate off -> face_mode wide)
+  await sleep(300);
   screen('10-goodbye'); document.documentElement.style.setProperty('--xf', '500ms');   // plan: back to her chest-up body in 0.5 s
-  TALKING_PHASE = true; talkPhase(true); if (!LIVE) novaShow('idle', 'goodbye (offline)'); else if (!wideLive()){ novaShow('idle', 'goodbye: live picture not flowing'); $('wideNote').classList.add('on'); }
+  if (!LIVE) novaShow('idle', 'goodbye (offline)');
+  else { novaShow('idle', 'goodbye: her body (the same framing) until the live lips flow'); const tw = performance.now(); while (!wideLive() && performance.now() - tw < 2500) await sleep(50);
+    if (!wideLive()){ $('wideNote').classList.add('on'); log('wide-lost', { at: 'goodbye', waitedMs: Math.round(performance.now() - tw) }); } }
+  TALKING_PHASE = true; talkPhase(true);
   setTimeout(() => document.documentElement.style.setProperty('--xf', '300ms'), 700);
   const text = goodbyeText(stars), t0 = performance.now(); log('goodbye', { text, stars, live: LIVE, name: NAME_OK });
   L_SAY(text, { step: 'END' }); const filled = (async () => { await waitVoiceStart(8000, t0); showResult(stars, true); })();

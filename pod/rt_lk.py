@@ -695,6 +695,8 @@ LEAD_V5_RULES = (
 LEAD_V6_RULES = (
     "V6: there is no demo - never say 'like this' or 'watch me'. The gold bar: the child gets their HEAD under it. Never ask a "
     "question back after the name; keep every own answer to one short line.\n")
+LEAD_GEN_E6_WIN_NONAME = ("[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to four "
+    "happy words WITHOUT any name (the name was not heard clearly) - like 'YESSS! So low!' or 'Whoa! Under it!'. ONE short line, no question.")
 def lead_gen_text(kind, variant=""):
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant=""):
@@ -2100,7 +2102,10 @@ async def relay(request):
                     await lead_apply_step()
                     boundary["on"] = True; boundary["why"] = "lead-gen"
                     tr("lead.gen", step or "?", kind); print("[LEAD] led line (" + (step or "?") + ", " + kind + ") - her own words", flush=True)
-                    await _speak_send(lead_gen_text(kind, lead["variant"]), None, "leadgen", None, False)
+                    _gt = lead_gen_text(kind, lead["variant"])
+                    if lead["variant"] == "energy6" and lead.get("ear") and kind == "win":   # 2026-12-12 v6 (pod lh2k19moiliaom: name NOT confirmed, she still cheered "Shooky")
+                        _gt = LEAD_GEN_E6_WIN_NONAME
+                    await _speak_send(_gt, None, "leadgen", None, False)
                     asyncio.create_task(lead_line_played("gen:" + str(gid), step))
             async def lead_baked(key, kill, step):
                 """2026-12-07 Energy Dance v4 (beta/energy4.html): a FIXED line - audio/energy4/<key>.pcm (24 kHz mono s16le, OpenAI TTS
@@ -2763,7 +2768,8 @@ async def relay(request):
                         else: print("[LEAD] unknown led line kind:", _k[:20], flush=True)
                     elif t == "lead-baked" and _lead:
                         _bk = str(m.get("key") or "")
-                        if __import__("re").fullmatch(r"e4_[a-z0-9_]{1,24}", _bk): asyncio.create_task(lead_baked(_bk, bool(m.get("kill")), str(m.get("step") or "")))
+                        if __import__("re").fullmatch(r"(e4|e6|h6)_[a-z0-9_]{1,24}", _bk):   # 2026-12-12 + Energy v6 keys (pod lh2k19moiliaom: "bad baked line key: e6_go")
+                            asyncio.create_task(lead_baked(_bk, bool(m.get("kill")), str(m.get("step") or "")))
                         else: print("[LEAD] bad baked line key:", _bk[:30], flush=True)
                     elif t == "lead-drop" and _lead:
                         # LEAD v2: this turn gets no answer of its own - a led line the page already asked for answers it
