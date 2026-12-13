@@ -485,7 +485,7 @@ function talkPhase(on){ TALKING_PHASE = on; if (on && (!LIVE || wideLive())) nov
 
 /* ── THE OFFLINE STAND-IN (?live=0 only): answers the same calls the brain answers, with written test words, so every screen can be
    reached headless. Every line it "says" is logged 'standin' and shown as a caption; the TEST tag is on screen. ── */
-const STANDIN = { win: name => `YESSS! So low${name ? ', ' + name : ''}!`, answer: (step, kid) => step === 'READY' ? "Yay! Let's dance!" : 'Ooh, okay okay!' };
+const STANDIN = { win: name => `YESSS! So low${name ? ', ' + name : ''}!`, answer: (step, kid) => step === 'READY' ? (NOT_RE.test(kid) ? 'Okay! Tap READY when you are!' : "Yay! Let's dance!") : 'Ooh, okay okay!' };
 function standinSay(text, id, ms){ const d = ms ?? Math.max(900, text.split(/\s+/).length * 330); log('standin', { text, id }); herCap(text);
   setTimeout(() => { herV.on = true; herV.startedAt = performance.now(); replyMark('voice'); $('novaPanel').classList.remove('listening'); herState('talk'); dispatchEvent(new CustomEvent('nova:said', { detail: text }));
     if (window.__e2.screen === '9-dance'){ songGain.gain.setTargetAtTime(DUCK, AC.currentTime, 0.04); faceMoment('voice'); } }, 600);
@@ -677,7 +677,11 @@ function dropFrame(f){ if (!DROP || DROP.done || DROP.won) return; const t = per
    (fixed shimmer line through her lips); other words = her own live answer, then go; 5 s of silence goes on. ── */
 const YES_RE = /\b(yes+|yeah|yep|yup|okay|ok|ready|sure)\b/i, NOT_RE = /\b(no|not|nope|don'?t|wait|later)\b/i;
 const isYes = t => YES_RE.test(t || '') && !NOT_RE.test(t || '');
-const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;   // plan "5 s silence -> goes on"; 9 s / 8 s = Energy OWN v2 (cited in energy4)
+const READY_WAIT_S = 5, READY_MAX_S = 9, ANSWER_CAP_S = 8;
+/* QA 2026-12-13 (mock child 5: "No, I'm not ready."): a "no / not yet / wait" gets her kind answer and the READY button stays breathing
+   for NOTREADY_WAIT_S more; a yes or the button = go, else she goes on gently ("Yesss! Let's go!") - never stuck, never negative.
+   [CLI-FILL] 12 s = two more of the 5 s silence windows plus her answer. */
+const NOTREADY_WAIT_S = 12;   // plan "5 s silence -> goes on"; 9 s / 8 s = Energy OWN v2 (cited in energy4)
 async function readyTurn(dropRes){
   screen('7-ready'); leadS.step = 'READY'; leadStep('READY');
   const q = leadLine('ready', LEAD_L.ready, { step: 'READY' }); await leadPlayed(q, 9000);
@@ -685,16 +689,18 @@ async function readyTurn(dropRes){
   $('readyBtn').classList.add('on'); log('ready-open', { live: LIVE, bridge: LIVE ? bridgeState() : null, mic: LIVE ? micState() : null });
   const fastYes = (txt, from) => { if (R.fast) return; R.fast = { from, text: txt, ms: Math.round(performance.now() - t0) }; L_DROP(); log('fast-yes-heard', R.fast); };
   const onDelta = e => { R.words = (R.words + ' ' + (e.detail || '')).trim().slice(-60); if (R.kid == null && isYes(R.words)) fastYes(R.words, 'delta'); };
-  const onKid = e => { if (R.kid != null) return; R.kid = e.detail || ''; R.kidAt = performance.now() - t0; log('ready-kid', { text: R.kid, fast: !!R.fast });
-    if (R.fast){ L_DROP(); return; } if (isYes(R.kid)) return fastYes(R.kid, 'turn'); L_ANSWER(); };
+  const onKid = e => { if (R.fast){ L_DROP(); return; }
+    if (R.kid != null){ if (R.notReady && isYes(e.detail)) fastYes(e.detail, 'turn after no'); return; }
+    R.kid = e.detail || ''; R.kidAt = performance.now() - t0; R.notReady = NOT_RE.test(R.kid) && !isYes(R.kid); log('ready-kid', { text: R.kid, fast: !!R.fast, notReady: R.notReady });
+    if (isYes(R.kid)) return fastYes(R.kid, 'turn'); L_ANSWER(); };
   const onSaid = () => { if (R.kid != null && !R.fast && R.herAt == null) R.herAt = performance.now() - t0; };
   $('readyBtn').onclick = () => { R.button = true; fastYes('[READY button]', 'button'); };
   addEventListener('nova:kid-delta', onDelta); addEventListener('nova:kid', onKid); addEventListener('nova:said', onSaid);
   await new Promise(ok => { const w = () => { const s = (performance.now() - t0) / 1000;
     if (R.fast) return ok();
-    if (R.herAt != null && !herV.on && performance.now() - herV.endedAt > 300) return ok();
+    if (R.herAt != null && !herV.on && performance.now() - herV.endedAt > 300 && (!R.notReady || s - R.kidAt / 1000 >= NOTREADY_WAIT_S)) return ok();
     if (R.kid == null && s >= (kid.pending ? READY_MAX_S : READY_WAIT_S)) return ok();
-    if (R.kid != null && s - R.kidAt / 1000 >= ANSWER_CAP_S) return ok();
+    if (R.kid != null && s - R.kidAt / 1000 >= (R.notReady ? NOTREADY_WAIT_S : ANSWER_CAP_S)) return ok();
     setTimeout(w, 60); }; w(); });
   removeEventListener('nova:kid-delta', onDelta); removeEventListener('nova:kid', onKid); removeEventListener('nova:said', onSaid);
   if (R.fast && R.kid == null){ const late = e => { removeEventListener('nova:kid', late); L_DROP(); log('ready-kid', { text: e.detail || '', late: true, dropped: true }); };
@@ -921,7 +927,8 @@ document.addEventListener('visibilitychange', () => { log('visibility', document
 /* ── THE FLOW ── */
 const TIMES = { play: null, checkDone: null };
 let poseStarted = false, firstPose = false;
-function onPose(f, t){ if (!firstPose){ firstPose = true; $('camSpin').classList.remove('on'); log('first-pose', { msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+function onPose(f, t){ if (window.__e2.blankUntil && performance.now() < window.__e2.blankUntil) f = null;   // QA hook only (the proof's 'child leaves the picture'); never set by the game
+  if (!firstPose){ firstPose = true; $('camSpin').classList.remove('on'); log('first-pose', { msFromPlay: Math.round(performance.now() - TIMES.play) }); }
   lastFrame = f; lastFrameT = performance.now() / 1000; const k = toK(f); if (k) lights.feed(k);
   if (checkDone) checkFrame(f, t); else if (DROP && !DROP.done) dropFrame(f); else danceFrame(f); }
 /* TEST ONLY (?replay=<clip>&sync=1): the recorded child's own video is kept on the same clock as her pose track (picture = what is tracked) */

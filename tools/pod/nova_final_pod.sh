@@ -404,7 +404,10 @@ if [ "${NF_PROOF_PAGE:-}" = energy6 ]; then
   curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
     -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
   ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
-  export OUT; stage "e6: start (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; fixed lines $(ls /workspace/audio/energy6/*.pcm 2>/dev/null | wc -l); turn silence ${NOVA_TURN_SILENCE_MS:-default})"
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"No, I am not ready.","response_format":"wav"}' -o /root/kid_raw_no.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_no.wav -ac 1 -ar 48000 /root/kid_no.wav 2>/dev/null
+  export OUT E6_SCEN=${E6_SCEN:-1}; stage "e6: start (scenarios $E6_SCEN) (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) bytes; fixed lines $(ls /workspace/audio/energy6/*.pcm 2>/dev/null | wc -l); turn silence ${NOVA_TURN_SILENCE_MS:-default})"
   cd $R/tools/pod && timeout ${NF_E6_TIMEOUT:-720} $PY -u e6_proof.py > $OUT/e6-proof.log 2>&1; stage "e6: exit $? | $(tail -1 $OUT/e6-proof.log | cut -c1-400)"
   curl -s -m5 http://127.0.0.1:8010/ > $OUT/e6_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/e6_ditto_end.json
   curl -s -m 180 -X POST "http://127.0.0.1:8010/finish?tag=e6proof" > $OUT/e6_finish.json

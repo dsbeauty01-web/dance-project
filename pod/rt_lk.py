@@ -718,6 +718,7 @@ LEAD_V6_RULES = (
     "question back after the name; keep every own answer to one short line.\n")
 LEAD_GEN_E6_WIN_NONAME = ("[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to four "
     "happy words WITHOUT any name (the name was not heard clearly) - like 'YESSS! So low!' or 'Whoa! Under it!'. ONE short line, no question.")
+LEAD_E6_NAME_EAR_S = float(os.environ.get("NOVA_LEAD_E6_NAME_EAR_S", "2.2"))    # [CLI-FILL] whisper REST took 0.6-1.5 s after the realtime text (pods zad7t43eybof6b, tidf5vstyieyp3)
 LEAD_E6_NAME_WAIT_S = float(os.environ.get("NOVA_LEAD_E6_NAME_WAIT_S", "4.0"))   # [CLI-FILL] the page's verdict on a slow host came 0.6-3 s late
 def lead_e6_hold(variant, step, want=None):
     """Energy v6: in GREET / NAME the brain never answers the child's turn by itself (test/name_sound_test.py)."""
@@ -2092,8 +2093,16 @@ async def relay(request):
                         # agreement = the name (or a 1-edit neighbour) is in the transcripts of BOTH sources for one turn
                         ok = any(len(d_) > 1 and all(lead_name_agrees(name, [tx]) for tx in d_.values())
                                  for d_ in (lead["tx"][n_] for n_ in sorted(lead["tx"])[-3:]))
-                        if ok or time.time() - t_ >= LEAD_NAME_WAIT_S: break
+                        # 2026-12-12 Energy v6 (pod tidf5vstyieyp3: the 2nd ear's "My name is Shooky." came ~1 s after the 0.5 s wait -> the name
+                        # was blocked all game): energy6 waits up to LEAD_E6_NAME_EAR_S for the second ear of the turn that holds the name,
+                        # and stops as soon as both ears of that turn are in (agree or not)
+                        _wait = LEAD_E6_NAME_EAR_S if lead["variant"] == "energy6" else LEAD_NAME_WAIT_S
+                        _both = any(len(d_) > 1 and any(name.lower() in (tx or "").lower() for tx in d_.values())
+                                    for d_ in (lead["tx"][n_] for n_ in sorted(lead["tx"])[-3:]))
+                        if ok or time.time() - t_ >= _wait or (_both and lead["variant"] == "energy6"): break
                         await asyncio.sleep(0.03)
+                    ok = ok or any(len(d_) > 1 and all(lead_name_agrees(name, [tx]) for tx in d_.values())
+                                   for d_ in (lead["tx"][n_] for n_ in sorted(lead["tx"])[-3:]))   # the ear that just came in counts
                     ear = not ok
                     if ok:                                                       # 2026-12-12 Energy v6: the name as the CLEARER ear spelled it
                         _best, _bc = name, None

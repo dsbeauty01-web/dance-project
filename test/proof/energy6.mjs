@@ -25,7 +25,7 @@ const srv = http.createServer(async (req, res) => { try { const u = new URL(req.
   res.writeHead(200, { 'Content-Type': ty, 'Content-Length': b.length }); res.end(b); } catch { res.writeHead(404).end(); } }).listen(0);
 const port = srv.address().port;
 const br = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-const ctx = await br.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, permissions: ['camera', 'microphone'] });
+const ctx = await br.newContext({ viewport: { width: VW, height: VH }, deviceScaleFactor: DPR, permissions: ['camera', 'microphone'], ...(opt('video') ? { recordVideo: { dir: OUT, size: { width: VW, height: VH } } } : {}) });
 const pg = await ctx.newPage(); const con = []; pg.on('console', m => con.push(m.text())); pg.on('pageerror', e => con.push('PAGEERROR ' + e.message));
 const replay = opt('replay') || 'dance-kid-mirrored';
 const q = `${opt('cold') ? '' : 'consent=1&'}backend=wasm&live=0&replay=${replay}&sync=1`;
@@ -56,11 +56,18 @@ while (!done && Date.now() - t0 < 480000){
   const l = await L();
   for (const [name, f, wait] of marks){ if (seen.has(name) || !f(l)) continue; seen.add(name); if (wait) await pg.waitForTimeout(wait); await shot(name); }
   /* the child's words, as the brain would send them */
-  if (!sent.name && has(l, 'lead', /greeting played/)){ sent.name = 1; await pg.waitForTimeout(700); await say(opt('name') || 'My name is Mia.'); }
+  if (!opt('silent') && !sent.name && has(l, 'lead', /greeting played/)){ sent.name = 1; await pg.waitForTimeout(700); await say(opt('name') || 'My name is Mia.'); }
   if (!sent.talk && has(l, 'screen', /5-explain/)){ sent.talk = 1; await pg.waitForTimeout(400); await say('I love dancing!'); }      // must get NO answer (dropped)
   if (opt('pause') && !sent.pause && has(l, 'screen', /5-explain/)){ sent.pause = 1; await pg.waitForTimeout(900); await pg.click('#bPause', { force: true }); await pg.waitForTimeout(500); await shot('paused'); await pg.waitForTimeout(1500); await pg.click('#resume', { force: true }); }
-  if (!sent.yes && has(l, 'ready-open')){ sent.yes = 1; await pg.waitForTimeout(1000);
-    if (opt('button')) await pg.click('#readyBtn', { force: true }); else if (!opt('noyes')) await say('Yes!'); }
+  if (!opt('silent') && !sent.yes && has(l, 'ready-open')){ sent.yes = 1; await pg.waitForTimeout(1000);
+    if (opt('notready')){ await say("No, I'm not ready."); await pg.waitForTimeout(2500); await pg.click('#readyBtn', { force: true }); }
+    else if (opt('button')) await pg.click('#readyBtn', { force: true }); else if (!opt('noyes')) await say('Yes!'); }
+  if (opt('disrupt')){ const st = await pg.evaluate(() => window.__e2.songT ?? null);
+    const hideT = async (tag) => { await pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await pg.waitForTimeout(1500); await shot(tag); await pg.waitForTimeout(1500); await pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); }); await pg.waitForTimeout(800); };
+    if (!sent.h1 && has(l, 'screen', /5-explain/)){ sent.h1 = 1; await pg.waitForTimeout(700); await hideT('hidden-intro'); }
+    if (!sent.h2 && st > 60 && has(l, 'screen', /9-dance/)){ sent.h2 = 1; await hideT('hidden-dance'); }
+    if (!sent.bl && st > 90){ sent.bl = 1; await pg.evaluate(() => { window.__e2.blankUntil = performance.now() + 5000; }); await pg.waitForTimeout(2500); await shot('out-of-frame'); } }
   if (opt('tabhide') && !hid && has(l, 'screen', /3-hello/)){ hid = true; await pg.waitForTimeout(1200);
     await pg.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
     await pg.waitForTimeout(600); await shot('tab-hidden');
@@ -81,4 +88,4 @@ const p2d = log.find(e => e.kind === 'play-to-dance');
 console.log('SUMMARY', JSON.stringify({ tag: TAG, size: [VW, VH, DPR], screens: [...new Set(log.filter(e => e.kind === 'screen').map(e => e.detail))], panelsMoved: moved.length, kidShare: +kidShare.toFixed(3),
   playToDance: p2d ? JSON.parse(p2d.detail) : null, drop: log.find(e => e.kind === 'drop-win') ? 'win' : log.find(e => e.kind === 'line' && /e6_woo/.test(e.detail)) ? 'pass' : '?', moments, faceBoxPx: faceRect.map(Math.round), droppedTalk: log.filter(e => e.kind === 'lead-kid' && /dropped/.test(e.detail)).length, result: log.find(e => e.kind === 'result')?.detail?.slice(0, 200) || null,
   errors: con.filter(x => /PAGEERROR|Uncaught/i.test(x)).slice(0, 5), wallS: +((Date.now() - tPlay) / 1000).toFixed(1) }));
-await ctx.close(); await br.close(); srv.close();
+const vid = opt('video') ? await pg.video()?.path() : null; await ctx.close(); await br.close(); srv.close(); if (vid) console.log('VIDEO', vid);

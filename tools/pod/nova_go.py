@@ -99,7 +99,7 @@ def kill_pod(why):
         if os.environ.get('NF_PROOF_PAGE') == 'lip6':   # ENERGY DANCE v6 STEP 1 (2026-12-12): the Ditto lip + speed test of the studio body
             files += ['lip6.log', 'lip6_offline.json', 'lip6_face_end.json', 'lip6_ditto_end.json', 'lip6_finish.json', 'speed_ditto.json', 'ditto_burst.json', 'face.log', 'boot.log', 'ditto/ditto_server.log', 'ditto_up.log'] + sorted(set(re.findall(r'(lip6-[0-9a-zA-Z_-]+\.mp4)', idx)))
         if os.environ.get('NF_PROOF_PAGE') == 'energy6':   # ENERGY DANCE v6 (2026-12-12): the proof, the brain + face logs, the face server's own recordings
-            files += ['e6-proof.log', 'e6-proof.mp4', 'e6-proof-page.json', 'e6_face_end.json', 'e6_ditto_end.json', 'e6_finish.json', 'face.log', 'boot.log', 'rtlk_copy.log', 'speed_ditto.json', 'kid_name.wav', 'kid_chat.wav', 'kid_ready.wav', 'pub-wide_published_e6proof.mp4', 'pub-face_published_e6proof.mp4'] + sorted(set(re.findall(r'(e6-proof-[0-9a-z-]+\.png)', idx)))
+            files += ['e6-proof.log', 'e6-proof.mp4', 'e6-proof-page.json', 'e6_face_end.json', 'e6_ditto_end.json', 'e6_finish.json', 'face.log', 'boot.log', 'rtlk_copy.log', 'speed_ditto.json', 'kid_name.wav', 'kid_chat.wav', 'kid_ready.wav', 'pub-wide_published_e6proof.mp4', 'pub-face_published_e6proof.mp4'] + sorted(set(re.findall(r'(e6-proof-[0-9a-z-]+\.png|e6-qa-[0-9a-z-]+\.(?:png|mp4|json))', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
     except Exception as e: say(">> evidence not pulled:", str(e)[:100])
     ok = False
