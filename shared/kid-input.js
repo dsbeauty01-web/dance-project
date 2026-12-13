@@ -12,7 +12,7 @@
 //     to HER first sound on this page — one 'reply-time' log line per turn, plus the turn's mic level ('kid-level').
 // It never takes keyboard focus by itself; enable(false) (the dance) hides it and blurs it. Sizes [CLI-FILL]: lexi-ux-patterns
 // "big tap targets for kids" (>= 64 px); QUESTION for Refael's eye.
-import { kidType, tapTalk, onHerAudio } from './nova-bridge.js';
+import { kidType, tapTalk, onHerAudio, kidLastVoiceAt } from './nova-bridge.js';
 
 const CSS = `
 .kin{position:absolute;left:50%;bottom:1.6vh;translate:-50% 0;z-index:12;display:flex;align-items:center;gap:8px;max-width:96%;pointer-events:auto;font-family:Nunito,system-ui,sans-serif}
@@ -52,13 +52,19 @@ export function mountKidInput({ root, log = () => {}, step = () => '', active = 
   /* ── the turn clock (one line per turn): opened when the child stops, closed by her first sound ── */
   let herOn = false;
   /* a turn is timed only once she can answer (active(): her greeting has played out - a sound behind the curtain is not a turn) */
-  const openTurn = (from, extra = {}) => { if ((herOn && from === 'voice') || !active()) return; S.open = { at: performance.now(), from, step: step(), ...extra }; };
+  const openTurn = (from, extra = {}) => { if ((herOn && from === 'voice') || !active()) return; S.open = { at: performance.now(), from, step: step(), ...extra }; S.open.serverAt = performance.now(); };
   addEventListener('nova:kid-drop', () => { if (S.open && S.open.from === 'voice') S.open = null; });     // a dropped sound gets no answer: not a turn
-  addEventListener('nova:kid-stopped', e => openTurn('voice', { voiceS: +e.detail || 0 }));
+  /* 2026-12-13 (Energy v7 speed): a spoken turn is timed from the child's REAL last word - the last voiced microphone buffer on this page
+     (nova-bridge kidLastVoiceAt) - not from the brain's turn decision, which comes ~0.9 s later (its VAD silence + the trip: pod
+     347hbacwsjde0j run 1, recording 2.8 s vs log 1.85 s). serverLagMs = how late the brain's kid_stopped came; msFromServer = the old number.
+     No voiced buffer in the last 3 s (no mic meter, tap-and-talk) = the old clock, marked clock:'server'. */
+  addEventListener('nova:kid-stopped', e => { const now = performance.now(), lv = kidLastVoiceAt ? kidLastVoiceAt() : 0, real = lv > 0 && now - lv < 3000 && now >= lv;
+    openTurn('voice', { voiceS: +e.detail || 0, ...(real ? { at: lv, serverLagMs: Math.round(now - lv), clock: 'last-word' } : { clock: 'server' }) }); });
   addEventListener('nova:kid-level', e => { log('kid-level', JSON.stringify({ step: step(), ...(e.detail || {}) })); if (S.open && S.open.from === 'voice') S.open.peakDb = e.detail?.peakDb; });
   onHerAudio({ ended: () => { herOn = false; } });
   onHerAudio({ playing: () => { herOn = true; if (!S.open) return; const ms = Math.round(performance.now() - S.open.at);
-    if (ms < 15000){ const r = { step: S.open.step, ms, from: S.open.from, ...(S.open.voiceS != null ? { kidVoiceS: S.open.voiceS } : {}), ...(S.open.peakDb != null ? { peakDb: S.open.peakDb } : {}) };
+    if (ms < 15000){ const r = { step: S.open.step, ms, from: S.open.from, ...(S.open.voiceS != null ? { kidVoiceS: S.open.voiceS } : {}), ...(S.open.peakDb != null ? { peakDb: S.open.peakDb } : {}),
+        ...(S.open.clock ? { clock: S.open.clock, msFromServer: Math.round(performance.now() - S.open.serverAt) } : {}), ...(S.open.serverLagMs != null ? { serverLagMs: S.open.serverLagMs } : {}) };
       S.turns.push(r); if (timeTurns) log('reply-time', JSON.stringify(r)); else log('reply-time-kin', JSON.stringify(r)); }
     S.open = null; } });
   /* a turn she never answered (a dropped noise, a step line, the dance) closes silently after 15 s - only her answers are timed */

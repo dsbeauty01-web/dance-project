@@ -106,6 +106,30 @@ export function bargeState() { return { on: bargeOn, n: barge.n, floor: +bargeFl
 // BARGE_LEARN her-loud buffers of a session only learn (no barge-in yet); later ones are learnt unless a talk-over is building.
 function bargeFloor() { if (!barge.hist.length) return 0; const a = barge.hist.slice().sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(a.length * 0.9))]; }
 export function holdMicFor(ms) { localHoldUntil = Math.max(localHoldUntil, performance.now() + ms); }
+/* ── 2026-12-13 THE CHILD'S REAL LAST WORD (Energy v7 speed; skill nova-smart-reactions "fire on the moment the child STOPS"). The brain's
+   kid_stopped arrives ~0.9 s after the child's last word (its VAD silence wait + the trip: pod 347hbacwsjde0j run 1, recording vs log), so
+   the page watches its own microphone level (micMeter: every buffer, ~85-93 ms): a buffer louder than VOICE_X x the room floor (and
+   VOICE_MIN) is voice; voiceRun >= VOICE_MIN_S then VOICE_QUIET_MS of quiet = 'nova:kid-quiet' { voiceS, lastVoiceAt } at once. Her own
+   voice / its echo tail / a local hum / the brain's speaking gate never count. kidLastVoiceAt() = the last voiced buffer's end (the
+   reply-time clock starts there). [CLI-FILL] VOICE_X 3, VOICE_MIN 0.02 (peak, the kid mock spoke at 0.05-0.11, the room 0.002-0.006 on
+   the pod), VOICE_QUIET_MS 300 (4 buffers of 85 ms = 0.34 s; a 0.2 s breath inside a sentence stays one turn - test/kid_voice_test.mjs; the brain still decides the turn),
+   VOICE_MIN_S 0.3. QUESTION: measured on the pod proof, not yet on a real laptop mic. */
+const VOICE = { X: 3, MIN: 0.02, QUIET_MS: 300, MIN_S: 0.3, floor: 0.004, on: false, startAt: 0, lastAt: 0, fired: true, bufMs: 90 };
+function voiceFeed(pk, now, frames, rate) {
+  VOICE.bufMs = 1000 * frames / (rate || 48000);
+  const her = micGated || herOn || now - herOffAt < ECHO_TAIL_MS || now < localHoldUntil;
+  if (her && !tapOpen) { if (VOICE.on) { VOICE.on = false; VOICE.fired = true; } return; }
+  if (!VOICE.on) VOICE.floor = VOICE.floor * 0.97 + Math.min(pk, 0.05) * 0.03;      // the room floor learns only between voices
+  const loud = pk > Math.max(VOICE.MIN, VOICE.X * VOICE.floor);
+  if (loud) { if (!VOICE.on) { VOICE.on = true; VOICE.startAt = now - VOICE.bufMs; } VOICE.lastAt = now; VOICE.fired = false; return; }
+  if (VOICE.on && now - VOICE.lastAt >= VOICE.QUIET_MS) {
+    VOICE.on = false; const voiceS = (VOICE.lastAt - VOICE.startAt) / 1000;
+    if (!VOICE.fired && voiceS >= VOICE.MIN_S) { VOICE.fired = true;
+      window.dispatchEvent(new CustomEvent('nova:kid-quiet', { detail: { voiceS: +voiceS.toFixed(2), lastVoiceAt: VOICE.lastAt, quietMs: Math.round(now - VOICE.lastAt) } })); }
+  }
+}
+export function kidLastVoiceAt() { return VOICE.lastAt; }
+export function kidVoiceNow() { return VOICE.on; }
 export function releaseMicHold() { localHoldUntil = 0; }   // 2026-12-12 Energy v6: the pause held the mic; resume in a talk phase opens it again (additive)
 // NOVA-FINAL: several listeners (a page's music ducking AND shared/nova-live.js's "her line is said" both need it;
 // a second onHerAudio() used to silently replace the first).
@@ -426,6 +450,7 @@ async function startMic(given) {
     if (micMeter) {                                  // the level is measured on EVERY buffer, sent or held back
       let pk = 0; for (let i = 0; i < ch.length; i += 8) { const a = ch[i] < 0 ? -ch[i] : ch[i]; if (a > pk) pk = a; }
       const now = performance.now(); mic.chunks++; mic.lastCbAt = now; if (pk > 0) mic.lastSoundAt = now; if (pk > mic.peak) mic.peak = pk;
+      voiceFeed(pk, now, ch.length, mctx.sampleRate);   // 2026-12-13: the child's real last word (kid-quiet / reply-time)
     }
     let b64now = null;
     const enc = () => { if (b64now) return b64now; const n = Math.floor(ch.length / ratio), b = new Int16Array(n);

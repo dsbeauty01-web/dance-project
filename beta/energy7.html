@@ -52,6 +52,8 @@
    light. `scale` composes with the matchcut's `transform`. [CLI-FILL] 1.045 / 5% / 300 ms — no spec gives them. */
 #novaWide{transform-origin:50% 32%;transition:scale .3s ease-out,filter .3s ease-out}
 #novaPane.listening[data-stage=wide] #novaWide{scale:1.045;filter:brightness(1.05) saturate(1.05)}
+#novaPane.nod[data-stage=wide] #novaWide{animation:e7nod .42s ease-out}   /* 2026-12-13: the small nod with her instant 'Ooh!' */
+@keyframes e7nod{0%{translate:0 0}35%{translate:0 1.2%}100%{translate:0 0}}
 #novaPane[data-stage=wide] #nova{visibility:hidden}
 /* NOVA-GO3 flag noblink: the last picture of her clip / of the blurred room, held on a canvas while the next clip loads */
 #novaHold{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none}
@@ -265,7 +267,8 @@ import { createMusic, FREEZE_TIMELINE } from '../shared/music-engine.js';
 import { gameWindow, sayBy } from '../shared/nova-bridge.js';
 import { createFrostWindow } from '../shared/frost-window.js';
 import { pickSession, sessionWords } from '../shared/nova-session.js';
-import { mountKidInput } from '../shared/kid-input.js';                   // 2026-12-13: type / tap-and-talk / the yes button, every game
+import { mountKidInput } from '../shared/kid-input.js';
+import { createSmartReact } from '../shared/smart-react.js';                 // 2026-12-13: her instant reaction at the child's real last word                   // 2026-12-13: type / tap-and-talk / the yes button, every game
 import { createSteady } from '../shared/live-steady.js';                   // 2026-12-13: no flicker on a weak network
 
 const $ = id => document.getElementById(id);
@@ -729,25 +732,31 @@ const smart = { last: -1e9, prevTurnHummed: false };
 setBarge(FLAG('live2') && FLAG('barge') && (!FLAG('lead') || FLAG('leadbarge')));
 addEventListener('nova:barge', e => log('barge', 'child over her: level ' + e.detail.level + ' floor ' + e.detail.floor));
 addEventListener('nova:barged', () => log('barge', 'she stopped - mic open'));
-addEventListener('nova:kid-stopped', e => {
+/* 2026-12-13 ENERGY v7 SPEED (Refael: "slow" - her answer came ~2.8 s after the child's last word): her INSTANT reaction lands at the
+   child's REAL last word - the page's own microphone end-of-voice (nova-bridge 'nova:kid-quiet', ~0.3-0.4 s after it), not the brain's
+   kid_stopped (~0.9 s after it). The rules are the skill's (shared/smart-react.js, test/kid_voice_test.mjs): a real sentence (>= 1.2 s),
+   never the name turn, never at Ready, not two turns running, >= 8 s apart, in her shimmer voice (audio/react/s_*). She leans in while
+   the child talks (every turn) and gives a small nod with the sound. The brain's kid_stopped for the same turn is ignored (one decision per
+   turn) and stays the fallback when the page has no mic meter. The mic is held only for the clip's own length (0.37-0.68 s), so a child
+   who goes on talking loses at most that. */
+const smartR = createSmartReact(); window.__e7react = smartR;
+addEventListener('nova:hearing', () => smartR.newTurn());
+function reactNow(src, voiceS, extra = {}){
   if (!FLAG('live2') || !react.on) return;
-  if (FLAG('lead') && !leadS.shown){ log('react', 'no hum: she is not shown yet'); return; }          // READY REVEAL: no sound of hers behind the curtain
-  if (leadS.on && Q.get('leadhum') === '0'){ log('react', 'no hum: ?leadhum=0'); return; }   // 2026-12-03 (Refael: "mm hmm ... not always, maybe once in 2-3 ... a few hmm, mm, ah, randomly"): her hums now exist in HER voice (audio/react/s_*, gpt-realtime-2 shimmer 1.05, the LEAD_CORE young-girl line), so the lead intro hums again. ?leadhum=0 = off.
-  const dur = +e.detail || 0, now = performance.now(), why = [];
-  if ($('novaPane')?.dataset.stage !== 'wide') why.push('not wide');
-  if (herV.on) why.push('she is talking');
-  if (dur < 1.2) why.push('short turn ' + dur + ' s');
-  if (smart.prevTurnHummed) why.push('hummed last turn');
-  if (v2vIntro.awaitingName) why.push('waiting for the name (her answer says it)');
-  if (now - smart.last < 8000) why.push('< 8 s since last');
-  if (why.length){ smart.prevTurnHummed = false; log('react', 'no hum: ' + why.join(', ')); return; }
-  const set = FLAG('eleven') ? [1, 2, 3].map(i => '../audio/react/k_hum' + i + '.mp3')
-            : leadS.on ? ['mmhm', 'hmm', 'mmm', 'ah', 'ooh', 'uhhuh'].map(n => '../audio/react/s_' + n + '.mp3') : react.hums;
-  let pick = Math.floor(Math.random() * set.length); if (set[pick] === smart.lastSrc) pick = (pick + 1) % set.length;   // random, never the same sound twice running (skill rule 4)
-  const src = set[pick]; smart.lastSrc = src; react.n++; smart.last = now; smart.prevTurnHummed = true;
-  try { const a = new Audio(src); a.volume = 0.8; holdMicFor(1000); a.play().then(() => log('react', 'hum ' + src.split('/').pop() + ' after ' + dur + ' s')).catch(err => log('react', 'hum failed: ' + err)); }
-  catch (err) { log('react', 'hum failed: ' + err); }
-});
+  if (leadS.on && Q.get('leadhum') === '0'){ log('react', 'no hum: ?leadhum=0'); return; }
+  const d = smartR.decide({ now: performance.now(), voiceS, src, wide: $('novaPane')?.dataset.stage === 'wide', herOn: herV.on, shown: !FLAG('lead') || leadS.shown,
+    step: E7.screen === '7-ready' ? 'READY' : E7.screen === '10-goodbye' || E7.screen === '11-result' ? 'END' : leadS.step, awaitingName: v2vIntro.awaitingName });
+  if (d.dup) return;
+  if (!d.hum){ log('react', 'no hum (' + src + '): ' + d.why.join(', ')); return; }
+  const a = new Audio(d.hum); a.volume = 0.85; const p = $('novaPane');
+  a.addEventListener('loadedmetadata', () => holdMicFor(Math.round((a.duration || 0.5) * 1000) + 80), { once: true });
+  holdMicFor(450);                                                             // until the clip's own length is known
+  a.play().then(() => { p?.classList.remove('nod'); void p?.offsetWidth; p?.classList.add('nod'); setTimeout(() => p?.classList.remove('nod'), 450);
+      log('react', 'instant ' + d.hum.split('/').pop() + ' (' + src + ') after ' + (+voiceS).toFixed(2) + ' s of voice' + (extra.fromLastWordMs != null ? ', ' + extra.fromLastWordMs + ' ms after the last word' : '')); })
+    .catch(err => log('react', 'hum failed: ' + err));
+}
+addEventListener('nova:kid-quiet', e => { const d = e.detail || {}; reactNow('local', d.voiceS || 0, { fromLastWordMs: Math.round(performance.now() - (d.lastVoiceAt || performance.now())) }); });
+addEventListener('nova:kid-stopped', e => reactNow('server', +e.detail || 0));
 addEventListener('nova:hearing', () => { youOpen = true; youTxt = ''; kid.pending = true; kid.hearingAt = performance.now(); if (!FLAG('lead')) youShow('…', 'live', 8000); log('you-hearing'); });   // under lead the bubble shows accepted words only (a noise in a silent room showed "You: …")
 /* 2026-11-29 (Refael: "when I am fully quiet the input shows random text I did not say" - "However," in a silent room): under
    lead the words are shown only when the brain ACCEPTED the turn (you_text). The live pieces are still logged, never shown;

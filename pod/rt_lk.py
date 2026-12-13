@@ -604,6 +604,14 @@ LEAD_GEN = {
 # 2026-12-12 Energy Dance v6 (plan nova-ditto-plan.html: "turn silence 0.6 -> 0.4 s"): the server VAD's end-of-turn silence. Default =
 #   the value every earlier build ran (450 ms with NOVA_LIVE2, else 600); NOVA_TURN_SILENCE_MS overrides it (energy6 pods: 400).
 TURN_SILENCE_MS = int(os.environ.get("NOVA_TURN_SILENCE_MS") or (450 if os.environ.get("NOVA_LIVE2", "0") == "1" else 600))
+# 2026-12-13 Energy v7 SPEED (Refael: "slow"; her reply came ~2.8 s after the child's last word, pod 347hbacwsjde0j run 1 recording):
+#   energy7 ends the child's turn after 350 ms of silence (was 450). A split sentence is safe: LIVE2_OWE drops the early answer to the
+#   first piece when the child goes on (rig l2f), and the page joins pieces < 2.5 s apart (LEAD_T.pieceGapMs). An explicit
+#   NOVA_TURN_SILENCE_MS still wins. [CLI-FILL] 350: energy6 pods ran 400 without a split name; 350 = one more 50 ms step. QUESTION (pod proof).
+E7_TURN_SILENCE_MS = int(os.environ.get("NOVA_E7_TURN_SILENCE_MS", "350"))
+def turn_silence_ms(variant=""):
+    if variant == "energy7" and not os.environ.get("NOVA_TURN_SILENCE_MS"): return E7_TURN_SILENCE_MS
+    return TURN_SILENCE_MS
 LEAD_NAME_WAIT_S = float(os.environ.get("NOVA_LEAD_NAME_WAIT_S", "0.5"))
 BAKED_DIR = os.environ.get("NOVA_BAKED_DIR", "/workspace/audio/energy4")   # 2026-12-07 Energy Dance v4: lead-baked lines (tools/energy4_voice.py)
 LEAD_LIGHT_NONAME = "Ooh, magic light, lift that shoulder!"   # = the page's no-name light line (beta/freeze4.html LEAD_L)
@@ -1173,7 +1181,7 @@ def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v
                                          # 600ms: 500 (cert value) split "Hi Nova! … my name is Shuki"
                                          # at the pause; 800 delayed turn-end enough to gate the name
                                          # behind Nova's re-invite (he-17). 600 threads both.
-                                         "prefix_padding_ms": 300, "silence_duration_ms": TURN_SILENCE_MS,
+                                         "prefix_padding_ms": 300, "silence_duration_ms": turn_silence_ms(lead_variant),
                                          # NOVA-LIVE2: 450 - a split sentence no longer costs the name: the early answer to
                                          # the first piece is dropped when he goes on (rig l2f "Hi ... I'm Shuki"). [CLI-FILL]
                                          "create_response": False, "interrupt_response": False},
@@ -2057,7 +2065,7 @@ async def relay(request):
                 if room["loud"]:
                     try:
                         await oai.send_json({"type": "session.update", "session": {"type": "realtime", "audio": {"input": {"turn_detection": {
-                            "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": TURN_SILENCE_MS,
+                            "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": turn_silence_ms(lead.get("variant", "")),
                             "create_response": False, "interrupt_response": False}}}}})
                     except Exception as _e: print("[ROOM] VAD update failed:", str(_e)[:80], flush=True)
             # ── LIVE2_OWE (2026-11-30): noise must never cancel a real answer ────────────────────────────────────────────
@@ -4056,7 +4064,7 @@ async def relay(request):
                             try: _pk = __import__("audioop").max(_ua, 2) if len(_ua) > 1 else 0   # 2026-12-13: the turn's raw mic peak (small voices), logged on the page
                             except Exception: _pk = 0
                             try: await ws_client.send_json({"type": "status", "kid_stopped": round(max(0.0,   # VOICE seconds: minus pre-roll + VAD tail
-                                    len(_ua) / 48000.0 - UTT_PREROLL / 48000.0 - (0.45 if LIVE2 else 0.6)), 2),   # (skill nova-smart-reactions)
+                                    len(_ua) / 48000.0 - UTT_PREROLL / 48000.0 - turn_silence_ms(lead.get("variant", "")) / 1000.0), 2),   # (skill nova-smart-reactions; 2026-12-13: the real VAD tail, was a fixed 0.45)
                                     "kid_peak_db": round(20 * math.log10(max(_pk, 1) / 32768.0), 1)})
                             except Exception: pass
                         if len(_ua) > 4800:      # >100ms of real audio
