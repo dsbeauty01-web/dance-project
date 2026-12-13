@@ -77,12 +77,12 @@ def run(p, n, sc, kid):
     pg = ctx.pages[0] if ctx.pages else ctx.new_page(); con = []
     pg.on("console", lambda m: con.append(f"[{m.type}] {m.text}")); pg.on("pageerror", lambda e: con.append(f"[pageerror] {e}"))
     cdp = None
-    if sc.get("net"):
+    pg.goto(url); t0 = time.time()
+    pg.wait_for_function("() => (document.getElementById('go') && !document.getElementById('go').disabled && /Play|▶/.test(document.getElementById('go').textContent)) || !document.getElementById('banner').classList.contains('hidden')", timeout=240000)
+    print(f"[{n} {sc['tag']}] ready after", round(time.time() - t0, 1), "s", flush=True)
+    if sc.get("net"):                                                    # the cafe network hits the LIVE game (the page itself is loaded)
         cdp = ctx.new_cdp_session(pg); cdp.send("Network.enable"); cdp.send("Network.emulateNetworkConditions", NET_BASE)
         print(f"[{n} {sc['tag']}] network throttled: {NET_BASE}", flush=True)
-    pg.goto(url); t0 = time.time()
-    pg.wait_for_function("() => !document.getElementById('go').disabled || !document.getElementById('banner').classList.contains('hidden')", timeout=240000)
-    print(f"[{n} {sc['tag']}] ready after", round(time.time() - t0, 1), "s", flush=True)
     if sc.get("cafe") and kid.get("cafe"):
         pg.evaluate("([b, g]) => window.__kidCafe(b, g)", [kid["cafe"], kid["cafe_gain"]]); print(f"[{n} {sc['tag']}] cafe bed on, gain {kid['cafe_gain']:.3f}", flush=True)
     rec = F.recorder_start(os.path.join(OUT, f"e7-qa-{n}.mp4")); time.sleep(1.0)
@@ -126,7 +126,9 @@ def run(p, n, sc, kid):
         if "ready" not in said and rt is not None and (has("ready", "played out") or now_t - rt > 6) and (her_quiet != -1 and now_t - max(her_quiet, rt) > 0.8):
             if "ready" in sc.get("type", {}): said["ready"] = typek("ready")
             elif sc.get("tapready") and kid.get("ready"):
-                pg.click(".kin .tap"); time.sleep(0.3); d = sayk("ready") or 1.5; time.sleep(d + 0.5); pg.click(".kin .tap"); said["ready"] = "tap+" + str(round(d, 1))
+                pg.click(".kin .tap"); time.sleep(0.3); d = sayk("ready") or 1.5; time.sleep(d + 0.5)
+                if pg.evaluate("() => document.querySelector('.kin .tap').classList.contains('on')"): pg.click(".kin .tap")
+                said["ready"] = "tap+" + str(round(d, 1))
             elif "ready" in sc["say"]: said["ready"] = sayk("ready")
             else: said["ready"] = None
         if cdp and "dip" not in done and has("lead", "greeting played"):

@@ -758,7 +758,7 @@ assert "FAST dance" in LEAD_STEP_E7["CHAT"], "energy7 prompt: the CHAT text of e
 LEAD_STEP_E7["READY"] = ("\nNOW: [stage note] you just asked the child if they are ready for the big fast dance - it starts right after "
     "your answer. When they answer: ONE short line, five words at most: a tiny happy reaction to THEIR word, then 'let's go!'. "
     "Examples: child: Yes! -> Nova: Yesss! Let's go! | child: Ready! -> Nova: Woo! Let's go! | child: No. -> Nova: Aww, okay! "
-    "Just wiggle with me! | child: Can you hear me? -> Nova: Every word! Let's go! No question, no rules, no name.")
+    "Just wiggle with me! | child: Can you hear me? -> Nova: Every word! Let's go! No question, no rules, no name. Never 'awesome'.")
 LEAD_GEN_E7 = {
     "light": "[stage note] A gold bar is shining across the child's screen now, a little below their head. Talk TO the child: you two "
              "are going to dance a big, FAST dance together - and first, go low, under the gold bar! One short line in your own words "
@@ -772,10 +772,19 @@ LEAD_GEN_E7 = {
            "Mia, so low! Ready for our big fast dance?'. ONE short line in one breath. Never a pet name, no time or number.",
     "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and ask if "
             "they are ready for the big fast dance - like 'Okay! Ready for our big fast dance?'. ONE short line.",
-    "go": "[stage note] The child just tapped READY (or is ready). ONE happy line, four words at most, that ends with 'let's go!' - "
-          "like 'Yesss! Let's go!'. No question, no name.",
+    "go": "[stage note] The child is ready for the big fast dance (they said yes, or tapped READY). ONE happy line, five words at most: a tiny "
+          "happy reaction (to their own word, if they said one), then 'let's go!' - like 'Yesss! Let's go!' or 'Ready? Woo! Let's go!'. No question, no name.",
 }
 assert not any("shoulder" in v.lower() for v in LEAD_GEN_E7.values())
+LEAD_E7_OOB = ("\nYOU ARE SAYING ONE LINE NOW, out loud, to the child in front of you: follow the [stage note] in the message exactly, in your own "
+    "fresh words, ONE short line in one breath. Never: 'awesome', 'amazing', 'great job', 'nice to meet you', a pet name, a question other than "
+    "the one the note asks for.")
+def lead_e7_gen_payload(note, name=None, said=None):
+    """Energy v7: a led line made out of band (conversation 'none') - test/energy7_brain_test.py."""
+    facts = (" The child's name is '%s' - if you say a name, say exactly that." % name) if name else " You do not know the child's name: say no name."
+    if said: facts += ' The child just said: "%s".' % said.replace('"', "'")
+    return {"conversation": "none", "instructions": LEAD_CORE_E7 + LEAD_E7_OOB,
+            "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": note + facts}]}]}
 def lead_gen_text(kind, variant=""):
     if variant == "energy7": return LEAD_GEN_E7.get(kind)
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
@@ -1329,6 +1338,8 @@ async def relay(request):
             if extra: payload["instructions"] = payload["instructions"] + " " + extra
             if origin == "say": sayenf["line"] = verbatim
             spoken.add(verbatim.lower())
+        elif isinstance(instructions, dict):
+            payload = dict(instructions)                  # 2026-12-13 Energy v7: an out-of-band led line (lead_e7_gen_payload)
         elif instructions:
             payload = {"instructions": instructions}
         else:
@@ -1356,7 +1367,7 @@ async def relay(request):
             else:
                 await oai.send_json({"type": "response.create"})
             print("[SPEAK] (" + (boundary["why"] or "?") + ") "
-                  + (verbatim or instructions or "bare")[:80], flush=True)
+                  + str(verbatim or (instructions.get("input", [{}])[0].get("content", [{}])[0].get("text") if isinstance(instructions, dict) else instructions) or "bare")[:80], flush=True)
             return True
         except Exception as _e:
             print("[SPEAK] err", str(_e)[:80], flush=True)
@@ -2191,7 +2202,7 @@ async def relay(request):
                     print("[LEAD] greeting goes out - the microphone counts from the next sound (after utt %s)" % utt["n"], flush=True)
                 await _speak_send(None, said, "say", None, False)
                 asyncio.create_task(lead_line_played(line, step))
-            async def lead_gen(kind, kill, step, gid):
+            async def lead_gen(kind, kill, step, gid, name=None, said=None):
                 """LEAD v2: a line the page asks for that SHE words herself (LEAD_GEN[kind]) - the light invitation when no
                    child turn carries it, the shoulder result. kill = it replaces her own answer to the child's turn (the
                    over-talk steer). One line at a time, in the page's order; never while a response is active."""
@@ -2208,6 +2219,12 @@ async def relay(request):
                     _gt = lead_gen_text(kind, lead["variant"])
                     if lead["variant"] == "energy6" and kind == "win":   # 2026-12-12 v6 (pods lh2k19moiliaom / wkol8wmn4z51ze: she cheered "Shooky")
                         _gt = lead_e6_win(None if lead.get("ear") else lead.get("name_ok"))
+                    if lead["variant"] == "energy7":
+                        # 2026-12-13 Energy v7 (pod 347hbacwsjde0j, 2 of 4 runs: the stage note was ignored and she answered the name turn
+                        # again - "Hi Shuki, I'm happy you're here." / "Nice to meet you, Shuki." for the gold bar and the win): her led line is
+                        # made OUT OF BAND (conversation "none", as say_resp) from her energy7 persona + the stage note + the facts the page
+                        # gives (the name it caught, the child's last words) - still her own words, nothing in the conversation to blend with.
+                        _gt = lead_e7_gen_payload(_gt, name, said)
                     await _speak_send(_gt, None, "leadgen", None, False)
                     asyncio.create_task(lead_line_played("gen:" + str(gid), step))
             async def lead_baked(key, kill, step):
@@ -2951,7 +2968,8 @@ async def relay(request):
                                                              (str(m.get("noname"))[:80] if m.get("noname") else None)))
                     elif t == "lead-gen" and _lead:
                         _k = str(m.get("kind") or "")
-                        if lead_gen_text(_k, lead["variant"]): asyncio.create_task(lead_gen(_k, bool(m.get("kill")), str(m.get("step") or ""), m.get("id")))
+                        if lead_gen_text(_k, lead["variant"]): asyncio.create_task(lead_gen(_k, bool(m.get("kill")), str(m.get("step") or ""), m.get("id"),
+                                                                                          (str(m.get("name"))[:20] if m.get("name") else None), (str(m.get("said"))[:120] if m.get("said") else None)))
                         else: print("[LEAD] unknown led line kind:", _k[:20], flush=True)
                     elif t == "lead-baked" and _lead:
                         _bk = str(m.get("key") or "")

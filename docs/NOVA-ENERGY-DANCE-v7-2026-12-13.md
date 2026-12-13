@@ -33,3 +33,17 @@ Approved by Refael ("do all", "add text input to all games"). Branch `nova-lead-
 - Offline: `python3 test/energy7_brain_test.py`, `node test/kid_input_test.mjs`, `node test/low_beat_test.mjs`, pages load headless with
   0 errors. Pod: `tools/pod/e7_proof.py` (E7_SCEN 1 normal, 2 cafe -15 dB + tap-and-talk, 3 weak network 1.5 Mbps/150 ms/2 % + a 6 s dip,
   4 typed, 5 freeze4 typed + cafe). Results: see the section below (filled after the pod run).
+
+## Pod run 347hbacwsjde0j (2026-12-13, commit b96e05a, Ryzen host speed p95 136 ms, 23 min, $0.38) - then STOP (founder)
+| # | condition | result |
+|---|---|---|
+| 1 | normal | PASS: name heard, bar win, Ready by voice, dance, goodbye, 3 stars. Reply NAME 1.76 s, READY 1.85 s. Play -> DANCE 55.3 s |
+| 2 | cafe -15 dB | PASS: name heard through the cafe bed, Ready via Tap and talk (the voice detector also caught it). Reply 1.78 / 2.08 s. Play -> DANCE 52.0 s |
+| 3 | weak network | NOT RUN: harness bug (throttle set before the page loaded, the 17 MB preload never ended, Play was clicked on a not-ready page). Fixed after the run, not re-run |
+| 4 | typed name + yes | PASS: both typed turns took the spoken path. Reply 1.88 / 2.60 s. Play -> DANCE 43.4 s. Her picture froze once (pod host): fallback to her clip at 22.4 s, live again 14.4 s later (2 logged switches) |
+| 5 | freeze4 typed + cafe | PASS: typed name, chat by voice through the cafe, shoulder win, game. Reply 1.65 / 1.95 s. Face tile fallback 3.8 s. One cafe phrase taken as a child turn in the game |
+- Her words (live): the NAME and CHAT answers react to the child ("Shuki! No way, hi!", "Dancing! Ha! A magic light's on your shoulder"), but in runs 2 and 4 her LED lines (gold bar / win) ignored the stage note and repeated a hello ("Hi Shuki, I'm happy you're here." twice, "Nice to meet you, Shuki."); run 1 was right. Fixed after the run (out-of-band led lines with the caught name + the child's words; the yes answer = one led "let's go!" line) - NOT re-run on a pod.
+- Recording vs log: her voice in the recording sits within 0.05 s of the page log (no recording lag). The logged reply time counts from the voice detector's end of turn; from the child's real last word to her first sound the recording shows ~2.8 s (run 1 READY: log 1.85 s).
+- Talk body motion (frame diff, 10 fps, lower 60 % of her pane): 0.09-0.26 vs 9.2 for the dance video = a near-still body; only the lips move (Freeze calm Ditto body). Not changed.
+- Play -> DANCE includes the pod Chrome's 8 s warm-gate cap (it shows her at 13-16 fps); Refael's laptop passed the same gate in 2.5 s (freeze4-20261213-055223).
+- Recordings: ~/Downloads/nova-e7-1-normal.mp4, -2-cafe, -4-typed, -5-freeze4-typed-cafe; sheets /home/claude/work/e7/sheet-*.jpg.

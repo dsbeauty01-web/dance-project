@@ -217,7 +217,7 @@ export function leadStep(step, name = null, greeted = false) { send({ type: 'lea
 export function leadSay(text, { kill = false, step = '', name = null, noname = null } = {}) { send({ type: 'lead-say', text, kill, step, name, ...(noname ? { noname } : {}) }); }   // noname (2026-12-07 Energy v5): the line said instead when the name is NOT confirmed (else the Freeze shoulder line)   // name: NAME SAFETY (the brain says it verbatim only when both transcripts agree)
 export function leadAnswer() { send({ type: 'lead-answer' }); }
 export function leadDrop() { send({ type: 'lead-drop' }); }   // the child's turn gets NO answer of its own: a led line already on its way answers it
-export function leadGen(kind, { kill = false, step = '', id = null } = {}) { send({ type: 'lead-gen', kind, kill, step, id }); }   // LEAD v2: a step line in HER OWN words (pod/rt_lk.py LEAD_GEN)
+export function leadGen(kind, { kill = false, step = '', id = null, name = null, said = null } = {}) { send({ type: 'lead-gen', kind, kill, step, id, ...(name ? { name } : {}), ...(said ? { said } : {}) }); }   // name / said (2026-12-13 Energy v7): the page's facts for her out-of-band led line   // LEAD v2: a step line in HER OWN words (pod/rt_lk.py LEAD_GEN)
 /* 2026-12-07 Energy Dance v4: a FIXED line (audio/energy4/<key>.pcm, OpenAI TTS shimmer, tools/energy4_voice.py) played through her
    live lips exactly like her own voice (pod/rt_lk.py lead-baked); the brain answers lead_played with text = key. */
 export function leadBaked(key, { kill = false, step = '' } = {}) { send({ type: 'lead-baked', key, kill, step }); }

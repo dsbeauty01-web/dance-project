@@ -237,7 +237,7 @@ body.fire #e7fire{display:flex} body.fire #e7fire span{animation:e7pop 2.6s ease
 <div id="topbar"><button class="back" id="back">←</button><div id="stars"></div><div id="dots"></div></div>
 <div id="doctor"><div class="outline"></div><div class="msg"></div><div class="bar"><i></i></div><button class="big go"></button></div>
 <div id="ring"></div><div id="card"></div><div id="cap"></div>
-<div class="screen on" id="startScr"><h1 id="title">Energy Dance!</h1><p id="howto"></p><button class="big" id="go">▶</button></div>
+<div class="screen on" id="startScr"><h1 id="title">Energy Dance!</h1><p id="howto"></p><button class="big" id="go" disabled>⏳</button></div>
 <div class="screen" id="end"><div id="medal"></div><div id="medalStars"></div><p id="endLine"></p>
   <div class="row"><button class="big" id="again"></button><button class="big alt" id="back2"></button></div><button class="save" id="save"></button><a class="save" id="recDl"></a></div>
 <div id="banner" class="hidden"></div><div id="recDot"><i></i><b></b></div><div id="e7pulse"></div><div id="e7flash"></div><canvas id="e7confetti"></canvas>
@@ -1002,7 +1002,7 @@ function leadLine(key, text, opts){ leadS.said.push(key); leadPush(key); leadPla
   face.thinking(); log('line', text); pip.say(text); return text; }
 /* a line SHE words herself (brain LEAD_GEN[kind]); the brain reports `gen:<id>` when it has played out */
 let leadGenN = 0;
-function leadMake(kind, opts){ const key = 'gen:' + (++leadGenN); leadS.said.push(kind); leadPush(kind); leadGen(kind, { ...opts, id: leadGenN });
+function leadMake(kind, opts){ const key = 'gen:' + (++leadGenN); leadS.said.push(kind); leadPush(kind); leadGen(kind, { name: leadS.name || null, ...opts, id: leadGenN });   // ENERGY v7: the caught name goes with her led line (pod lead_e7_gen_payload)
   face.thinking(); log('line', '[her own words: ' + kind + '] ' + key); return key; }
 addEventListener('nova:kid-drop', e => { if (leadS.on){ leadS.dropAt = performance.now(); leadS.dropsAll++; if (!/^noise/.test((e.detail && e.detail.why) || '')) leadS.drops++;   /* noise is nobody: no "say that again?" to an empty room */ log('lead-kid', JSON.stringify({ unclear: (e.detail && e.detail.text) || '', why: (e.detail && e.detail.why) || '' })); } });
 /* ONE SPEECH = voice pieces less than pieceGapMs apart (the brain cuts a child's sentence at each breath: rig 2026-11-26,
@@ -1467,11 +1467,15 @@ function hint(text){ const h = $('e7hint'); h.textContent = text || ''; h.classL
 /* WHAT THE CAMERA SAW BEFORE THE GAME (instead of energy6's body-check screen - Freeze has none): the energy6 body check runs SILENTLY on
    every frame from the moment the camera opens (no lines, no screen), so the gold bar (standing height) and the dance's calm level and
    close mode come from the child as they stood during the intro. */
-const PRE_BODY = { bck: createBodyCheck(), calmE: createEnergy(), calmArm: createArmEnergy(), calm: [], upper: [], base: [], nose: [], sh: [], last: null };
+const PRE_BODY = { bck: createBodyCheck(), calmE: createEnergy(), calmArm: createArmEnergy(), calm: [], upper: [], base: [], nose: [], sh: [], last: null, doneAt: null };
 function introFrame(f, t){
   const A = (pose.S.h || 480) / (pose.S.w || 640), P = PRE_BODY, st = P.bck.feed(f, t, A); P.last = st;
   const e = f ? P.calmE.feed(f, t, A) : null; if (st.hint === 'hold' && e != null){ P.calm.push(e); if (P.calm.length > 120) P.calm.shift(); }
   const ea = f ? P.calmArm.feed(f, t, A) : null; if (st.seen.upper && ea != null && P.calmArm.n > 0){ P.upper.push(ea); if (P.upper.length > 90) P.upper.shift(); }
+  /* the standing frames are the energy6 check's own: they stop at the moment the check is decided (pass = 1.5 s of the whole body
+     held, or close mode at 15 s), so a child who starts to move or dance later does not lift the bar (energy6: frames of the check only) */
+  if (P.doneAt == null && (P.bck.S.pass || P.bck.S.closeMode)){ P.doneAt = t; log('intro-body', { pass: P.bck.S.pass, closeMode: P.bck.S.closeMode, base: P.base.length, nose: P.nose.length, sh: P.sh.length, msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+  if (P.doneAt != null && t - P.doneAt > 0.5) return;
   if (f && bodyOf(f, A)){ P.base.push(f); if (P.base.length > 40) P.base.shift(); }
   if (f && f.nose && f.nose[2] >= LOW.minConf){ P.nose.push(f); if (P.nose.length > 40) P.nose.shift(); }
   if (f && f.lShoulder?.[2] >= LOW.minConf && f.rShoulder?.[2] >= LOW.minConf){ P.sh.push(f); if (P.sh.length > 40) P.sh.shift(); }
@@ -1513,8 +1517,9 @@ async function readyTurn(){
   const R = { kid: null, how: null, notAt: 0, answered: false, words: '' }; TIMES.ready = performance.now();
   let asked = !ask.key, askedOutAt = ask.key ? 0 : performance.now();
   const decide = (how, text = '') => { if (R.how) return; R.how = how; kin.hideYes(); log('ready-yes', { how, text, ms: Math.round(performance.now() - ask.at) });
-    if (how === 'voice'){ leadAnswer(); R.answered = true; R.answerAt = performance.now(); }     // the child's yes gets HER answer - nothing else
-    else { leadDrop(); R.goKey = leadMake('go', { step: 'READY', kill: how !== 'silence' }); } };
+    /* ONE answer to the child's yes: her own "let's go!" line made from the child's own word (LEAD_GEN_E7 go, out of band - pod
+       347hbacwsjde0j: her in-conversation answer said "Awesome, let's groove together"); the brain's own answer to the turn is dropped */
+    leadDrop(); R.goKey = leadMake('go', { step: 'READY', kill: how !== 'silence', ...(text && !/^\[/.test(text) ? { said: text } : {}) }); };
   kin.askYes({ label: 'READY!', onYes: () => decide('button') });
   log('ready-open', { bridge: bridgeState(), mic: micState(), asked: ask.key });
   const onKid = e => { const t = e.detail || ''; if (R.how){ log('ready-kid', { text: t, after: R.how, note: 'the brain is past READY: no second answer' }); return; }
@@ -1534,9 +1539,6 @@ async function readyTurn(){
     await sleep(60); }
   removeEventListener('nova:kid', onKid); removeEventListener('nova:kid-drop', onDrop);
   $('novaPane').classList.add('dim');                                                      // energy6: the studio lights dim on her "let's go"
-  if (R.answered){ const said = await leadHerSaid(R.answerAt - 1, 8000); log('ready', 'her answer: ' + (said ?? '(none in 8 s)'));
-    if (said == null){ leadBackup('no answer of hers to the yes in 8 s: her "let\'s go!" is asked'); R.goKey = leadMake('go', { step: 'READY' }); }
-    else await waitHerLine(8000, R.answerAt); }
   if (R.goKey) log('ready', 'her go line played=' + await leadPlayed(R.goKey, 9000));
   leadStep('GO');                                                                           // the brain: no answer of its own from here (one go line)
   holdMicFor(30 * 60 * 1000);                                                               // energy6: the dance closes her ear (the music + her lines)
@@ -1827,7 +1829,7 @@ const steadyWide = createSteady({ video: TALKV, log, active: () => dual && !INTR
 const steadyPip = createSteady({ video: pip.video, log: (k, d) => log(k + '-face', d), active: () => leadS.shown && $('novaPane').dataset.stage === 'game' && pip.root?.dataset.show === '1',
   onSwitch: m => pip.root?.classList.toggle('steady-off', m === 'fallback') });
 window.freeze4Steady = E7.steady = { wide: steadyWide, pip: steadyPip };
-const kin = mountKidInput({ root: $('camPane'), log, step: () => (E7.screen === '7-ready' ? 'READY' : DANCE_SCREENS.test(E7.screen) ? 'DANCE' : E7.screen === '10-goodbye' || E7.screen === '11-result' ? 'END' : leadS.step) || '' });
+const kin = mountKidInput({ root: $('camPane'), log, active: () => leadPlayedAt.has(LEAD_L.greet), step: () => (E7.screen === '7-ready' ? 'READY' : DANCE_SCREENS.test(E7.screen) ? 'DANCE' : E7.screen === '10-goodbye' || E7.screen === '11-result' ? 'END' : leadS.step) || '' });
 kin.enable(false); kin.watchYesNo(true); window.freeze4Kin = E7.kin = kin;
 const DANCE_SCREENS = /^(8-count|9-dance)/;
 setInterval(() => { const want = leadS.shown && !DANCE_SCREENS.test(E7.screen) && E7.screen !== '11-result'; if (want !== kin.state.on) kin.enable(want); }, 300);

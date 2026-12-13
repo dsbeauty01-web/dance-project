@@ -37,7 +37,7 @@ const CSS = `
 export const YESNO_RE = /(^|[.!]\s+|,\s*)(are|do|does|did|can|could|will|would|want|wanna|is|was|have|shall|ready)\b[^?.!]*\?\s*$/i;
 export const isYesNo = t => YESNO_RE.test(String(t || '').trim());
 
-export function mountKidInput({ root, log = () => {}, step = () => '', offline = false, tapMaxMs = 6000, yesMs = 7000, timeTurns = true } = {}) {
+export function mountKidInput({ root, log = () => {}, step = () => '', active = () => true, offline = false, tapMaxMs = 6000, yesMs = 7000, timeTurns = true } = {}) {
   if (!root) throw new Error('kid-input: no root');
   if (!document.getElementById('kinCss')) { const st = document.createElement('style'); st.id = 'kinCss'; st.textContent = CSS; document.head.appendChild(st); }
   const bar = document.createElement('div'); bar.className = 'kin';
@@ -51,7 +51,8 @@ export function mountKidInput({ root, log = () => {}, step = () => '', offline =
 
   /* ── the turn clock (one line per turn): opened when the child stops, closed by her first sound ── */
   let herOn = false;
-  const openTurn = (from, extra = {}) => { if (herOn && from === 'voice') return; S.open = { at: performance.now(), from, step: step(), ...extra }; };
+  /* a turn is timed only once she can answer (active(): her greeting has played out - a sound behind the curtain is not a turn) */
+  const openTurn = (from, extra = {}) => { if ((herOn && from === 'voice') || !active()) return; S.open = { at: performance.now(), from, step: step(), ...extra }; };
   addEventListener('nova:kid-drop', () => { if (S.open && S.open.from === 'voice') S.open = null; });     // a dropped sound gets no answer: not a turn
   addEventListener('nova:kid-stopped', e => openTurn('voice', { voiceS: +e.detail || 0 }));
   addEventListener('nova:kid-level', e => { log('kid-level', JSON.stringify({ step: step(), ...(e.detail || {}) })); if (S.open && S.open.from === 'voice') S.open.peakDb = e.detail?.peakDb; });
@@ -80,7 +81,7 @@ export function mountKidInput({ root, log = () => {}, step = () => '', offline =
     if (on === S.tap) return; S.tap = on; tapB.classList.toggle('on', on); tapB.textContent = on ? '🎤 Listening… tap when done' : '🎤 Tap and talk';
     const ok = tapTalk(on); clearTimeout(S.tapT);
     if (on){ S.tapAt = performance.now(); S.tapT = setTimeout(() => tapSet(false, 'max ' + tapMaxMs / 1000 + ' s'), tapMaxMs); }
-    else openTurn('tap', { voiceS: +((performance.now() - S.tapAt) / 1000).toFixed(1) });
+    else if (why === 'tap' || /^max/.test(why)) openTurn('tap', { voiceS: +((performance.now() - S.tapAt) / 1000).toFixed(1) });   // only when the CHILD ended it
     log('tap-talk', JSON.stringify({ on, why, step: step(), connected: ok }));
     if (on && !ok) say('Nova is not connected yet…');
   }
