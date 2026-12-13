@@ -53,11 +53,15 @@ ok(hums >= 2 && hums <= 6, '12 long turns 4 s apart -> ' + hums + ' hums (the sk
 const ki = readFileSync(new URL('../shared/kid-input.js', import.meta.url), 'utf8');
 ok(/kidLastVoiceAt\(\)/.test(ki) && /at: lv, serverLagMs/.test(ki) && /clock: 'last-word'/.test(ki), "reply-time of a spoken turn starts at the child's last voiced buffer (clock 'last-word', serverLagMs logged)");
 const e7 = readFileSync(new URL('../beta/energy7.html', import.meta.url), 'utf8');
-ok(/addEventListener\('nova:kid-quiet'/.test(e7) && /createSmartReact\(\{ dir: E7_REACT_DIR \}\)/.test(e7), 'energy7 reacts at the local last word (nova:kid-quiet)');
+ok(/addEventListener\('nova:kid-quiet'/.test(e7) && /createSmartReact\(\{ dir: E7_REACT_DIR[,} ]/.test(e7), 'energy7 reacts at the local last word (nova:kid-quiet)');
 // 2026-12-13 voice pick (Refael: coral, B.mp3): energy7's instant sounds are the coral set, the same keys; Freeze v4 keeps the shimmer set
 ok(/const E7_REACT_DIR = '\.\.\/audio\/energy7_coral\/s_'/.test(e7), 'energy7 instant sounds come from audio/energy7_coral/ (coral)');
 const coral = REACT.clips.filter(c => existsSync(new URL('../audio/energy7_coral/s_' + c + '.mp3', import.meta.url)) && existsSync(new URL('../audio/react/s_' + c + '.mp3', import.meta.url)));
 ok(coral.length === REACT.clips.length, 'every instant sound exists in coral AND the shimmer original is kept (' + coral.length + '/' + REACT.clips.length + ')');
 ok(REACT.dir === '../audio/react/s_' && !/energy7_coral/.test(readFileSync(new URL('../beta/freeze4.html', import.meta.url), 'utf8')), 'Freeze v4 keeps the shimmer instant sounds (audio/react/s_*)');
 ok(/E7_REACT_DIR \+ c \+ '\.mp3'/.test(e7), 'a missing coral sound = the red banner (checked with the body clips from Play)');
+// ENERGY v8 (law 13): >= 8 variants per canned sound set, every file present, speed/pitch jitter, >= 12 s apart
+const m8 = e7.match(/const E7_CLIPS = \[([^\]]+)\]/); const e7clips = m8 ? m8[1].split(',').map(x => x.trim().replace(/'/g, '')) : [];
+ok(e7clips.length >= 8 && e7clips.every(c => existsSync(new URL('../audio/energy7_coral/s_' + c + '.mp3', import.meta.url))), 'energy7 has >= 8 instant sounds and every file exists (' + e7clips.length + ')');
+ok(/playbackRate = 0\.97 \+ Math\.random\(\) \* 0\.06/.test(e7) && /gapMs: 12000/.test(e7), 'energy7 instant sounds: +-3 % speed/pitch jitter, >= 12 s apart');
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);

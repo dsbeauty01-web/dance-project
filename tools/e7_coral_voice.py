@@ -22,7 +22,16 @@ BASE_STYLE = P.STYLE.split(" This line bursts")[0]                            # 
 SOUNDS = {"s_ooh": ("Ooh!", "a quick, delighted, curious 'Ooh!' - she loves what she just heard; short, about half a second"),
           "s_mmhm": ("Mm-hm!", "a happy, closed-mouth 'Mm-hm!' - yes, I'm listening"),
           "s_uhhuh": ("Uh-huh!", "a quick, bright 'Uh-huh!' - go on, I'm listening"),
-          "s_mmm": ("Mmm!", "a warm, smiling, closed-mouth 'Mmm!' - interested; short, about half a second")}
+          "s_mmm": ("Mmm!", "a warm, smiling, closed-mouth 'Mmm!' - interested; short, about half a second"),
+          # ENERGY v8 (law 13: >= 8 variants of every canned sound, never the same file twice running) - 8 more, each a different colour
+          "s_ooh2": ("Oooh!", "a longer, amazed 'Oooh!' - she is impressed; under one second"),
+          "s_ooh3": ("Wow!", "a quick, surprised, delighted 'Wow!' - one short word, about half a second"),
+          "s_mmhm2": ("Mm-hmm!", "a soft, nodding 'Mm-hmm!' - warm, encouraging, keep going"),
+          "s_mmhm3": ("Mhm!", "a tiny bright 'Mhm!' - quick, friendly, very short"),
+          "s_uhhuh2": ("Ah!", "a bright, interested 'Ah!' - she is listening closely; one short sound, about half a second"),
+          "s_uhhuh3": ("Yeah?", "a curious rising 'Yeah?' - tell me more; short"),
+          "s_mmm2": ("Hmm!", "a playful, interested 'Hmm!' with a smile - intrigued; short"),
+          "s_mmm3": ("Oh!", "a light, happy 'Oh!' - she just understood something fun; very short")}
 TMP = "/tmp/e7_coral_voice"
 
 

@@ -195,6 +195,19 @@ def run(p, n, sc, kid):
     return ok
 
 
+def face_healthy(wait_s):
+    """True when her face server answers on :8010 (http 200) within wait_s seconds."""
+    import urllib.request
+    t0 = time.time()
+    while time.time() - t0 < wait_s:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8010/", timeout=4) as r:
+                if r.status == 200: return True
+        except Exception: pass
+        time.sleep(3)
+    return False
+
+
 def main():
     from playwright.sync_api import sync_playwright
     kid = {k: b64(p) for k, p in KIDS.items()}
@@ -206,10 +219,17 @@ def main():
     res = {}
     with sync_playwright() as p:
         for n in [x.strip() for x in os.environ.get("E7_SCEN", "1,2,3,4,5").split(",") if x.strip() in SCEN]:
-            try: res[n] = run(p, n, SCEN[n], kid)
-            except Exception as e: print(f"[{n}] FAILED {type(e).__name__}: {str(e)[:300]}", flush=True); res[n] = False
-            finally:
-                if SCEN[n].get("net"): print(f"[{n}] netem cleanup: {netem(None)[1]}", flush=True)   # never leave the pod throttled
+            # ENERGY v8 (law 12): her face server must answer before a scenario starts (the pod's watchdog restarts it); a scenario
+            # that fails while the face was down is run again, at most twice - never reported as "not run".
+            for attempt in (1, 2, 3):
+                fh = face_healthy(90)
+                print(f"[{n}] face health before attempt {attempt}: {'OK' if fh else 'DOWN (90 s)'}", flush=True)
+                try: res[n] = run(p, n, SCEN[n], kid)
+                except Exception as e: print(f"[{n}] FAILED {type(e).__name__}: {str(e)[:300]}", flush=True); res[n] = False
+                finally:
+                    if SCEN[n].get("net"): print(f"[{n}] netem cleanup: {netem(None)[1]}", flush=True)   # never leave the pod throttled
+                if res[n] or face_healthy(5): break
+                print(f"[{n}] her face server was down during the run - rerun", flush=True)
     print("VERDICT", "PASS" if res and all(res.values()) else "FAIL", ": QA", json.dumps(res), flush=True)
     return 0 if res and all(res.values()) else 1
 

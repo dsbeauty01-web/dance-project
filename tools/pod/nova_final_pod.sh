@@ -375,8 +375,10 @@ cd $R/tools/pod
 # 2026-12-08 Energy Dance v5 HALF: NF_FACE_IMG=<repo path> = her SoulX face still (v5: tools/pod/assets/nova_v5_halfbody_face_ref.png = the
 #   square head of media/energy5/nova_halfbody.jpg, so the page pastes her live head back on that body). Unset = unchanged.
 [ -n "${NF_FACE_IMG:-}" ] && [ -s "$R/$NF_FACE_IMG" ] && export FACE_IMG=$R/$NF_FACE_IMG && stage "face still: $FACE_IMG"
+# ENERGY v8 (2026-12-13, law 12, error 6 "her SoulX face stream died after 2 runs"): the face server runs under a watchdog - when it
+#   exits it is started again within 2 s (each restart logged in face_restarts.log); e7_proof.py checks :8010 before every scenario.
 FACE_RENDERER=dual FACE_START_MODE=wide LK_ROOM=${NF_ROOM:-nova-final} FACE_OUT=$OUT/face FACE_RECORD=1 FACE_TEST_HOOKS=1 \
-  setsid nohup $PY -u nova_face.py > $OUT/face.log 2>&1 < /dev/null &
+  setsid nohup bash -c 'while true; do "$0" -u nova_face.py >> "$1/face.log" 2>&1 < /dev/null; echo "FACE_RESTART $(date -u +%T) rc=$?" >> "$1/face_restarts.log"; sleep 2; done' "$PY" "$OUT" > /dev/null 2>&1 < /dev/null &
 for i in $(seq 1 200); do c=$(curl -s -m4 -o /dev/null -w '%{http_code}' http://127.0.0.1:8010/); [ "$c" = "200" ] && break; sleep 5; done
 stage "face :8010 http=$c $(curl -s -m4 http://127.0.0.1:8010/ | cut -c1-200)"
 

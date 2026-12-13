@@ -115,6 +115,7 @@ INTRO_NOTE = ("[phase] The game has NOT started yet - you are saying hello. Spea
 # INPUT-LOCK is unchanged: nothing is generated without a validated turn, a page line or a tap. The mic pipe is untouched.
 HEAR = os.environ.get("NOVA_HEAR", "0") == "1"
 HEAR_GAME = (os.environ.get("NOVA_HEAR_GAME", "addressed") or "addressed").strip().lower()   # addressed | all | off  [CLI-FILL] addressed
+E7_DANCE_MUTE = os.environ.get("NOVA_E7_DANCE_MUTE", "1") == "1"   # ENERGY v8 error 7: energy7 dance = no reply to the open mic (default on)
 HEAR_PIP_LAT_S = float(os.environ.get("NOVA_HEAR_PIP_LAT_S", "2.0"))   # measured on pod k52iq5z760fvfj: a game line asked 56.42 / 67.22 s, heard 59.33 / 70.23 s, of which ~1 s is the brain
 # NOVA-LIVE2 (2026-11-26): with ElevenLabs + the faster face path the small face speaks 1.16 s after the brain releases a line
 # (pod ktzfzx: released ...774.41, page her-voice start page_t 92.16 = ...775.57). With the old 2.0 s the brain believed a
@@ -2748,7 +2749,12 @@ async def relay(request):
                     # ONE-SHOT GENERATION: this validated turn buys exactly one response.
                     # SPEAK-GATE: mid-game the kid's words are context only - no reply
                     # (and no stealing the gap's air credit).
-                    if sgate["on"] and HEAR and _page_owns and HEAR_GAME != "off" and (
+                    # ENERGY v8 (2026-12-13, docs/BRIEF-energy7-v8-fix-2026-12-13.md error 7: a cafe phrase became a child turn in the dance):
+                    # in the energy7 DANCE the open mic makes no reply at all - the "holds mute" law for the whole dance. NOVA_E7_DANCE_MUTE=0 = v7.
+                    _e7mute = bool(sgate["on"] and lead.get("variant") == "energy7" and E7_DANCE_MUTE)
+                    if _e7mute:
+                        print("[SPEAK-GATE] energy7 dance: voice turn is context only (NOVA_E7_DANCE_MUTE) |", (ktxt or "")[:50], flush=True)
+                    elif sgate["on"] and HEAR and _page_owns and HEAR_GAME != "off" and (
                             HEAR_GAME == "all" or HEAR_ADDR_RE.search(ktxt.strip())):
                         # NOVA_HEAR (b): the child spoke TO her in the game. One tiny line in the air (the PiP face says
                         # it); in a hold nothing is said now - it is owed to the next air gap.

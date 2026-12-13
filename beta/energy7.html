@@ -492,7 +492,11 @@ const face = pip.panel;
    soft focus behind her, feathered edges, one light, the step back / step in as one eased move). Every size and time is
    cited there. The picture itself is her close-up track `nova-intro-video` (25 pictures a second; tools/pod/nova_face.py
    intro_track), which the pod publishes only for a page that asks - the game's tile shows the same stream on this page. */
-const INTROFACE = FLAG('introface');
+/* ENERGY v8 (2026-12-13, docs/BRIEF-energy7-v8-fix-2026-12-13.md error 2): energy7 talks on her SoulX CLOSE-UP by default -
+   the founder's pick C (docs/NOVA-INTRO-AB-2026-12-03.md line 172). Ditto lips on the sway body slipped (law 9: pasted lips only on a
+   near-still body). ?introface=0 = the v7 Ditto wide body for one visit. */
+const INTROFACE = Q.get('introface') === '1' || (Q.get('introface') !== '0' && LIVE);   // the ?live=0 offline stand-in has no close-up track: v7 body there
+const INTROFAST = Q.get('introfast') !== '0';
 let BIGF = null, CLOSE = null;
 if (INTROFACE){
   const st = document.createElement('style'); st.textContent = '#novaPane #novaWide{display:none}'; document.head.appendChild(st);
@@ -581,7 +585,7 @@ async function faceStep(from, to){
     const moved = CLOSE.stepOut(tile, { ms: STEP.ms }); pane.dataset.stage = 'game'; ambFor('game'); magicBurst();
     log('introface', 'step back: her close-up travels to the tile, the room opens on her whole body');
     await moved; if (tok !== cutTok) return;
-    pip.show(true); CLOSE.reset(); log('introface', 'step back done ' + STEP.ms + ' ms');
+    pip.show(false); CLOSE.reset(); log('introface', 'step back done ' + STEP.ms + ' ms (energy7: her tile only in a face moment)');
     return;
   }
   if (FLAG('noblink')){ const ms = await clipReady(); if (tok !== cutTok) return; holdOff(); log('noblink', 'ending clip ready after ' + ms + ' ms'); }
@@ -614,7 +618,7 @@ WARM.cap = 3500; let wideAt = 0;
    A browser without that counter keeps the bar above (logged). The reveal's own checks (picture flowing, not blurred)
    run after this as always. [CLI-FILL] shown >= 15: every second of a healthy stream in the pod's Chrome showed 16 or
    more; the faulty track of pod exarcvmcwq6czb showed 9-15. QUESTION: not yet tried on a real phone or laptop. */
-const WARM_FAIR = { on: INTROFACE && FLAG('introfast'), shown: 15, width: 512 };
+const WARM_FAIR = { on: INTROFACE && INTROFAST, shown: 15, width: 512 };
 async function waitWarm(tag){
   const t0 = wideAt && wideAt < performance.now() ? wideAt : performance.now(), hist = [], arr = []; let ok = 0;   // ENERGY v7: from her live body's arrival
   const tot = () => { try { const q = TALKV.getVideoPlaybackQuality?.(); return q ? q.totalVideoFrames : null; } catch (e) { return null; } };
@@ -799,7 +803,10 @@ addEventListener('nova:barged', () => log('barge', 'she stopped - mic open'));
    lead_voice), so her instant sounds are the same keys re-made in coral with B.mp3's excited style - audio/energy7_coral/s_*
    (tools/e7_coral_voice.py). audio/react/s_* (shimmer) stays for Freeze v4 and the other games. Checked from Play (bodyClipsOk). */
 const E7_REACT_DIR = '../audio/energy7_coral/s_';
-const smartR = createSmartReact({ dir: E7_REACT_DIR }); window.__e7react = smartR;
+/* ENERGY v8 (law 13, error 5 'pre-made sounds'): 12 coral sounds (tools/e7_coral_voice.py, 0.47-0.91 s), rotated, never twice running, each
+   play at a +-3 % different speed and pitch; >= 12 s apart (was 8 s) so they stay rare. [CLI-FILL] 12 s, +-3 %. */
+const E7_CLIPS = ['ooh', 'ooh2', 'ooh3', 'mmhm', 'mmhm2', 'mmhm3', 'uhhuh', 'uhhuh2', 'uhhuh3', 'mmm', 'mmm2', 'mmm3'];
+const smartR = createSmartReact({ dir: E7_REACT_DIR, clips: E7_CLIPS, gapMs: 12000 }); window.__e7react = smartR;
 addEventListener('nova:hearing', () => smartR.newTurn());
 function reactNow(src, voiceS, extra = {}){
   if (!FLAG('live2') || !react.on) return;
@@ -808,7 +815,7 @@ function reactNow(src, voiceS, extra = {}){
     step: E7.screen === '7-ready' ? 'READY' : E7.screen === '10-goodbye' || E7.screen === '11-result' ? 'END' : leadS.step, awaitingName: v2vIntro.awaitingName });
   if (d.dup) return;
   if (!d.hum){ log('react', 'no hum (' + src + '): ' + d.why.join(', ')); return; }
-  const a = new Audio(d.hum); a.volume = 0.85; const p = $('novaPane');
+  const a = new Audio(d.hum); a.volume = 0.85; a.preservesPitch = false; a.playbackRate = 0.97 + Math.random() * 0.06; const p = $('novaPane');
   a.addEventListener('loadedmetadata', () => holdMicFor(Math.round((a.duration || 0.5) * 1000) + 80), { once: true });
   holdMicFor(450);                                                             // until the clip's own length is known
   a.play().then(() => { p?.classList.remove('nod'); void p?.offsetWidth; p?.classList.add('nod'); setTimeout(() => p?.classList.remove('nod'), 450);
@@ -840,7 +847,7 @@ function say(text, cls = ''){ phaseCap = [text, cls]; if (game?.state.seen !== f
    wait after this one (GREET_WAIT_MS). */
 const FACE_WAIT_MS = (+Q.get('facewait') > 0 ? +Q.get('facewait') : 15) * 1000;
 async function bodyClipsOk(){
-  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? REACT.clips.map(c => E7_REACT_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
+  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? E7_CLIPS.map(c => E7_REACT_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
   await Promise.all(all.map(async u => { try { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } catch { bad.push(u); } }));
   return bad;
 }
@@ -1406,6 +1413,12 @@ function roomExtDraw(){
      the 16 % strip is wall and floor only - measured 2026-11-28), and nothing (the blurred room behind) if there is none. */
   if (!wideOn){ if (c.width !== W || c.height !== H){ c.width = W; c.height = H; } const g = c.getContext('2d'); g.clearRect(0, 0, W, H);
     if (roomSnap && roomSnap.width === W && roomSnap.height === H) g.drawImage(roomSnap, 0, 0); return; }
+  /* ENERGY v8 (law 10, error 1 'her hands pop in at both edges'): the margins are mirrored ONCE, from her first live picture (the
+     talk bodies start on a rest frame, arms in) and then held still - a body that sways its hands into the 16 % strip can never
+     be mirrored into the margin again. ?roomlive=1 = the v7 live mirror (4 times a second) for one visit. */
+  if (roomSnap && roomSnap.width === W && roomSnap.height === H && Q.get('roomlive') !== '1'){
+    if (c.width !== W || c.height !== H){ c.width = W; c.height = H; } if (!roomExtDraw.held){ const g = c.getContext('2d'); g.clearRect(0, 0, W, H); g.drawImage(roomSnap, 0, 0); roomExtDraw.held = true; log('roomext', 'margins held from her first live picture'); } return; }
+  roomExtDraw.held = false;
   const v = $('novaWide');
   if (!v || v.readyState < 2 || !v.videoWidth) return;
   const k = Math.min(W / v.videoWidth, H / v.videoHeight), dw = v.videoWidth * k, dh = v.videoHeight * k, x0 = (W - dw) / 2, y0 = (H - dh) / 2;
@@ -1862,6 +1875,7 @@ async function begin(){
   if (HEARF) micChip();
   const attachP = (async () => {
     try { await attachNova({ intro: 'page-energy7', echoGuard: true, onFace: s => { tileS = s; if (!closeS) face.attach(s); }, onWide: s => { if (INTROFACE) return; dual = dual || !!s; if (s && !wideAt) wideAt = performance.now(); wide.attach(s); },
+                             ...(INTROFACE ? { onIntro: s => { closeS = s; dual = dual || !!s; if (s && !wideAt) wideAt = performance.now(); wide.attach(s); face.attach(s || tileS); log('introface', s ? 'close-up track arrived' : 'close-up track gone'); } } : {}),
                              ...(HEARF ? { micStream, micMeter: true, fastMic: FLAG('fastmic') } : {}) }); } catch (e) { log('attach-error', String(e?.message || e)); }
     if (HEARF){ pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight); LOG.filter(e => e.kind !== 'fps').forEach(e => pageLog(e.kind, typeof e.detail === 'string' ? e.detail : JSON.stringify(e.detail))); log('mic', 'start ' + JSON.stringify(micState())); }
     log('attach', 'called ' + Math.round(performance.now() - TIMES.play) + ' ms after Play'); })();
@@ -1883,10 +1897,11 @@ async function begin(){
   const READY_WAIT_MS = FLAG('lead') ? Math.max(FACE_WAIT_MS, 45000) : FACE_WAIT_MS;
   const tReady0 = performance.now(), readyAt = {};
   const deadline = tReady0 + READY_WAIT_MS;
-  let faceOk = false;
+  let faceOk = false, faceAsk = 0;
   while (performance.now() < deadline){
     if (wide.state.live){ dual = true; faceOk = true; break; }
-    if (face.state.live && !bridgeState().wide){ faceOk = true; break; }
+    if (INTROFACE && bridgeState().ws && performance.now() - faceAsk > 1500){ faceAsk = performance.now(); introFace(true, INTROFAST, false); log('introface', 'asked the pod for her SoulX close-up' + (INTROFAST ? ' (introfast)' : '')); }
+    if (face.state.live && !bridgeState().wide && !INTROFACE){ faceOk = true; break; }
     await sleep(200);
   }
   if (faceOk) log('nova-picture', JSON.stringify({ wide: dual, frames: dual ? wide.state.frames : face.state.frames, hidden: document.body.dataset.gate === 'nova' }));
