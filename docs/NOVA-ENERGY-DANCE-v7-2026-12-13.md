@@ -47,3 +47,23 @@ Approved by Refael ("do all", "add text input to all games"). Branch `nova-lead-
 - Talk body motion (frame diff, 10 fps, lower 60 % of her pane): 0.09-0.26 vs 9.2 for the dance video = a near-still body; only the lips move (Freeze calm Ditto body). Not changed.
 - Play -> DANCE includes the pod Chrome's 8 s warm-gate cap (it shows her at 13-16 fps); Refael's laptop passed the same gate in 2.5 s (freeze4-20261213-055223).
 - Recordings: ~/Downloads/nova-e7-1-normal.mp4, -2-cafe, -4-typed, -5-freeze4-typed-cafe; sheets /home/claude/work/e7/sheet-*.jpg.
+
+## Fix round 2-6 after "it's shit" (2026-12-13, offline only - NO pod; fix 1 = her moving idle body waits for Refael's pick)
+- 2 Alive answers (pod/rt_lk.py, energy7 only): LEAD_E7_STYLE / LEAD_E7_NEVER / LEAD_E7_EXAMPLES replace the energy4 style, NEVER-SAY and
+  example blocks (intro arc + WAIT/TRUTH/NAME/DIRECTOR laws word for word): 1-2 short sentences (6-16 words), never one word, echo the
+  child's own word, excitement in the text, 6 examples at that length, every banned praise paired with a replacement. Led lines: out of
+  band + "NEVER greet again" (the repeated "Hi Shuki, I'm happy you're here"), checked in test/energy7_brain_test.py. Freeze v4 prompt
+  byte-identical to 1c41a13 (sha pinned in the test). No shoulder line left on the energy7 page / step-line fallback.
+- 3 Speed: her instant reaction at the child's REAL last word - nova-bridge watches the mic level (nova:kid-quiet, 0.34 s after the last
+  word) and shared/smart-react.js decides by the nova-smart-reactions rules (>= 1.2 s of voice, not the name turn, not Ready, not twice
+  running, >= 8 s apart; shimmer s_ooh/s_mmhm/s_uhhuh/s_mmm + a nod); energy7 turn silence 450 -> 350 ms (NOVA_E7_TURN_SILENCE_MS);
+  reply-time now from the last voiced mic buffer (clock 'last-word', serverLagMs, msFromServer). test/kid_voice_test.mjs.
+- 4 Voice pick: /home/claude/work/voice-pick/A.mp3 shimmer, B.mp3 coral, C.mp3 marin (tools/e7_voice_pick.py; all three are realtime voices).
+- 5 Start: attach with the camera step, clip check from Play, camera beat 0.8 s, warm cap 3.5 s from her live body's arrival, reveal flow
+  0.3 s, greeting asked as the entrance starts. Offline (?live=0 stand-in with pod-measured delays, `node test/proof/energy7.mjs`):
+  Play -> reveal 7.5 s (pod 12.4 s), Play -> dance 54.3 s WITH a full chat exchange (~10 s) that pod run 1 skipped (~44 s like-for-like vs
+  55.3 s). ~30 s needs a design choice (QUESTION for Refael): cut her bar line short when the child is already under (pod run 1 held the
+  praise 6.5 s), and/or start the 3-2-1 on the yes with her "let's go" inside it (~4.7 s).
+- 6 Weak wifi (not run): tools/pod/e7_proof.py throttles a loaded page only, shapes WebRTC with tc netem when allowed, always restores.
+- Needs the pod proof: her real answer length/energy with the new prompt, no hello on the bar/win lines, the 350 ms turn end (no split
+  names), the instant sound on a real mic (kid-quiet thresholds), the real reply time (last-word clock), Play -> dance live, scenario 3.
