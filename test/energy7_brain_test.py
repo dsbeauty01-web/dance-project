@@ -23,9 +23,14 @@ for st in ("NAME", "CHAT", "LIGHT", "GO", "READY"):
     check("big, FAST dance" in t, f"energy7 {st}: she knows the big, FAST dance comes next")
 check("big, FAST dance together" in I("CHAT", variant="energy7") and "gold bar" in I("CHAT", variant="energy7"), "CHAT: her answer brings the big fast dance, then the gold bar")
 check("let's go!" in I("READY", variant="energy7"), "READY: her one answer to the yes ends with 'let's go!'")
-for k in ("light", "selfanswer", "steer", "win", "pass", "go"):
+for k in ("light", "selfanswer", "steer", "win", "pass", "go", "back", "ready", "readyclose"):
     check(bool(G(k, "energy7")) and "shoulder" not in G(k, "energy7").lower(), f"GEN {k}: exists, no shoulder")
-check("ready for the big fast dance" in G("win", "energy7") and "name" in G("win", "energy7"), "GEN win: her cheer with the name + the ready question")
+# 2026-12-13 camera check after the intro: the bar result = a cheer only; the Ready question comes at the end of the camera check
+check("name" in G("win", "energy7") and "ready" not in G("win", "energy7").lower() and "no question" in G("win", "energy7"), "GEN win: her cheer with the name, no ready question (the check comes first)")
+check("ready" not in G("pass", "energy7").lower().replace("already", "") and "no question" in G("pass", "energy7"), "GEN pass: okay + the dance is coming, no ready question")
+check("knees" in G("back", "energy7") and "step back" in G("back", "energy7"), "GEN back: step back so she sees the knees (camera check)")
+check("ready for the big fast dance" in G("ready", "energy7") and "head to knees" in G("ready", "energy7"), "GEN ready: she sees all of the child, then the ready question")
+check("arms" in G("readyclose", "energy7") and "never that you see their knees" in G("readyclose", "energy7") and "ready" in G("readyclose", "energy7"), "GEN readyclose: close mode = arms dance (truth: no knees claim), then the ready question")
 check(G("go", "energy7") and "let's go!" in G("go", "energy7"), "GEN go: 'let's go!' (the READY button / quiet)")
 P = ns["lead_e7_gen_payload"](G("win", "energy7"), "Shuki", None)
 check(P["conversation"] == "none" and "'Shuki'" in P["input"][0]["content"][0]["text"] and "big, FAST dance" in P["instructions"], "GEN out of band: persona + note + caught name")
@@ -56,11 +61,11 @@ for her in [h for _, h in ex]:
 check("magic light" not in C7.lower() and all("magic light" not in I(st, variant="energy7").lower() for st in ("NAME", "CHAT", "LIGHT", "GO", "READY")), "energy7: no leftover Freeze light line")
 check("WAIT LAW" in C7 and "TRUTH LAW" in C7 and "NAME LAW" in C7, "energy7 keeps the intro laws")
 # the repeated hello on the gold bar / win (pod 347hbacwsjde0j runs 2 + 4) - the fix of 1c41a13 + this round, checked
-for k in ("light", "win", "pass", "go", "steer", "selfanswer"):
+for k in ("light", "win", "pass", "go", "steer", "selfanswer", "back", "ready", "readyclose"):
     P = ns["lead_e7_gen_payload"](G(k, "energy7"), "Shuki", "Yes, I love dancing.")
     check(P["conversation"] == "none" and len(P["input"]) == 1, f"GEN {k}: out of band, nothing of the conversation in view (no hello to blend with)")
     check("NEVER greet again" in P["instructions"] and "happy you're here" in P["instructions"] and "nice to meet you" in P["instructions"], f"GEN {k}: the no-hello rule is in her instructions")
-for k in ("win", "pass", "go"): check("No hello" in G(k, "energy7") or "no hello" in G(k, "energy7"), f"GEN {k}: the stage note itself says no hello")
+for k in ("win", "pass", "go", "back", "ready", "readyclose"): check("No hello" in G(k, "energy7") or "no hello" in G(k, "energy7"), f"GEN {k}: the stage note itself says no hello")
 lg = src[src.index("async def lead_gen(kind, kill, step, gid"):src.index("async def lead_baked(")]
 check('if lead["variant"] == "energy7":' in lg and "_gt = lead_e7_gen_payload(_gt, name, said)" in lg and "await _speak_send(_gt, None" in lg, "brain: every energy7 led line goes out of band (lead_gen -> lead_e7_gen_payload -> _speak_send)")
 sp = src[src.index("async def _speak_send("):src.index("async def speak_now(")]
@@ -69,6 +74,17 @@ check('spoken_line if lead["variant"] == "energy7" else LEAD_LIGHT_NONAME' in sr
 # Freeze v4's own prompt: byte for byte the text of 1c41a13 (sha256 of LEAD_CORE + LEAD_STEP + LEAD_GEN)
 blob = ns["LEAD_CORE"] + json.dumps(ns["LEAD_STEP"], sort_keys=True) + json.dumps(ns["LEAD_GEN"], sort_keys=True)
 check(hashlib.sha256(blob.encode()).hexdigest() == "51bf8d58625d84fac5d52ef8702ef22a4df6e35897c58be6e04c82014855f854", "Freeze v4 prompt byte-identical to 1c41a13")
+# 2026-12-13 camera check AFTER the intro (Refael: "the camera check isn't needed before the intro, it's needed for the game")
+pg = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "beta", "energy7.html"), encoding="utf-8").read()
+b_ = pg[pg.index("async function begin(){"):]
+check("const READY_BEAT_MS = 0;" in pg and "await sleep(Math.max(0, READY_BEAT_MS" in b_, "page: no camera beat before Nova (READY_BEAT_MS 0)")
+check(b_.index("await leadIntro(tAsk)") < b_.index("await cameraCheck(barRes)") < b_.index("await readyTurn()") < b_.index("await runDance()"), "page order: intro -> camera check -> Ready -> dance")
+cc = pg[pg.index("async function cameraCheck(res){"):pg.index("/* ── READY? (energy6 screen 7,")]
+check("leadMake('back'" in cc and "pass ? 'ready' : 'readyclose'" in cc and "E7.readyAsk = { key" in cc, "camera check: 'back' nudges in her live voice, then her Ready question (ready / readyclose)")
+check("cheerOut()" in cc and "leadPlayedAt.has(E7.cheer.key)" in cc, "camera check: her cheer is never cut (her check lines wait for it to play out)")
+check(all(G(k, "energy7") for k in ("back", "ready", "readyclose")), "every led line kind the camera check asks for exists in LEAD_GEN_E7")
+check("const B = CHECK || PRE_BODY;" in pg and "closeMode = CHECK ? !CHECK.bck.S.pass" in pg, "dance: calm / base / close mode from the camera check")
+check("E7.cheer = { key: last" in pg and "leadMake(res === 'win' ? 'win' : 'pass', { step: 'GO' })" in pg, "GO: the bar result is a cheer only (no Ready question in it)")
 # 2026-12-13 voice pick (Refael by ear: B.mp3 = coral): energy7's live voice = coral, Freeze v4 / other lead pages unchanged (shimmer)
 V_ = ns["lead_voice"]
 check(V_("energy7") == "coral", "voice: energy7 live voice = coral")

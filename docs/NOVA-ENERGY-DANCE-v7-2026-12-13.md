@@ -77,3 +77,14 @@ Approved by Refael ("do all", "add text input to all games"). Branch `nova-lead-
   audio/energy7_coral/ (same names; audio/react/s_* kept for the other games); checked from Play with the body clips (red banner if
   missing). Lengths 0.60-0.86 s, s_ooh 1.10 s (shimmer 0.37-0.68 s) - the mic is held for the clip's length. QUESTION: the realtime
   coral on the pod sounds close to, not identical with, the gpt-4o-mini-tts coral of B.mp3 and these clips.
+
+## Camera check after the intro (2026-12-13, Refael: "the camera check isn't needed before the intro, it's needed for the game"; offline)
+- New order: Play -> camera + mic (one question, pose runs) -> Nova (no camera beat, READY_BEAT_MS 800 -> 0) -> hello / name / chat (the
+  standing height measured silently for the gold bar; no good frames = close bar under the shoulders, as before) -> gold bar -> her
+  cheer ONLY (LEAD_GEN_E7 win / pass, no question, never cut) -> CAMERA CHECK (screen 6-check, cameraCheck(): energy6 createBodyCheck,
+  knees held 1.5 s = pass, close mode after 15 s; hint on the camera; her live "step back so I see your knees" = LEAD_GEN_E7 back, at most
+  2, 8 s apart, only after the cheer played out; 30 s cap = close mode [CLI-FILL]) -> her Ready question (ready / readyclose) -> Ready ->
+  3-2-1 (not on the yes) -> dance. The dance's calm / base frames / close mode come from this check.
+- Offline headless (?live=0): Play -> Nova speaks 6.6 s; check 4.9 s (pass, 0 nudges; mostly waiting for her cheer to play out);
+  Play -> dance 57.6 s (pod lead-in). Tests: energy7_brain_test (GEN lines + page order), kid_voice, kid_input, low_beat ALL PASS;
+  test/proof/energy7.mjs now fails on a wrong order. Not run: the nudge / close-mode path (the recorded kid is fully in frame).

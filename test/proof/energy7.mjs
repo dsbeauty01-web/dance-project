@@ -56,7 +56,7 @@ while (Date.now() - t0 < 300000){
 }
 l = await L();
 const P2D = l.find(e => e.kind === 'play-to-dance');
-const pick = ['attach', 'own-camera', 'gate', 'warm', 'magic', 'greeting', 'lead', 'standin', 'react', 'drop-win', 'ready', 'ready-yes', 'ready-done', 'count', 'play-to-dance', 'refused'];
+const pick = ['attach', 'own-camera', 'gate', 'warm', 'magic', 'greeting', 'play-to-speak', 'check', 'check-body', 'lead', 'standin', 'react', 'drop-win', 'screen', 'ready', 'ready-yes', 'ready-done', 'count', 'play-to-dance', 'refused'];
 for (const e of l) if (pick.includes(e.kind)) console.log(String(e.t).padStart(6), e.kind, txt(e).slice(0, 130));
 writeFileSync(join(OUT, `${TAG}-log.json`), JSON.stringify({ log: l, console: con.slice(-80) }));
 const tPlay = (l.find(e => e.kind === 'screen' && /1-start/.test(txt(e))) || { t: 0 }).t, rd = l.find(e => e.kind === 'ready-done'), cnt = l.find(e => e.kind === 'count' && /"n":3/.test(txt(e))), rv = l.find(e => e.kind === 'magic' && /entrance done/.test(txt(e)));
@@ -65,4 +65,10 @@ const tPlay = (l.find(e => e.kind === 'screen' && /1-start/.test(txt(e))) || { t
 const LEADIN_POD_S = 2.9;
 if (rd) console.log('\nPLAY->REVEAL', rv ? (rv.t - tPlay).toFixed(1) + ' s' : '?', '| PLAY->READY-DONE', (rd.t - tPlay).toFixed(1), 's | + pod lead-in', LEADIN_POD_S, 's = PLAY->DANCE (offline, pod lead-in)', (rd.t - tPlay + LEADIN_POD_S).toFixed(1), 's | this machine\'s own lead-in', cnt && P2D ? (P2D.t - rd.t).toFixed(1) + ' s' : '?');
 console.log('\nPLAY->DANCE', P2D ? JSON.stringify(P2D.detail) : 'NOT REACHED', '| page errors', con.filter(c => /PAGEERROR/.test(c)).length, con.filter(c => /PAGEERROR/.test(c)).slice(0, 3));
-await br.close(); srv.close(); process.exit(P2D ? 0 : 1);
+/* 2026-12-13 camera check after the intro: the order must be  her first sound -> gold bar -> camera check -> Ready -> 3-2-1, with no check before her */
+const at = (k, s = '') => { const e = l.find(x => x.kind === k && txt(x).includes(s)); return e ? e.t : null; };
+const tSpeak = at('play-to-speak'), tBar = at('lead', 'done: greeting'), tChk = at('check', '"start":true'), tChkDone = at('check', '"done"'), tReady = at('ready-open'), tCount = at('count');
+const order = [tSpeak, tBar, tChk, tChkDone, tReady, tCount];
+const orderOk = order.every(x => x != null) && order.every((x, i) => !i || x >= order[i - 1]) && !l.some(e => e.kind === 'check' && e.t < tSpeak);
+console.log('ORDER Play -> Nova speaks', tSpeak != null ? (tSpeak - tPlay).toFixed(1) + ' s' : '?', '-> bar done', tBar, '-> check', tChk, '->', tChkDone, '-> ready', tReady, '-> 3-2-1', tCount, orderOk ? 'OK' : 'WRONG ORDER');
+await br.close(); srv.close(); process.exit(P2D && orderOk ? 0 : 1);

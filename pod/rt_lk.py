@@ -821,12 +821,23 @@ LEAD_GEN_E7 = {
                   "a big, FAST dance is coming - first, go low under the gold bar on their screen! One or two short sentences, no new question.",
     "steer": "[stage note] The child has told you a lot. Talk TO the child: echo one of their words with joy, then: a big, FAST dance is "
              "coming - first, go low under the gold bar on their screen! One or two short sentences.",
+    # 2026-12-13 CAMERA CHECK AFTER THE INTRO (Refael: "the camera check isn't needed before the intro, it's needed for the game; move it
+    #   after the intro"): the bar result is a cheer ONLY (never cut short); the camera check (back / ready / readyclose) comes next, and
+    #   ITS end asks the Ready question. Page: beta/energy7.html cameraCheck(). Test: test/energy7_brain_test.py.
     "win": "[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child, excited, and say what they "
-           "did (they went low, under the bar), with their name if you know it, then ask if they are ready for the big fast dance - like "
-           "'Whoooa, Mia, you went sooo low! Ready for our big fast dance?'. One or two short sentences. No hello. Never a pet name, no "
-           "time or number.",
-    "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and ask if "
-            "they are ready for the big fast dance - like 'Okay okay! Ready for our big fast dance?'. One or two short sentences. No hello.",
+           "did (they went low, under the bar), with their name if you know it - like 'Whoooa, Mia, you went sooo low!'. One or two short "
+           "sentences, no question. No hello. Never a pet name, no time or number.",
+    "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and that the "
+            "big fast dance is coming - like 'Okay okay! Our big fast dance is coming!'. One or two short sentences, no question. No hello.",
+    "back": "[stage note] Before the big fast dance you need to see ALL of the child on their camera, down to the knees. Ask them, happy, to "
+            "step back so you can see their knees - like 'Step back, back, back - so I see your knees!'. One short sentence. No hello, "
+            "never say anything is wrong.",
+    "ready": "[stage note] Now you really see all of the child, head to knees, on their camera. Say it with joy, then ask if they are "
+             "ready for the big fast dance - like 'There you are, all of you! Ready for our big fast dance?'. One or two short sentences. "
+             "No hello.",
+    "readyclose": "[stage note] The child is close to their camera: you two will dance the big fast dance with your arms and your upper "
+                  "body. Say it happily (never that something is wrong, never that you see their knees), then ask if they are ready - like "
+                  "'Ooh, we'll dance with our arms! Ready for our big fast dance?'. One or two short sentences. No hello.",
     "go": "[stage note] The child is ready for the big fast dance (they said yes, or tapped READY). One or two tiny happy sentences, eight "
           "words at most: echo their own word with joy (if they said one), then 'let's go!' - like 'You're ready?! Yesss, let's go!' or "
           "'Woo! Here we go, let's go!'. No question, no name, no hello.",

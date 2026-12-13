@@ -300,7 +300,9 @@ function siSay(text, id, latMs, tok){
 const SI_GEN = { light: () => "We're gonna dance a big, FAST dance together! First, go low under the gold bar!",
   selfanswer: () => "Ooh, I love that! A big, FAST dance is coming - first, go low under the gold bar!",
   steer: () => "Ha, tell me more after! A big, FAST dance is coming - duck under the gold bar first!",
-  win: n => `Whoooa${n ? ', ' + n : ''}, you went sooo low! Ready for our big fast dance?`, pass: () => 'Okay okay! Ready for our big fast dance?',
+  win: n => `Whoooa${n ? ', ' + n : ''}, you went sooo low!`, pass: () => 'Okay okay! Our big fast dance is coming!',
+  back: () => 'Step back, back, back - so I see your knees!', ready: () => 'There you are, all of you! Ready for our big fast dance?',
+  readyclose: () => "Ooh, we'll dance with our arms! Ready for our big fast dance?",
   go: () => "You're ready?! Yesss, let's go!" };
 addEventListener('nova:kid', e => { SI.kidText = String(e.detail || ''); });
 const attachNova = LIVE ? BR_attachNova : async (o) => { log('live', 'off (test link ?live=0) - the in-page stand-in answers');
@@ -876,7 +878,7 @@ async function waitVoiceStart(capMs, since){
 }
 /* [CLI-FILL] the "get ready" beat: he looks at himself for at least 1.5 s before anything else happens (no spec gives it;
    long enough to see the picture is him, short enough not to feel stuck). In practice the pose model's load is longer. QUESTION */
-const READY_BEAT_MS = 800;   // ENERGY v7 (2026-12-13): 1500 -> 800, her attach + warm-up now run during this beat [CLI-FILL]
+const READY_BEAT_MS = 0;     // 2026-12-13 CAMERA CHECK AFTER THE INTRO (Refael: "the camera check isn't needed before the intro"): no camera beat - the camera opens, pose runs, Nova comes as soon as she is ready (was 800 ms)
 /* [CLI-FILL] how long her greeting may take to become audible once it is asked for: measured 4.4 s on the pod
    (docs/NOVA-FINAL.md run #4: "asked 5.4 s, her voice 9.8"), her worst measured reply 7.0 s (docs/TALK-TEST.md, quoted in
    shared/face-panel.js) + Ditto's 1.4 s constant delay = 8.4 s -> 12 s. No spec gives it. QUESTION */
@@ -1247,9 +1249,9 @@ async function leadIntro(tAsk){
     }
     if (to === 'REFUSE') res = res || 'pass'; else res = res || 'pass';
     } }
-  /* ── GO (ENERGY v7) ── a real win: her own cheer with the name + "ready for our big fast dance?" (brain LEAD_GEN_E7 win), as Freeze
-     cheers the shoulder lift; no win: her own "okay! ready for our big fast dance?" (LEAD_GEN_E7 pass). That line IS the Ready question:
-     the Ready turn (readyTurn) listens from the moment it is asked. A plain refusal: Freeze's written "just watch me first" and the dance. */
+  /* ── GO (ENERGY v7) ── a real win: her own cheer with the name (brain LEAD_GEN_E7 win), as Freeze cheers the shoulder lift; no win:
+     her own "okay! our big fast dance is coming" (LEAD_GEN_E7 pass). 2026-12-13: a cheer ONLY - the camera check follows (cameraCheck)
+     and ITS end asks the Ready question (LEAD_GEN_E7 ready / readyclose); the Ready turn listens from then. A plain refusal: Freeze's written "just watch me first" and the dance. */
   step('GO'); let last;
   if (to === 'REFUSE'){ res = 'refused'; leadStep('GO'); leadBackup('the child said no ("' + kid.text.slice(0, 30) + '"): "just watch me first" and the dance');
     last = leadLine('refuse', LEAD_L.refuse, { kill: true, step: 'GO' }); log('lead', 'go line played=' + await leadPlayed(last, 14000)); }
@@ -1257,8 +1259,8 @@ async function leadIntro(tAsk){
     if (res === 'win' && !invOut()){ const tw = performance.now(); while (!invOut() && performance.now() - tw < 7000) await sleep(40);
       log('lead', 'went low during the bar invitation - praise held ' + Math.round(performance.now() - tw) + ' ms until it played out'); }
     if (res === 'win') novaFact('level drop');
-    leadStep('READY'); last = leadMake(res === 'win' ? 'win' : 'pass', { step: 'READY' });
-    E7.readyAsk = { key: last, at: performance.now() }; }
+    leadStep('GO'); last = leadMake(res === 'win' ? 'win' : 'pass', { step: 'GO' });     // 2026-12-13: a cheer ONLY - the camera check, then her Ready question
+    E7.cheer = { key: last, at: performance.now() }; }
   log('lead', 'done: greeting -> ready ' + ms() + ' ms, bar ' + res + ', name ' + (leadS.name || '-') + ', backups ' + leadS.backups.length);
   E7.drop = { res, bar: DROP?.beat?.state?.() || null };
   return res;
@@ -1533,17 +1535,21 @@ function burst(n = 40, at = null, hues = [42, 30, 50]){ const W = gfx.clientWidt
 const toK = f => { if (!f) return null; const k = {}; for (const n of GLOW) if (f[n] && f[n][2] >= 0.3) k[n] = { x: f[n][0], y: f[n][1], vis: f[n][2] }; return k; };
 function hint(text){ const h = $('e7hint'); h.textContent = text || ''; h.classList.toggle('on', !!text); }
 
-/* WHAT THE CAMERA SAW BEFORE THE GAME (instead of energy6's body-check screen - Freeze has none): the energy6 body check runs SILENTLY on
-   every frame from the moment the camera opens (no lines, no screen), so the gold bar (standing height) and the dance's calm level and
-   close mode come from the child as they stood during the intro. */
-const PRE_BODY = { bck: createBodyCheck(), calmE: createEnergy(), calmArm: createArmEnergy(), calm: [], upper: [], base: [], nose: [], sh: [], last: null, doneAt: null };
-function introFrame(f, t){
-  const A = (pose.S.h || 480) / (pose.S.w || 640), P = PRE_BODY, st = P.bck.feed(f, t, A); P.last = st;
+/* WHAT THE CAMERA SEES IN THE INTRO: the energy6 body check runs SILENTLY on every frame from the moment the camera opens (no lines, no
+   screen), so the gold bar gets the child's standing height (nose / shoulders / hips frames; no good frames = close mode, the bar under the
+   shoulders). 2026-12-13: the dance's calm level, base frames and close mode come from the camera check AFTER the intro (CHECK,
+   cameraCheck) - the intro's frames only if that check never ran. */
+const newBody = (tag) => ({ tag, bck: createBodyCheck(), calmE: createEnergy(), calmArm: createArmEnergy(), calm: [], upper: [], base: [], nose: [], sh: [], last: null, doneAt: null });
+const PRE_BODY = newBody('intro-body');   // silent, from the camera's first frame: the gold bar's standing height
+let CHECK = null;                         // 2026-12-13: the camera check AFTER the intro (cameraCheck): the dance's calm level, base frames, close mode
+function introFrame(f, t){ bodyFeed(PRE_BODY, f, t); if (CHECK) bodyFeed(CHECK, f, t); }
+function bodyFeed(P, f, t){
+  const A = (pose.S.h || 480) / (pose.S.w || 640), st = P.bck.feed(f, t, A); P.last = st;
   const e = f ? P.calmE.feed(f, t, A) : null; if (st.hint === 'hold' && e != null){ P.calm.push(e); if (P.calm.length > 120) P.calm.shift(); }
   const ea = f ? P.calmArm.feed(f, t, A) : null; if (st.seen.upper && ea != null && P.calmArm.n > 0){ P.upper.push(ea); if (P.upper.length > 90) P.upper.shift(); }
   /* the standing frames are the energy6 check's own: they stop at the moment the check is decided (pass = 1.5 s of the whole body
      held, or close mode at 15 s), so a child who starts to move or dance later does not lift the bar (energy6: frames of the check only) */
-  if (P.doneAt == null && (P.bck.S.pass || P.bck.S.closeMode)){ P.doneAt = t; log('intro-body', { pass: P.bck.S.pass, closeMode: P.bck.S.closeMode, base: P.base.length, nose: P.nose.length, sh: P.sh.length, msFromPlay: Math.round(performance.now() - TIMES.play) }); }
+  if (P.doneAt == null && (P.bck.S.pass || P.bck.S.closeMode)){ P.doneAt = t; log(P.tag, { pass: P.bck.S.pass, closeMode: P.bck.S.closeMode, base: P.base.length, nose: P.nose.length, sh: P.sh.length, msFromPlay: Math.round(performance.now() - TIMES.play) }); }
   if (P.doneAt != null && t - P.doneAt > 0.5) return;
   if (f && bodyOf(f, A)){ P.base.push(f); if (P.base.length > 40) P.base.shift(); }
   if (f && f.nose && f.nose[2] >= LOW.minConf){ P.nose.push(f); if (P.nose.length > 40) P.nose.shift(); }
@@ -1569,6 +1575,38 @@ function dropFrame(f){ if (!DROP || DROP.done || DROP.won) return; const t = per
     burst(120, n, [42, 30, 50, 300]); SFX.pop(); setTimeout(() => SFX.chime(), 90); const g = $('e7got'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
     const fl = $('e7flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); hint(null);
     log('drop-win', { msFromArm: Math.round(t - DROP.armedAt), nose: f.nose, ...DROP.beat.state() }); } }
+
+/* ── 2026-12-13 CAMERA CHECK AFTER THE INTRO (Refael: "the start is not so important; the camera check isn't needed before the intro,
+   it's needed for the game; move it after the intro"). After the gold bar and BEFORE "Ready?": the energy6 body check (createBodyCheck:
+   the whole body to the knees held 1.5 s = pass; close mode after 15 s with the upper body seen), shown as a hint on the child's camera
+   and said in HER LIVE VOICE (LEAD_GEN_E7 back / ready / readyclose, out of band). Her cheer is never cut: her first check line waits
+   until the cheer played out. The dance's calm level, base frames and close mode come from THIS check (runDance). Then her Ready
+   question (ready / readyclose) -> readyTurn -> 3-2-1. [CLI-FILL] a 2nd "step back" 8 s after the first; 30 s cap (nobody seen at all:
+   close mode, so the game always starts) - no spec gives them. */
+const CHECK_T = { nudgeGapMs: 8000, nudgesMax: 2, capMs: 30000, okShowMs: 600 };
+const CHECK_HINT = { none: '🙋 Step into the picture!', back: '⬅ Step back so I see your knees!', closer: '➡ Come a little closer!', hold: 'Hold still… ✨', ok: '✅ I see you!', close: '💪 We dance with our arms!' };
+async function cameraCheck(res){
+  screen('6-check'); leadStep('GO');                                         // the brain: a child's turn here gets no answer of its own
+  CHECK = newBody('check-body'); const t0 = performance.now(); let nudges = 0, lastNudge = 0, nudgeKey = null, lastHint = '';
+  log('check', { start: true, after: res, msFromPlay: Math.round(t0 - TIMES.play) });
+  const cheerOut = () => !E7.cheer || leadPlayedAt.has(E7.cheer.key) || performance.now() - E7.cheer.at > 12000;
+  for (;;){ const now = performance.now(), st = CHECK.last, S = CHECK.bck.S;
+    const h = S.pass ? 'ok' : S.closeMode ? 'close' : st ? (st.hint === 'hold' ? 'hold' : st.hint) : 'none';
+    const txt = h === 'hold' ? CHECK_HINT.hold + ' ' + Math.round((st?.holdP || 0) * 100) + '%' : CHECK_HINT[h] || '';
+    if (txt !== lastHint){ hint(txt); if (h !== 'hold' || !/^Hold/.test(lastHint)) log('check', { hint: h, ms: Math.round(now - t0) }); lastHint = txt; }
+    if ((S.pass || S.closeMode) && cheerOut() && !herV.on && (!nudgeKey || leadPlayedAt.has(nudgeKey) || now - lastNudge > 6000)) break;
+    if (now - t0 > CHECK_T.capMs){ S.closeMode = true; log('check', 'cap ' + CHECK_T.capMs / 1000 + ' s: close mode (nobody fully seen)'); leadBackup('camera check: 30 s cap, close mode'); continue; }
+    if (!S.pass && !S.closeMode && cheerOut() && !herV.on && !kid.pending && nudges < CHECK_T.nudgesMax && (st?.hint === 'back' || st?.hint === 'none' || st?.hint === 'closer')
+        && (!nudges || now - lastNudge > CHECK_T.nudgeGapMs) && (!nudgeKey || leadPlayedAt.has(nudgeKey))){
+      nudges++; lastNudge = now; nudgeKey = leadMake('back', { step: 'GO' }); log('check', { nudge: nudges, hint: st?.hint }); }
+    await sleep(60); }
+  const pass = CHECK.bck.S.pass;
+  log('check', { done: pass ? 'pass' : 'close mode', ms: Math.round(performance.now() - t0), nudges, calm: CHECK.calm.length, base: CHECK.base.length, msFromPlay: Math.round(performance.now() - TIMES.play) });
+  hint(pass ? CHECK_HINT.ok : CHECK_HINT.close); setTimeout(() => { if (E7.screen === '7-ready' || E7.screen === '6-check') hint(null); }, CHECK_T.okShowMs + 1200);
+  if (res === 'refused') return;                                             // a plain no: Freeze's "just watch me first", then the dance as before
+  leadStep('READY'); const key = leadMake(pass ? 'ready' : 'readyclose', { step: 'READY' });
+  E7.readyAsk = { key, at: performance.now() };
+}
 
 /* ── READY? (energy6 screen 7, fixed for Refael's play energy6-20261213-060328: one answer per turn, "Ready" heard as "Rabbi" = yes).
    Her line that ends the gold bar IS the question ("... ready for our big fast dance?", asked in GO). From the moment it is asked:
@@ -1648,11 +1686,12 @@ async function leadIn(){
 }
 async function runDance(){
   const A = () => (pose.S.h || 480) / (pose.S.w || 640);
-  closeMode = closeModeNow();
+  closeMode = CHECK ? !CHECK.bck.S.pass : closeModeNow();
   G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode, effortBy: 'seen' }), moves: createMoves(closeMode), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
     card: 0, cardShown: -1, lastSongT: null, wasPaused: false, fireUntil: 0, ended: false, moments: [], want: {} };
   game = G; ended = false;
-  const cal = G.score.setCalm(PRE_BODY.calm.length >= 3 ? PRE_BODY.calm : closeMode ? PRE_BODY.upper : []); G.moves.setBase(PRE_BODY.base, A());
+  const B = CHECK || PRE_BODY;                                                // 2026-12-13: the camera check's frames (the intro's only if the check never ran)
+  const cal = G.score.setCalm(B.calm.length >= 3 ? B.calm : closeMode ? B.upper : []); G.moves.setBase(B.base, A());
   log('dance-start', { closeMode, calm: cal, full: G.score.S.full, reply: kin.turns });
   await leadIn(); screen('9-dance'); document.body.classList.add('dancing');
   return new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
@@ -1882,6 +1921,7 @@ async function begin(){
     greetAsked = false;
     if (!await waitVoiceStart(GREET_WAIT_MS, tAsk)) return refuse([TXT.noGreet]);
     log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
+    if (!TIMES.speak){ TIMES.speak = performance.now(); log('play-to-speak', { s: +((TIMES.speak - TIMES.play) / 1000).toFixed(1) }); }   // 2026-12-13: Play -> her first sound (no camera check before her)
     const tG = performance.now(); let dropped = false;
     while (!leadPlayedAt.has(LEAD_L.greet) && performance.now() - tG < 6000){ if (pictureStopped()){ dropped = true; break; } await sleep(100); }
     if (!dropped || leadS.regreets >= 1) break;
@@ -1894,7 +1934,8 @@ async function begin(){
   log('nova-shown', JSON.stringify({ wideLive: wide.state.live, wideFrames: wide.state.frames, voice: bridgeState().voice, speaking: true }));
   screen('3-hello');
   /* NAME -> CHAT -> GO LOW (Freeze's LEAD intro with the gold bar) -> her cheer + "ready for our big fast dance?" */
-  await leadIntro(tAsk);
+  const barRes = await leadIntro(tAsk);
+  await cameraCheck(barRes);                  // 2026-12-13: the camera check AFTER the intro, before Ready
   await readyTurn();
   await runDance();
   await runEnding();
