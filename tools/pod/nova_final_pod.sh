@@ -205,6 +205,9 @@ cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5;
 #   (= the Ditto body file, web encode), the SoulX face still, the studio plate (media/energy5), the shimmer fixed lines + hums (lead-baked)
 cp $R/beta/energy6.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy6 /workspace/media/energy5; cp $R/media/energy6/* /workspace/media/energy6/ 2>/dev/null
 cp $R/media/energy5/*.jpg /workspace/media/energy5/ 2>/dev/null; cp -r $R/audio/energy6 /workspace/audio/energy6 2>/dev/null
+# 2026-12-13 Nova Energy Dance v7 (served at /beta/energy7; docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md): the Freeze v4 page + GO LOW + the
+#   Energy Dance; it reads freeze4-flags.js (the same build flags) and the dance video + its pose track (copied with media/ above)
+cp $R/beta/energy7.html $P/beta/ 2>/dev/null
 stage "deployed $?"
 # NOVA-AUDIT page flags for this build (the repo copy has them all off)
 [ "$NF_AUDIT" = 1 ] && echo "window.__F4_FLAGS = { shoulder: ${NF_SHOULDER:-true}, fpsprobe: true, pipfresh: true };   // written by nova_final_pod.sh (NOVA-AUDIT build)" > $P/beta/freeze4-flags.js
@@ -416,6 +419,21 @@ if [ "${NF_PROOF_PAGE:-}" = energy6 ]; then
   cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -4 >> $OUT/STAGES
   [ -n "$NFB" ] && nfb_save
   stage "e6: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
+fi
+# ENERGY DANCE v7 PROOF (2026-12-13, NF_PROOF_PAGE=energy7): tools/pod/e7_proof.py plays /beta/energy7 and /beta/freeze4 with her live brain,
+#   lips and face under real-world conditions (cafe noise -15 dB under the voice, a throttled network, typed turns) - E7_SCEN picks them.
+if [ "${NF_PROOF_PAGE:-}" = energy7 ]; then
+  curl -s -m 40 https://api.openai.com/v1/audio/speech -H "Authorization: Bearer $OPENAI_API_KEY" -H "Content-Type: application/json" \
+    -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
+  ffmpeg -loglevel error -y -i $R/tools/pod/assets/cafe_bed.mp3 -ac 1 -ar 48000 /root/cafe.wav 2>/dev/null
+  export OUT E7_SCEN=${E7_SCEN:-1,2,3,4,5}; stage "e7: start (scenarios $E7_SCEN) (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) cafe $(stat -c%s /root/cafe.wav 2>/dev/null) bytes; vad ${NOVA_VAD_THR:-0.35} loud ${NOVA_ROOM_VAD_LOUD:-0.5})"
+  cd $R/tools/pod && timeout ${NF_E7_TIMEOUT:-2100} $PY -u e7_proof.py > $OUT/e7-proof.log 2>&1; stage "e7: exit $? | $(tail -1 $OUT/e7-proof.log | cut -c1-400)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/e7_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/e7_ditto_end.json
+  stage "e7: face $(python3 -c "import json;d=json.load(open('$OUT/e7_face_end.json'));print({k:d.get(k) for k in ('underruns','voice_holes','voice_holes_midline','wide_chunks_late','pip_chunks_late','pub_late_frames','pub_max_lag_ms')})" 2>&1 | cut -c1-300)"
+  cp $OUT/rtlk.log $OUT/rtlk_copy.log 2>/dev/null; grep -a "SLOG" $OUT/rtlk.log | tail -6 >> $OUT/STAGES
+  [ -n "$NFB" ] && nfb_save
+  stage "e7: done"; stage "DONE"; touch $OUT/DONE; sleep infinity
 fi
 # ENERGY DANCE v5 PROOF (2026-12-07, NF_PROOF_PAGE=energy5): as energy4, the page /beta/energy5 (tools/pod/e5_proof.py). The child also talks
 #   while it tries the squat (kid_chat "Yes! I love dancing.") - she must not answer it (v4 error 4).

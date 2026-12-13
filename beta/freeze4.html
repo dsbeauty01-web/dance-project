@@ -148,6 +148,13 @@ body.f-split[data-gate] #novaCurtain{background:radial-gradient(circle at 50% 40
 /* THE FROZEN SCREEN: in a hold nothing else on the screen moves (her funny-hold wobble on the PiP is the one planned exception) */
 body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-play-state:paused!important;transition:none!important}
 #end{left:50%}   /* NOVA-FINAL: the medal screen covers the child's half only — her WIDE ending is said in her room */
+/* 2026-12-13 NO FLICKER (shared/live-steady.js; Refael: a real girl in a cafe saw her picture FLICKER): when her live picture is bad
+   (low frame rate or frozen) her LOCAL clip of the same room is crossfaded in (300 ms) - her live voice keeps playing - and the live
+   picture comes back once it has been steady for 3 s. In the game the same watch fades her small face tile out instead. */
+#novaWide{transition:scale .3s ease-out,filter .3s ease-out,opacity .3s ease-in-out}
+#novaPane[data-stage=wide][data-steady=fallback] #novaWide{opacity:0}
+#novaPane[data-stage=wide][data-steady=fallback] #nova{visibility:visible}
+.nova-pip.steady-off{opacity:0;transition:opacity .3s ease-in-out}
 @media (max-aspect-ratio: 1/1){
   #end{left:0;top:50vh}
   #stage{flex-direction:column}
@@ -188,6 +195,8 @@ import { createMusic, FREEZE_TIMELINE } from '../shared/music-engine.js';
 import { gameWindow, sayBy } from '../shared/nova-bridge.js';
 import { createFrostWindow } from '../shared/frost-window.js';
 import { pickSession, sessionWords } from '../shared/nova-session.js';
+import { mountKidInput } from '../shared/kid-input.js';                   // 2026-12-13: type / tap-and-talk / the yes button, every game
+import { createSteady } from '../shared/live-steady.js';                   // 2026-12-13: no flicker on a weak network
 
 const $ = id => document.getElementById(id);
 const lang = getLang(); applyLang(lang);
@@ -223,7 +232,7 @@ $('title').textContent = TXT.title; $('howto').textContent = TXT.howto; $('back'
 $('back').onclick = () => location.href = 'index.html' + location.search;
 
 /* ── the run log: everything the proof harness (and a curious founder) reads back — window.freeze4Log ── */
-const LOG = window.freeze4Log = []; const T0 = performance.now(); window.freeze4T0 = T0;
+const LOG = window.freeze4Log = window.novaLog = []; const T0 = performance.now(); window.freeze4T0 = T0;
 /* NOVA-GO4 flag `hear`: the same lines also go to the brain (pod NOVA_HEAR=1 prints them as [PAGE] in rtlk.log), so what a
    real player's browser did - permission, microphone level, what was heard - can be read back after a live session. */
 const F_HEAR = Q.get('hear') === '1' || (Q.get('hear') !== '0' && !!(window.__F4_FLAGS || {}).hear);
@@ -932,7 +941,7 @@ async function askPermissions(hear = false){
   const md = navigator.mediaDevices, out = { cam: false, mic: false, streams: [], err: {} };
   if (!md?.getUserMedia){ out.err.all = 'no mediaDevices'; return out; }
   /* flag `hear`: this stream's microphone is the one the game keeps, so it is asked for with the bridge's own settings */
-  const audio = hear ? { echoCancellation: true, noiseSuppression: true, autoGainControl: true } : true;
+  const audio = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };   // 2026-12-13: noise suppression always on (was: only with the flag hear)
   try { out.streams.push(await md.getUserMedia({ video: { facingMode: 'user' }, audio })); out.cam = out.mic = true; return out; }
   catch (e){ out.err.both = e?.name || String(e); }
   try { out.streams.push(await md.getUserMedia({ video: { facingMode: 'user' } })); out.cam = true; } catch (e){ out.err.cam = e?.name || String(e); }
@@ -1677,6 +1686,21 @@ async function begin(){
   game.start(performance.now() / 1000);
   setInterval(() => { if (!ended){ const mt = songT(); game.tick(performance.now() / 1000, mt); if (game.timeline && mt != null) director(mt); } }, 100);     // the game always ends, frames or not
 }
+/* ── 2026-12-13 JOB 2 + 3 (shared/live-steady.js, shared/kid-input.js) ──
+   NO FLICKER: her live wide body is watched from her reveal on; bad video = her local clip of the same room (the game's idle clip, framed
+   like the wide body with the match-cut numbers) crossfaded in while her voice goes on; back after 3 s steady. Every switch is logged.
+   KID INPUT: "🎤 Tap and talk", "⌨️ Type" and the yes chip on the child's camera in the intro and the ending (hidden in the game: it
+   never takes the keyboard there). A typed turn is the child's turn exactly as if spoken (pod kid-type). */
+const steadyWide = createSteady({ video: TALKV, log, active: () => dual && !INTROFACE && leadS.shown && $('novaPane').dataset.stage === 'wide',
+  onSwitch: (m) => { const p = $('novaPane'), v = $('nova');
+    if (m === 'fallback'){ if (novaCur !== NOVA.idle) novaPlay(NOVA.idle); try { const k = cutMatrix(); v.style.transition = 'none'; v.style.transformOrigin = '0 0'; v.style.transform = k.m; v.style.clipPath = k.zin; } catch (_){ } p.dataset.steady = 'fallback'; }
+    else { p.dataset.steady = 'live'; setTimeout(() => { if (p.dataset.steady === 'live' && p.dataset.stage === 'wide'){ v.style.transform = ''; v.style.clipPath = ''; } }, 350); } } });
+const steadyPip = createSteady({ video: pip.video, log: (k, d) => log(k + '-face', d), active: () => leadS.shown && $('novaPane').dataset.stage === 'game' && pip.root?.dataset.show === '1',
+  onSwitch: m => pip.root?.classList.toggle('steady-off', m === 'fallback') });
+window.freeze4Steady = { wide: steadyWide, pip: steadyPip };
+const kin = mountKidInput({ root: $('camPane'), log, step: () => leadS.step || (game ? (ended ? 'END' : 'GAME') : '') });
+kin.enable(false); kin.watchYesNo(true); window.freeze4Kin = kin;
+setInterval(() => { const want = leadS.shown && !(game && !ended); if (want !== kin.state.on) kin.enable(want); }, 300);
 $('go').textContent = '▶ ' + L.start; $('go').onclick = begin;
 if (Q.get('autostart') === '1') begin();
 </script>

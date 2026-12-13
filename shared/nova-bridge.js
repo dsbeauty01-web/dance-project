@@ -223,6 +223,14 @@ export function leadGen(kind, { kill = false, step = '', id = null } = {}) { sen
 export function leadBaked(key, { kill = false, step = '' } = {}) { send({ type: 'lead-baked', key, kill, step }); }
 export function leadNote({ fact, ttl_ms = 5000, cls = 'background', say = false } = {}) {
   if (fact) send({ type: 'lead-note', fact, t: Date.now(), ttl_ms, cls, say }); }
+/* 2026-12-13 (Refael: "add text input to all games"; a real girl in a cafe was not heard) - shared/kid-input.js uses these:
+   kidType(text)  — what the child TYPED is the child's turn, exactly as if spoken (pod/rt_lk.py kid-type: the same you_text ->
+                    'nova:kid', the same lead verdict path). -> false when the brain is not connected (the page says so).
+   tapTalk(on)    — "Tap and talk": while on, every microphone buffer goes to the brain whatever the echo / speaking gates say,
+                    and the brain keeps that slice; on release it becomes a turn if the voice detector made none (pod tap-talk). */
+let tapOpen = false;
+export function kidType(text) { const t = String(text || '').trim(); if (!t || !(ws && ws.readyState === 1)) return false; send({ type: 'kid-type', text: t.slice(0, 200) }); return true; }
+export function tapTalk(on) { tapOpen = !!on; micFifo.length = 0; send({ type: 'tap-talk', on: !!on }); return !!(ws && ws.readyState === 1); }
 export function novaFact(move) { if (move) send({ type: 'nova-fact', move }); }   // a REAL detection (truth gate) - pod/rt_lk.py nova-fact
 
 // [NOVA-GO5 2026-11-24] the approved live intro (pod/rt_lk.py NOVA_V2V_INTRO=1, page flag `v2vintro`):
@@ -373,6 +381,7 @@ function connectWS(intro) {
     if (m.type === 'nova_done') { herAudio.ended(); window.dispatchEvent(new CustomEvent('nova:said', { detail: m.text || '' })); return; }
     if (m.type === 'you_text') {
       const txt = (m.text || '').toLowerCase();
+      if (m.src) window.dispatchEvent(new CustomEvent('nova:kid-src', { detail: { src: m.src, text: m.text || '' } }));   // 2026-12-13: a typed / tap turn (before nova:kid)
       window.dispatchEvent(new CustomEvent('nova:kid', { detail: m.text || '' }));
       // consent = a validated kid affirmation at the name/ready beat (EN + HE singles)
       if (/\b(yes|yeah|yep|ready|ok(ay)?|sure|let'?s go)\b/.test(txt) || /(כן|מוכן|מוכנה|אוקיי|סבבה|יאללה)/.test(txt))
@@ -394,7 +403,8 @@ function connectWS(intro) {
     if (m.type === 'status') { if (m.speaking === true) micGated = true; else if (m.speaking === false) micGated = false;
       if (m.hearing === true) window.dispatchEvent(new Event('nova:hearing'));
       // NOVA-LIVE2: the child just stopped talking (the brain's voice detector), with how long he talked, in seconds
-      if (typeof m.kid_stopped === 'number') window.dispatchEvent(new CustomEvent('nova:kid-stopped', { detail: m.kid_stopped })); }
+      if (typeof m.kid_stopped === 'number') window.dispatchEvent(new CustomEvent('nova:kid-stopped', { detail: m.kid_stopped }));
+      if (typeof m.kid_peak_db === 'number') window.dispatchEvent(new CustomEvent('nova:kid-level', { detail: { peakDb: m.kid_peak_db, voiceS: m.kid_stopped } })); }
   };
 }
 
@@ -442,6 +452,7 @@ async function startMic(given) {
       }
       barge.wasHer = her;
     }
+    if (tapOpen) { mic.sent++; send({ type: 'audio', data: enc() }); return; }       // 2026-12-13 Tap and talk: the child has the floor
     if (performance.now() < localHoldUntil) { mic.heldEcho++; micFifo.length = 0; return; }   // NOVA-GO5 react: her local hum
     const look = echoGuard && micMeter;              // NOVA-GO4 echoLook
     if (look) { const now = performance.now(); if (herLoudNow()) herLoudAt = now;

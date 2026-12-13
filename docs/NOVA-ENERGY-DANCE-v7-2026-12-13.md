@@ -1,0 +1,35 @@
+# Nova Energy Dance v7 + real-world hearing/picture + text input (2026-12-13)
+
+Approved by Refael ("do all", "add text input to all games"). Branch `nova-lead-fast`.
+
+## Job 1 - beta/energy7.html = the Freeze intro, kept simple
+- The page IS `beta/freeze4.html` (same LEAD intro, Ditto wide body in her room, split screen, READY REVEAL, ladders, NF_LIVE2 path,
+  `freeze4-flags.js`). Only changes: brain `?intro=page-energy7` (pod/rt_lk.py `LEAD_CORE_E7` / `LEAD_STEP_E7` / `LEAD_GEN_E7` = the energy4
+  gold-bar text + the fact "you two dance a big, FAST dance together", said in her own words where Freeze brings the light); the shoulder
+  light becomes GO LOW (`beta/lib/low-beat.js`, 0.2 s nose under the bar, close mode = shoulders, 8 s "Lower, lower!" + bar up, 16 s on);
+  her own cheer with the name + "ready for our big fast dance?" (GEN win / pass); Ready = her ONE answer (yes, any clear word that is
+  not a no - "Rabbi" included -, the READY button, or 5 s quiet); 3-2-1; the energy6 dance (bar, FIRE, cards, SoulX moments in Freeze's
+  face tile, goodbye, result) inside Freeze's panels. Freeze's own game code is not on the page.
+- No energy6 body-check screen: the energy6 body check runs silently on every frame from the camera's first frame (bar height, calm
+  level, close mode). The Play -> dance clock no longer pays 15-20 s for it.
+- Fixes for Refael's play energy6-20261213-060328: no page name line (Freeze: her own answer), no fixed "Let's go" after her own answer,
+  no baked lines at all (the only written lines are Freeze's greet / reask / again / noname / refuse + energy6's "Lower, lower!", all in
+  her live voice), reply time = kid-stopped (or a typed / tap turn) -> her first sound on the page, one line per turn (shared/kid-input.js).
+
+## Job 2 - steady in the real world (energy7 + freeze4)
+- `shared/live-steady.js`: her live wide picture under 10 new pictures a second, or none for 450 ms = her local idle clip of the same
+  room (framed with the match-cut numbers) crossfades in (300 ms), her voice goes on; back after 3 s at >= 14 a second. In the game the
+  same watch fades her SoulX tile. Every switch = a `steady` log line. [CLI-FILL] all numbers (cited in the file).
+- Hearing: noise suppression always on (freeze4 askPermissions); server VAD threshold `NOVA_VAD_THR` (default 0.35 = every earlier
+  build; the e7 pods run 0.28, loud room `NOVA_ROOM_VAD_LOUD` 0.42 with the ROOM GATE); the turn's raw mic peak in every `kid_stopped`
+  (page `kid-level` line); "🎤 Tap and talk" (pod `tap-talk`: the slice is transcribed if the voice detector made no turn of it); the
+  READY button at Ready and a "👍 Yes!" chip under any yes/no question of hers; "You: <what she heard>" (freeze4's line).
+
+## Job 3 - text input in every game (freeze4, energy7, energy6)
+- `shared/kid-input.js` "⌨️ Type" under the camera -> `kidType` -> pod `kid-type` -> the same `you_text` / `nova:kid` and the same lead
+  verdict path as a spoken turn; never a turn before her greeting; hidden (and blurred) in the dance; every typed turn logged (`typed`).
+
+## Proof
+- Offline: `python3 test/energy7_brain_test.py`, `node test/kid_input_test.mjs`, `node test/low_beat_test.mjs`, pages load headless with
+  0 errors. Pod: `tools/pod/e7_proof.py` (E7_SCEN 1 normal, 2 cafe -15 dB + tap-and-talk, 3 weak network 1.5 Mbps/150 ms/2 % + a 6 s dip,
+  4 typed, 5 freeze4 typed + cafe). Results: see the section below (filled after the pod run).

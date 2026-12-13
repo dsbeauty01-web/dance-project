@@ -98,6 +98,8 @@ def kill_pod(why):
             files += ['e5-proof.log', 'e5-proof.mp4', 'e5-proof-page.json', 'face.log', 'boot.log', 'kid_ready.wav', 'kid_name.wav', 'kid_chat.wav', 'speed_ditto.json', 'rtlk_copy.log', 'e5_face_end.json', 'e5_finish.json', 'face/face_published_e5proof.mp4'] + sorted(set(re.findall(r'(e5-proof-[0-9a-z-]+\.png|face_live\d+\.json|finish_live\d+\.json)', idx))) + ['face/' + f for f in sorted(set(re.findall(r'(face_published_live\d+\.mp4)', get(f'https://{pid}-8099.proxy.runpod.net/face/', 20))))]
         if os.environ.get('NF_PROOF_PAGE') == 'lip6':   # ENERGY DANCE v6 STEP 1 (2026-12-12): the Ditto lip + speed test of the studio body
             files += ['lip6.log', 'lip6_offline.json', 'lip6_face_end.json', 'lip6_ditto_end.json', 'lip6_finish.json', 'speed_ditto.json', 'ditto_burst.json', 'face.log', 'boot.log', 'ditto/ditto_server.log', 'ditto_up.log'] + sorted(set(re.findall(r'(lip6-[0-9a-zA-Z_-]+\.mp4)', idx)))
+        if os.environ.get('NF_PROOF_PAGE') == 'energy7':   # ENERGY DANCE v7 (2026-12-13): the QA runs, the brain + face logs
+            files += ['e7-proof.log', 'e7_face_end.json', 'e7_ditto_end.json', 'face.log', 'boot.log', 'rtlk_copy.log', 'speed_ditto.json', 'kid_name.wav', 'kid_chat.wav', 'kid_ready.wav'] + sorted(set(re.findall(r'(e7-qa-[0-9a-z-]+\.(?:png|mp4|json))', idx)))
         if os.environ.get('NF_PROOF_PAGE') == 'energy6':   # ENERGY DANCE v6 (2026-12-12): the proof, the brain + face logs, the face server's own recordings
             files += ['e6-proof.log', 'e6-proof.mp4', 'e6-proof-page.json', 'e6_face_end.json', 'e6_ditto_end.json', 'e6_finish.json', 'face.log', 'boot.log', 'rtlk_copy.log', 'speed_ditto.json', 'kid_name.wav', 'kid_chat.wav', 'kid_ready.wav', 'pub-wide_published_e6proof.mp4', 'pub-face_published_e6proof.mp4'] + sorted(set(re.findall(r'(e6-proof-[0-9a-z-]+\.png|e6-qa-[0-9a-z-]+\.(?:png|mp4|json))', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
@@ -185,6 +187,30 @@ def one_machine():
         st = stages(); m = re.search(r"e6: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e6 proof: no exit line")
         machine_row("e6 proof " + ("done" if "e6: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v6-2026-12-12.md")
         kill_pod("E6 PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
+    if os.environ.get("NF_PROOF_PAGE") == "energy7":                            # ENERGY DANCE v7 (2026-12-13): the pod's Chrome plays /beta/energy7 + /beta/freeze4
+        seen = False                                                            # under cafe noise / a weak network / typed turns; no link, ever
+        while time.time() - POD["t0"] < CAP * 60:
+            st = stages()
+            if "e7: start" in st and not seen: seen = True; say("E7 PROOF started", f"after {(time.time() - POD['t0']) / 60:.1f} min", (re.findall(r"speed: [^\n]*", st) or [""])[-1][:200])
+            m7 = re.search(r"speed: (\{[^\n]*\})", st)                           # the speed gate (the slow-host reject), as energy6
+            if m7 and not POD.get("e7speed"):
+                POD["e7speed"] = True
+                try: sp = json.loads(m7.group(1).replace("'", '"'))
+                except Exception: sp = {}
+                line7 = f"p95 {sp.get('wide_render_ms_p95')} ms, late {sp.get('wide_chunks_late')}/{sp.get('wide_chunks')}, underruns {sp.get('underruns')}"; say("speed gate:", line7)
+                if (sp.get("wide_render_ms_p95") or 0) > LIM_P95 or (sp.get("wide_chunks_late") or 0) > LIM_LATE or (sp.get("underruns") or 0) > LIM_UNDER:
+                    machine_row("SLOW, thrown away", line7); kill_pod("SLOW HOST -- e7 proof void, another machine"); POD.pop("e7speed", None); return 5
+            if "e7: done" in st or "FAILED: Ditto not ready" in st: break
+            if not seen and time.time() - POD["t0"] > 20 * 60: machine_row("never ready (20 min)", "-"); kill_pod("FAILED before the e7 proof (20 min)"); return 3
+            if int(time.time() - POD["t0"]) % 300 < 15:
+                try:
+                    bal, _ = C.balance()
+                    if bal is not None and float(bal) < MINBAL: kill_pod(f"E7 PROOF STOPPED: balance {float(bal):.2f} under the cap {MINBAL:.2f}"); return 0
+                except Exception: pass
+            time.sleep(15)
+        st = stages(); m = re.search(r"e7: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e7 proof: no exit line")
+        machine_row("e7 proof " + ("done" if "e7: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md")
+        kill_pod("E7 PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
     if os.environ.get("NF_PROOF_PAGE") == "lip6":                               # ENERGY DANCE v6 STEP 1 (2026-12-12): no browser, no link - wait, pull, close
         seen = False
         while time.time() - POD["t0"] < CAP * 60:

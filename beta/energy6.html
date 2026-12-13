@@ -284,6 +284,7 @@ import { standingBar, closeBar, createLowBeat, LOW } from './lib/low-beat.js';
 import { catchName } from './lib/name-catch.js';
 import { createLights } from '../shared/nova-lights.js';
 import { sessionLog } from '../shared/session-log.js';
+import { mountKidInput } from '../shared/kid-input.js';   // 2026-12-13: Type / Tap and talk under the camera (every game)
 import { attachNova, primeAudio, bridgeState, routeVoice, setLead, leadHello, leadStep, leadSay, leadAnswer, leadDrop, leadGen, leadBaked, novaFact, holdMicFor, pageLog, onHerAudio, micState, herCurtain, releaseMicHold, sayBy } from '../shared/nova-bridge.js';
 
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), BASE = '../';
@@ -975,6 +976,12 @@ $('retry').onclick = () => location.reload();
 $('home1').onclick = $('home2').onclick = () => quit();
 $('again').onclick = () => location.reload();
 window.__e2.audioState = audioState; window.__e2.layout = () => ({ nova: $('novaPanel').getBoundingClientRect().toJSON(), kid: $('kidPanel').getBoundingClientRect().toJSON(), W: innerWidth, H: innerHeight });
+/* 2026-12-13 KID INPUT (shared/kid-input.js, Refael: "add text input to all games"): "Tap and talk" + "Type" on the child's camera in the talk
+   phases (hidden in the dance - it never takes the keyboard there). A typed turn = the child's turn exactly as if spoken (pod kid-type ->
+   'nova:kid'); offline (?live=0) it goes straight to 'nova:kid'. Its reply-time lines are logged next to this page's own. */
+const kin = mountKidInput({ root: $('kidPanel'), log, step: () => leadS.step || window.__e2.screen, offline: !LIVE, timeTurns: false });   // this page keeps its own reply-time line
+kin.enable(false); window.__e2.kin = kin;
+setInterval(() => { const want = TALKING_PHASE && !DANCE_SCREENS.test(window.__e2.screen) && window.__e2.screen !== '11-result'; if (want !== kin.state.on) kin.enable(want); }, 300);
 screen('1-start'); herState(null);
 preload().then(() => { if (Q.get('autoplay') === '1' && READY && $('ok').checked) play(); });
 </script>

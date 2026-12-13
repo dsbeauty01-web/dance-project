@@ -312,6 +312,12 @@ ROOM_SHORT_S = float(os.environ.get("NOVA_ROOM_SHORT_S", "0.4"))
 #   2026-08-28) predates the live mic gain (2026-09-15, quiet rooms measured 8-16 % of full scale), so a moderate raise is
 #   tried, only when the floor says the room is loud. [CLI-FILL] the value: chosen on the rig cafe, QUESTION for a real cafe.
 ROOM_VAD_LOUD = float(os.environ.get("NOVA_ROOM_VAD_LOUD", "0.5"))
+# 2026-12-13 SMALL VOICES (Refael: a real girl in a cafe was NOT heard): the server VAD threshold for a quiet room. Default 0.35 = every
+#   earlier build (VOICE-DEAF FIX 2026-08-28). NOVA_VAD_THR lowers it for a child's small voice (energy7 / freeze4 pods: 0.28); in a LOUD
+#   room ROOM_VAD_LOUD still applies (with the ROOM GATE below, which passes only pieces 10 dB over the room). The level of every turn
+#   is logged ([MIC-LEVEL] + the page's kid-level line). [CLI-FILL] 0.28: one step under 0.35; QUESTION for a real cafe.
+VAD_THR = float(os.environ.get("NOVA_VAD_THR", "0.35"))
+TAP_WAIT_S = float(os.environ.get("NOVA_TAP_WAIT_S", "1.6"))   # [CLI-FILL] the voice detector's own turn for the same words lands 0.5-1.5 s after the release (0.4 s silence + transcript)
 # 2026-12-03 ROOM GATE (job 3; part of the loud-room mode, NOVA_ROOM_GATE=0 = off). Rig cafe, 7 runs before this (2026-11-30
 #   and 2026-12-03): the game was reached in 1; the babble kept the voice detector open for 12-45 s, his name sat inside one
 #   endless "turn" and came back as "I live in the city of New York". Measured on the rig's cafe bed in the microphone's own
@@ -729,11 +735,54 @@ def lead_e6_win(name):
     if not name: return LEAD_GEN_E6_WIN_NONAME
     return ("[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to five happy words "
             "and use their name spelled exactly '%s' (say it as written, no other name) - like 'YESSS! So low, %s!'. ONE short line, no question." % (name, name))
+# ENERGY DANCE v7 (2026-12-13, beta/energy7.html; Refael: "the Freeze intro and live experience; the only difference from Freeze is:
+# instead of the light on the shoulder she says we're gonna dance, a big fast dance, and instead of the shoulder light we go low").
+# = the energy4 text (the Freeze v4 LEAD intro with the gold bar instead of the shoulder light, asserted in _e4) + ONE fact: after the
+# gold bar she and the child dance a big, FAST dance together - she says so herself, in her own words, where Freeze shows the light.
+# Freeze v4 (intro=freeze4) never reads these. Test: test/energy7_brain_test.py.
+LEAD_E7_FACT = ("\nTHE BIG FAST DANCE (a fact you know): right after the gold bar, you and the child dance a big, FAST dance together - "
+    "the Energy Dance. When you bring in the gold bar, say it first, in your own fresh words: you two are going to dance a big, "
+    "FAST dance together - and first: go low, under the gold bar! One short line, one breath.\n")
+LEAD_CORE_E7 = LEAD_CORE_E4.replace(
+    "child: A lion. -> Nova: Roar! Ha! Hey, see the gold bar? Go low, under it!",
+    "child: A lion. -> Nova: Roar! Ha! We're gonna dance a big, FAST dance! First, go low, under the gold bar!").replace(
+    "child: Pizza. -> Nova: Mmm, pizza! Ooh, a gold bar! Can you get under it?",
+    "child: Pizza. -> Nova: Mmm, pizza! Hey, a big fast dance is coming! First, duck under the gold bar!") + LEAD_E7_FACT
+assert "big, FAST dance!" in LEAD_CORE_E7 and "shoulder" not in LEAD_CORE_E7.lower()
+LEAD_STEP_E7 = dict(LEAD_STEP_E4)
+LEAD_STEP_E7["CHAT"] = LEAD_STEP_E4["CHAT"].replace(
+    "and then show them — a gold bar is shining on their screen, can they go low, under it?",
+    "and then: you two are going to dance a big, FAST dance together - and first, a gold bar is shining on their screen: can they "
+    "go low, under it?")
+assert "FAST dance" in LEAD_STEP_E7["CHAT"], "energy7 prompt: the CHAT text of energy4 changed"
+LEAD_STEP_E7["READY"] = ("\nNOW: [stage note] you just asked the child if they are ready for the big fast dance - it starts right after "
+    "your answer. When they answer: ONE short line, five words at most: a tiny happy reaction to THEIR word, then 'let's go!'. "
+    "Examples: child: Yes! -> Nova: Yesss! Let's go! | child: Ready! -> Nova: Woo! Let's go! | child: No. -> Nova: Aww, okay! "
+    "Just wiggle with me! | child: Can you hear me? -> Nova: Every word! Let's go! No question, no rules, no name.")
+LEAD_GEN_E7 = {
+    "light": "[stage note] A gold bar is shining across the child's screen now, a little below their head. Talk TO the child: you two "
+             "are going to dance a big, FAST dance together - and first, go low, under the gold bar! One short line in your own words "
+             "('you', never 'they'), then wait.",
+    "selfanswer": "[stage note] The child did not answer your question. Answer it yourself in a few happy words, then talk TO the child: "
+                  "a big, FAST dance is coming - first, go low under the gold bar on their screen! One short line, no new question.",
+    "steer": "[stage note] The child has told you a lot. Talk TO the child: react to the last thing they said in a few words, then: a "
+             "big, FAST dance is coming - first, go low under the gold bar on their screen! One short line.",
+    "win": "[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to four happy words, "
+           "with their name if you heard it (exactly as you heard it), then ask if they are ready for the big fast dance - like 'Whoa, "
+           "Mia, so low! Ready for our big fast dance?'. ONE short line in one breath. Never a pet name, no time or number.",
+    "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and ask if "
+            "they are ready for the big fast dance - like 'Okay! Ready for our big fast dance?'. ONE short line.",
+    "go": "[stage note] The child just tapped READY (or is ready). ONE happy line, four words at most, that ends with 'let's go!' - "
+          "like 'Yesss! Let's go!'. No question, no name.",
+}
+assert not any("shoulder" in v.lower() for v in LEAD_GEN_E7.values())
 def lead_gen_text(kind, variant=""):
+    if variant == "energy7": return LEAD_GEN_E7.get(kind)
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant=""):
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
+    if variant == "energy7": return LEAD_CORE_E7 + LEAD_STEP_E7.get(step, LEAD_STEP_E7["NAME"])
     if variant == "energy4": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"])
     if variant == "energy5": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES
     if variant == "energy6": return (LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES + LEAD_V6_RULES
@@ -1067,7 +1116,7 @@ def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v
                       # speech_started): 0.55 never triggered over background noise. 0.35 =
                       # sensitive enough for a noisy room; INPUT-LOCK word-validation still
                       # discards anything that transcribes to garbage, so noise cannot speak.
-                      "turn_detection": {"type": "server_vad", "threshold": 0.35,
+                      "turn_detection": {"type": "server_vad", "threshold": VAD_THR,
                                          # 600ms: 500 (cert value) split "Hi Nova! … my name is Shuki"
                                          # at the pause; 800 delayed turn-end enough to gate the name
                                          # behind Nova's re-invite (he-17). 600 threads both.
@@ -1435,6 +1484,7 @@ async def relay(request):
     # runs the ONE validation path. The lock is not weakened: both racers funnel into the
     # same checks and the same one-shot; a per-utterance guard makes the loser a no-op.
     kidbuf = bytearray()          # pcm16@24k mirror of exactly what the mic sent OAI
+    tap = {"on": False, "start": 0, "t": 0.0, "turns0": 0}   # 2026-12-13 Tap and talk (shared/kid-input.js)
     UTT_PREROLL = 14400           # 300ms pre-VAD audio included in each slice
     utt = {"n": 0, "start": 0, "handled": set()}
     spec = {"n": None, "t": 0.0}  # NOVA-LIVE2 (a): the utterance whose answer was asked for early, held until validated
@@ -1536,9 +1586,9 @@ async def relay(request):
             v2v = {"greeted": False, "await_name": False}
             if _v2v: print("[V2V-INTRO] on: the intro runs on PROMPT (greet + name, live chat); the page arms the light", flush=True)
             # NOVA-LEAD: Freeze v4, English (the Hebrew step lines are not written yet - docs/NOVA-LEAD-2026-11-26.md section 3)
-            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4", "page-energy5", "page-energy6") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
+            _lead = LEAD and _intro in ("freeze4", "page-energy", "page-energy4", "page-energy5", "page-energy6", "page-energy7") and not _hebrew   # page-energy: beta/energy-own.html (2026-12-06)
             lead["on"] = _lead
-            lead["variant"] = {"page-energy4": "energy4", "page-energy5": "energy5", "page-energy6": "energy6"}.get(_intro, "")   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
+            lead["variant"] = {"page-energy4": "energy4", "page-energy5": "energy5", "page-energy6": "energy6", "page-energy7": "energy7"}.get(_intro, "")   # 2026-12-13 Energy v7: the Freeze intro + the big fast dance + the gold bar (LEAD_CORE_E7)   # 2026-12-07 Energy Dance v4: the level-drop intro (LEAD_CORE_E4)
             def lead_intro(): return _lead and not sgate["on"] and not sgate.get("ever")
             # START RIGHT (Refael's plays 2026-11-27: a noise before the greeting was answered "Ooh, Lily! I love that name" /
             # "Ooh, Mia"): nothing from the microphone is a turn until the page's GREET line has been sent; a sound that began
@@ -2062,7 +2112,7 @@ async def relay(request):
             async def lead_kill_answer(why):
                 """Her own answer to the child's turn (held or being made) is replaced by a written step line: never heard."""
                 owe_drop("the page took the turn: " + why)
-                if lead.get("variant") in ("energy4", "energy5", "energy6"):
+                if lead.get("variant") in ("energy4", "energy5", "energy6", "energy7"):
                     # Energy Dance v4 pod run cnkof0ostihs8w (2026-12-07): the child's full turn ("Yes, I am ready.") was accepted while her
                     # baked "Yesss!" played; its answer waited in speak_q ("queued (busy)") and was said in the 3-2-1 ("Awesome, let's do
                     # this together!"). The page took the turn: a queued answer to the child goes too. (energy4 only - Freeze v4 unchanged)
@@ -2213,6 +2263,63 @@ async def relay(request):
                 tr("lead.line_played", step or "?", src, int((time.time() - t_) * 1000))
                 try: await ws_client.send_json({"type": "lead_played", "text": line, "step": step, "src": src})
                 except Exception: pass
+            async def kid_typed(text, src="typed"):
+                """2026-12-13: a typed (or tap-and-talk) child turn = the child's turn, exactly as a validated transcript."""
+                text = " ".join((text or "").split())[:200]
+                if not text: return
+                async def _drop(why):
+                    print("[%s] dropped (%s): %s" % (src.upper(), why, text[:40]), flush=True)
+                    try: await ws_client.send_json({"type": "you_drop", "why": why + " (" + src + ")", "text": text[:80]})
+                    except Exception: pass
+                if is_garble(text): return await _drop("garble")
+                if _lead and not lead["greeted"] and not sgate.get("ever"): return await _drop("before her greeting")
+                inlock["valid_turns"] += 1; turn["kid_ts"] = time.time(); turn["retried"] = False; kidinput["ts"] = time.time()
+                await ask_lock_clear(src)
+                if YES_RE.search(text): consent["yes_ts"] = time.time(); print("[CONSENT] real yes (%s)" % src, flush=True)
+                try: open("/workspace/convo.log", "a", encoding="utf-8").write(time.strftime("%H:%M:%S ") + "KID:  " + text + "   [" + src + "]\n")
+                except Exception: pass
+                print("[%s] kid turn: %s" % (src.upper(), text[:60]), flush=True); tr("kid." + src)
+                await ws_client.send_json({"type": "you_text", "text": text, "src": src})
+                await remember(text, role="user")
+                if lead_intro():
+                    lead["verdict"] = None; lead["ev"].clear()
+                    await boundary_open("tap", pump=False)
+                    asyncio.create_task(lead_after_turn(utt["n"], text, False))
+                elif sgate["on"]:
+                    print("[%s] game phase: context only" % src.upper(), flush=True)
+                else:
+                    await boundary_open("tap", pump=False); await speak_now(bare=True, origin="kid")
+            async def tap_finish(seg, turns0):
+                """Tap and talk released: the voice detector's own turn wins; else the slice is transcribed (boosted) here."""
+                await asyncio.sleep(TAP_WAIT_S)
+                if inlock["valid_turns"] > turns0:
+                    print("[TAP] the voice detector already made a turn of it - nothing more", flush=True); return
+                if len(seg) < 24000 * 2 * 0.3:
+                    try: await ws_client.send_json({"type": "you_drop", "why": "tap: under 0.3 s of sound", "text": ""})
+                    except Exception: pass
+                    return
+                try:
+                    import array as _array, io as _io
+                    _pcm = _array.array("h"); _pcm.frombytes(seg[:len(seg) // 2 * 2]); _peak = max((abs(v) for v in _pcm), default=0)
+                    if 0 < _peak < 22000:
+                        _g = min(8.0, 22000.0 / _peak)
+                        for _i in range(len(_pcm)): _pcm[_i] = max(-32768, min(32767, int(_pcm[_i] * _g)))
+                    bio = _io.BytesIO()
+                    with wave.open(bio, "wb") as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(_pcm.tobytes())
+                    f = aiohttp.FormData(); f.add_field("file", bio.getvalue(), filename="tap.wav", content_type="audio/wav")
+                    f.add_field("model", "gpt-4o-transcribe"); f.add_field("language", "he" if _hebrew else "en")
+                    async with aiohttp.ClientSession() as _s:
+                        async with _s.post("https://api.openai.com/v1/audio/transcriptions", headers={"Authorization": "Bearer " + KEY},
+                                           data=f, timeout=aiohttp.ClientTimeout(total=8)) as r:
+                            txt = ((await r.json()).get("text") or "").strip() if r.status == 200 else ""
+                    print("[TAP] transcribed (peak %d): %s" % (_peak, txt[:60]), flush=True)
+                except Exception as _e:
+                    txt = ""; print("[TAP] transcription failed:", str(_e)[:80], flush=True)
+                if inlock["valid_turns"] > turns0: return
+                if txt: await kid_typed(txt, "tap")
+                else:
+                    try: await ws_client.send_json({"type": "you_drop", "why": "tap: no words heard", "text": ""})
+                    except Exception: pass
             async def lead_after_turn(n, ktxt, held):
                 """The child's validated turn in an intro step: the PAGE decides (it owns the name catch and the steps)."""
                 try: await asyncio.wait_for(lead["ev"].wait(), LEAD_VERDICT_S)
@@ -2780,6 +2887,22 @@ async def relay(request):
                             time.strftime("%H:%M:%S ")+"KID:  "+m["text"]+"   [typed]\n")
                         except Exception: pass
                         print("[TYPED] kid text:", m["text"][:60], flush=True)
+                    elif t == "kid-type":
+                        # 2026-12-13 TEXT INPUT (Refael: "add text input to all games"; shared/kid-input.js): what the child TYPES is the
+                        # child's turn, exactly as if spoken - the same you_text to the page, and under the lead intro the same verdict path
+                        # (the page decides: her own answer / a step line / nothing). Never a turn before her greeting (START RIGHT).
+                        asyncio.create_task(kid_typed(str(m.get("text") or ""), "typed"))
+                    elif t == "tap-talk":
+                        # 2026-12-13 "Tap and talk" (shared/kid-input.js): the child holds the big button while talking. The microphone is
+                        # forced open on the page; here the audio between press and release is kept. If the voice detector made no
+                        # turn of it (a small voice in a loud room), the slice is transcribed and becomes the child's turn (kid_typed).
+                        if m.get("on"):
+                            tap.update(on=True, start=len(kidbuf), t=time.time(), turns0=inlock["valid_turns"])
+                            print("[TAP] the child is holding Tap and talk", flush=True)
+                        elif tap.get("on"):
+                            tap["on"] = False; _seg = bytes(kidbuf[tap["start"]:])
+                            print("[TAP] released after %.1f s (%.1f s of mic)" % (time.time() - tap["t"], len(_seg) / 48000.0), flush=True)
+                            asyncio.create_task(tap_finish(_seg, tap["turns0"]))
                     elif t == "v2v-greet":
                         # NOVA-GO5 (b): the page reveals her and asks for the approved greeting; said IN the conversation
                         if _v2v and not v2v["greeted"]:
@@ -3868,8 +3991,11 @@ async def relay(request):
                         print("[RACE] armed utt", utt["n"], "bytes", len(_ua), flush=True)
                         utt["stop_t"] = time.time(); utt["dur"] = len(_ua) / 48000.0
                         if LIVE2:                                        # NOVA-LIVE2 (b): smart listening sounds on the page
+                            try: _pk = __import__("audioop").max(_ua, 2) if len(_ua) > 1 else 0   # 2026-12-13: the turn's raw mic peak (small voices), logged on the page
+                            except Exception: _pk = 0
                             try: await ws_client.send_json({"type": "status", "kid_stopped": round(max(0.0,   # VOICE seconds: minus pre-roll + VAD tail
-                                    len(_ua) / 48000.0 - UTT_PREROLL / 48000.0 - (0.45 if LIVE2 else 0.6)), 2)})   # (skill nova-smart-reactions)
+                                    len(_ua) / 48000.0 - UTT_PREROLL / 48000.0 - (0.45 if LIVE2 else 0.6)), 2),   # (skill nova-smart-reactions)
+                                    "kid_peak_db": round(20 * math.log10(max(_pk, 1) / 32768.0), 1)})
                             except Exception: pass
                         if len(_ua) > 4800:      # >100ms of real audio
                             _t = asyncio.create_task(rest_transcribe(_ua, utt["n"]))
@@ -4507,6 +4633,14 @@ async def beta_energy4_page(request):
         return web.Response(status=503, text="beta energy4 page not deployed")
     return web.Response(text=html, content_type="text/html", headers={"Cache-Control": "no-store"})
 
+async def beta_energy7_page(request):
+    # 2026-12-13 NOVA ENERGY DANCE v7 (beta/energy7.html): the Freeze v4 intro and live experience (?intro=page-energy7), the gold bar
+    # instead of the shoulder light, then the Energy Dance. Needs NOVA_LEAD. docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md
+    try:
+        with open("/workspace/pages/beta/energy7.html", encoding="utf-8") as f:
+            return web.Response(text=f.read(), content_type="text/html", headers={"Cache-Control": "no-store"})
+    except FileNotFoundError:
+        return web.Response(status=503, text="beta energy7 page not deployed")
 async def beta_energy6_page(request):
     # 2026-12-12 NOVA ENERGY DANCE v6 "on Ditto" (beta/energy6.html, plan /home/claude/work/nova-ditto-plan.html): one purple studio,
     # Ditto lips on her chest-up studio body for every talk, SoulX face moments in the dance, ?intro=page-energy6. Needs NOVA_LEAD.
@@ -4725,6 +4859,7 @@ app.router.add_get("/beta/energy-own", beta_energy_own_page)
 app.router.add_get("/beta/energy4", beta_energy4_page)
 app.router.add_get("/beta/energy5", beta_energy5_page)
 app.router.add_get("/beta/energy6", beta_energy6_page)
+app.router.add_get("/beta/energy7", beta_energy7_page)
 app.router.add_get("/beta/play.css", beta_play_css)
 app.router.add_get(r"/beta/{name:[A-Za-z0-9_.-]+\.js}", beta_novasays_lib)
 app.router.add_get("/avatar_check", avatar_check)
