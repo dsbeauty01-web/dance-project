@@ -32,6 +32,28 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         "5": dict(tag="freeze", page="freeze4", q=F4Q, say=["chat"], cafe=True, type={"name": "My name is Shuki"}, stop_after_game_s=25)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
+# 2026-12-13 (fix 6, pod 347hbacwsjde0j run 3 NOT RUN: the throttle hit the 17 MB preload, Play was clicked on a not-ready page). Two more
+# holes found while fixing it: (1) CDP network emulation shapes the page's HTTP + WebSocket only - her live picture and voice come over
+# WebRTC (LiveKit) and are NOT shaped by it, so the picture fallback could never be tested that way; (2) the throttle stayed on if the run
+# crashed. Now: the page loads and preloads at full speed (Play enabled = preload done, never the red banner), THEN the weak network goes on
+# at two levels - CDP (HTTP/WS: the brain socket, the mic upload) and, when the pod container allows it (NET_ADMIN), tc netem on the pod's
+# default interface (the same 1.5 Mbps / 150 ms / 2 % and the 6 s dip at 0.3 Mbps / 400 ms / 20 %). Egress shaping on the pod = her video
+# leaves the pod at 1.5 Mbps (the agent publishes it from this pod) - the child's weak downlink as Chrome sees it. It also slows the pod's
+# own OpenAI socket (harder than a real child's wifi - say so when reading the result). Without NET_ADMIN the run says so in its VERDICT
+# ("WebRTC not shaped") and does not demand a picture fallback. Always cleared in a finally.
+NETEM_BASE, NETEM_DIP = "delay 150ms loss 2% rate 1500kbit", "delay 400ms loss 20% rate 300kbit"
+
+
+def netem(spec):
+    """tc netem on the default interface; spec None = clear. -> (ok, message)."""
+    try:
+        dev = subprocess.run(["sh", "-c", "ip route show default | awk '{print $5; exit}'"], capture_output=True, text=True, timeout=5).stdout.strip() or "eth0"
+        cmd = ["tc", "qdisc", "del", "dev", dev, "root"] if spec is None else ["tc", "qdisc", "replace", "dev", dev, "root", "netem"] + spec.split()
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+        ok = r.returncode == 0 or (spec is None and "No such file" in (r.stderr or "") + (r.stdout or ""))
+        return ok, f"{dev}: {' '.join(cmd[3:]) if spec else 'cleared'}" + ("" if ok else f" FAILED ({(r.stderr or '').strip()[:120]})")
+    except Exception as e:
+        return False, f"tc not usable: {type(e).__name__} {str(e)[:80]}"
 
 # the mock child's microphone: a voice line plays into the page's microphone (and the recording); the cafe bed loops under it
 KIDMIC = r"""
@@ -80,9 +102,13 @@ def run(p, n, sc, kid):
     pg.goto(url); t0 = time.time()
     pg.wait_for_function("() => (document.getElementById('go') && !document.getElementById('go').disabled && /Play|▶/.test(document.getElementById('go').textContent)) || !document.getElementById('banner').classList.contains('hidden')", timeout=240000)
     print(f"[{n} {sc['tag']}] ready after", round(time.time() - t0, 1), "s", flush=True)
-    if sc.get("net"):                                                    # the cafe network hits the LIVE game (the page itself is loaded)
+    shaped = None
+    if sc.get("net"):                                                    # the weak network hits the LIVE game only (the page is loaded AND preloaded)
+        if not pg.evaluate("() => { const g = document.getElementById('go'); return !!g && !g.disabled && /Play|▶/.test(g.textContent); }"):
+            raise RuntimeError("weak-network run: the page is not ready (red banner or preload not done) - not throttling a broken page")
         cdp = ctx.new_cdp_session(pg); cdp.send("Network.enable"); cdp.send("Network.emulateNetworkConditions", NET_BASE)
-        print(f"[{n} {sc['tag']}] network throttled: {NET_BASE}", flush=True)
+        shaped, msg = netem(NETEM_BASE)
+        print(f"[{n} {sc['tag']}] network throttled AFTER the preload: CDP (HTTP/WS) {NET_BASE} | WebRTC (tc netem) {msg}", flush=True)
     if sc.get("cafe") and kid.get("cafe"):
         pg.evaluate("([b, g]) => window.__kidCafe(b, g)", [kid["cafe"], kid["cafe_gain"]]); print(f"[{n} {sc['tag']}] cafe bed on, gain {kid['cafe_gain']:.3f}", flush=True)
     rec = F.recorder_start(os.path.join(OUT, f"e7-qa-{n}.mp4")); time.sleep(1.0)
@@ -132,9 +158,9 @@ def run(p, n, sc, kid):
             elif "ready" in sc["say"]: said["ready"] = sayk("ready")
             else: said["ready"] = None
         if cdp and "dip" not in done and has("lead", "greeting played"):
-            done["dip"] = time.time(); cdp.send("Network.emulateNetworkConditions", NET_DIP); print(f"[{n}] network DIP on", flush=True)
+            done["dip"] = time.time(); cdp.send("Network.emulateNetworkConditions", NET_DIP); print(f"[{n}] network DIP on" + (" | " + netem(NETEM_DIP)[1] if shaped else ""), flush=True)
         if cdp and done.get("dip") and "dipoff" not in done and time.time() - done["dip"] > 6:
-            done["dipoff"] = 1; cdp.send("Network.emulateNetworkConditions", NET_BASE); print(f"[{n}] network DIP off (back to the throttled base)", flush=True)
+            done["dipoff"] = 1; cdp.send("Network.emulateNetworkConditions", NET_BASE); print(f"[{n}] network DIP off (back to the throttled base)" + (" | " + netem(NETEM_BASE)[1] if shaped else ""), flush=True)
         if sc.get("stop_after_game_s") and has("music", "song started"):
             if "gs" not in done: done["gs"] = time.time()
             elif time.time() - done["gs"] > sc["stop_after_game_s"]: break
@@ -142,6 +168,10 @@ def run(p, n, sc, kid):
         if any(e["kind"] in ("refused", "FATAL") for e in L): F.shot(pg, f"e7-qa-{n}-refused.png"); break
         time.sleep(0.25)
     time.sleep(3)
+    if sc.get("net"):                                                    # the weak network ends with the game (the next scenario starts clean)
+        try: cdp.send("Network.emulateNetworkConditions", dict(NET_BASE, latency=0, downloadThroughput=-1, uploadThroughput=-1, packetLoss=0))
+        except Exception: pass
+        if shaped: print(f"[{n}] network restored | {netem(None)[1]}", flush=True)
     data = pg.evaluate("() => ({ log: window.novaLog, sid: window.__sessionLog?.sid, drop: window.__e7?.drop || null, mic: window.__kidMic })")
     F.recorder_stop(rec); pg.goto("about:blank"); time.sleep(2); ctx.close()
     with open(os.path.join(OUT, f"e7-qa-{n}-page.json"), "w") as fh: json.dump({**data, "said": said, "done": {k: 1 for k in done}, "console": con[-300:]}, fh)
@@ -158,9 +188,10 @@ def run(p, n, sc, kid):
            "errors": errs[:5], "result": (kk("result") or [{"detail": "{}"}])[-1]["detail"] if kk("result") else None, "mean_db": mean, "sid": data.get("sid"), "said": said}
     heard_name = any("shuki" in str(e["detail"]).lower() for e in kk("you-text"))
     ok = not kk("refused") and not errs and heard_name and (bool(kk("result")) if page == "energy7" else has("music", "song started"))
-    if sc.get("net"): ok = ok and bool(kk("steady"))                    # the weak network must have made her picture fall back (and it is logged)
+    if sc.get("net") and shaped: ok = ok and bool(kk("steady"))         # her picture was really shaped: it must have fallen back (and it is logged)
+    if sc.get("net") and not shaped: print(f"[{n} {sc['tag']}] NOTE: WebRTC not shaped (no tc/NET_ADMIN on this pod) - only HTTP/WS were weak; no picture fallback demanded", flush=True)
     print(f"[{n} {sc['tag']}] CHECKS", json.dumps(chk, default=str)[:6000], flush=True)
-    print(f"VERDICT {n} {sc['tag']} {'PASS' if ok else 'FAIL'}: name heard {heard_name} | screens {[e['detail'] for e in kk('screen')]} | sid {data.get('sid')}", flush=True)
+    print(f"VERDICT {n} {sc['tag']} {'PASS' if ok else 'FAIL'}: name heard {heard_name}{(' | WebRTC shaped ' + str(bool(shaped))) if sc.get('net') else ''} | screens {[e['detail'] for e in kk('screen')]} | sid {data.get('sid')}", flush=True)
     return ok
 
 
@@ -177,6 +208,8 @@ def main():
         for n in [x.strip() for x in os.environ.get("E7_SCEN", "1,2,3,4,5").split(",") if x.strip() in SCEN]:
             try: res[n] = run(p, n, SCEN[n], kid)
             except Exception as e: print(f"[{n}] FAILED {type(e).__name__}: {str(e)[:300]}", flush=True); res[n] = False
+            finally:
+                if SCEN[n].get("net"): print(f"[{n}] netem cleanup: {netem(None)[1]}", flush=True)   # never leave the pod throttled
     print("VERDICT", "PASS" if res and all(res.values()) else "FAIL", ": QA", json.dumps(res), flush=True)
     return 0 if res and all(res.values()) else 1
 

@@ -432,6 +432,9 @@ if [ "${NF_PROOF_PAGE:-}" = energy7 ]; then
     -d '{"model":"gpt-4o-mini-tts","voice":"ash","input":"Yes! I am ready!","response_format":"wav"}' -o /root/kid_raw_ready.wav 2>/dev/null
   ffmpeg -loglevel error -y -i /root/kid_raw_ready.wav -ac 1 -ar 48000 /root/kid_ready.wav 2>/dev/null
   ffmpeg -loglevel error -y -i $R/tools/pod/assets/cafe_bed.mp3 -ac 1 -ar 48000 /root/cafe.wav 2>/dev/null
+  # 2026-12-13 fix 6: scenario 3 (weak network) shapes her WebRTC too with tc netem when the container allows it (e7_proof.py netem)
+  case ",${E7_SCEN:-1,2,3,4,5}," in *,3,*) command -v tc >/dev/null || timeout 120 apt-get install -y -qq iproute2 >/dev/null 2>&1
+    stage "e7: tc $(command -v tc || echo missing) | netem probe: $(tc qdisc replace dev $(ip route show default | awk '{print $5; exit}') root netem delay 1ms 2>&1 && tc qdisc del dev $(ip route show default | awk '{print $5; exit}') root 2>&1 && echo allowed)";; esac
   export OUT E7_SCEN=${E7_SCEN:-1,2,3,4,5}; stage "e7: start (scenarios $E7_SCEN) (kid lines name $(stat -c%s /root/kid_name.wav 2>/dev/null) chat $(stat -c%s /root/kid_chat.wav 2>/dev/null) ready $(stat -c%s /root/kid_ready.wav 2>/dev/null) cafe $(stat -c%s /root/cafe.wav 2>/dev/null) bytes; vad ${NOVA_VAD_THR:-0.35} loud ${NOVA_ROOM_VAD_LOUD:-0.5})"
   cd $R/tools/pod && timeout ${NF_E7_TIMEOUT:-2100} $PY -u e7_proof.py > $OUT/e7-proof.log 2>&1; stage "e7: exit $? | $(tail -1 $OUT/e7-proof.log | cut -c1-400)"
   curl -s -m5 http://127.0.0.1:8010/ > $OUT/e7_face_end.json; curl -s -m5 http://127.0.0.1:8031/health > $OUT/e7_ditto_end.json
