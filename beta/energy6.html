@@ -478,7 +478,7 @@ async function attachLive(micStream){
 }
 /* her picture in a talking phase: the live body when it flows; if it stops, her idle body + an amber line (never a silent swap) */
 let TALKING_PHASE = false;
-setInterval(() => { if (!TALKING_PHASE || !LIVE || PAUSED) return; const live = wideLive();
+setInterval(() => { if (!TALKING_PHASE || !LIVE || PAUSED || performance.now() < (window.__e2.wideGraceUntil || 0)) return; const live = wideLive();   // QA 6: 2.5 s grace after a resume (the live track restarts)
   if (live && $('novaPanel').dataset.show !== 'wide'){ novaShow('wide', 'live picture flows'); $('wideNote').classList.remove('on'); }
   if (!live && $('novaPanel').dataset.show === 'wide' && performance.now() - (wideTimes[wideTimes.length - 1] || 0) > 1500){ novaShow('idle', 'live picture stopped'); $('wideNote').classList.add('on'); log('wide-lost', { fps: wideFps() }); } }, 200);
 function talkPhase(on){ TALKING_PHASE = on; if (on && (!LIVE || wideLive())) novaShow(LIVE ? 'wide' : 'idle', 'talking phase'); }
@@ -917,6 +917,7 @@ function pause(why){ if (PAUSED || !PAUSABLE.includes(window.__e2.screen)) retur
   if (LIVE){ herCurtain(true); holdMicFor(24 * 3600 * 1000); } AC.suspend(); log('pause', { why, screen: window.__e2.screen, her: herV.on ? 'voice muted mid-line' : 'quiet' }); }
 async function resume(how = 'tap'){ if (!PAUSED) return; PAUSED = false; $('pauseOv').classList.remove('on'); try { await AC.resume(); } catch {}
   if (G) G.lastSongT = null; for (const v of PAUSE_PLAYING) v.play().catch(e => log('audio-fail', { why: 'resume ' + (e?.name || e) }));
+  window.__e2.wideGraceUntil = performance.now() + 2500;
   if (LIVE){ herCurtain(false); if (!DANCE_SCREENS.test(window.__e2.screen)) releaseMicHold(); }
   log('resume', { how, ctx: AC.state }); if (AC.state !== 'running'){ PAUSED = true; $('pauseOv').classList.add('on'); log('resume-needs-tap'); } }
 function quit(){ log('quit', window.__e2.screen); SL.end('quit'); location.href = location.pathname + location.search.replace(/([?&])autoplay=1&?/, '$1'); }

@@ -90,3 +90,18 @@ Recording: ~/Downloads/nova-energy6-1212-fix-pod-run.mp4.
   Name: the 2nd ear gave no transcript for "My name is Shuki." in 0.52 s -> not confirmed -> no name anywhere (no "Shooky", no early
   answer). In-game Ditto take: corr 0.69, 0 open frames, core silence 1.06, jitter 1.80, pause jitter 3.15 (body). Session
   20261213-024803-yxzb9m (208 lines, ended). Recording ~/Downloads/nova-energy6-1213-fixher-pod-run.mp4.
+
+## QA with 6 mock children (2026-12-13)
+Pod cg7a82nn8l1na4 (p95 139 ms; 3 slower hosts rejected by the speed gate first), E6_SCEN=1-6 + offline harness (+ phone 390x844).
+| # | child | live | offline |
+|---|---|---|---|
+| 1 | happy (name, under the bar, yes) | PASS: "Shuki" confirmed by both ears, used all game, 4 face moments | PASS |
+| 2 | silent | PASS: re-ask at 6 s, quiet wait, "Hi! I'm so happy you're here!", Ready goes on after 5 s | PASS |
+| 3 | never goes low | PASS: "Lower, lower!" + bar up at 8 s, "Woo! Let's dance!" at 16 s, 1+ star | PASS |
+| 4 | too close | PASS: close mode, bar under the shoulders, "Duck under it!", arm dance | PASS |
+| 5 | "No" then READY | PASS: her kind answer, button kept 12 s, button = go | PASS (after the fix) |
+| 6 | tab hidden x2 + 5 s out of frame | PASS: pause/resume x2, "There you are!", 3 stars | PASS |
+| 7 | phone 390x844 | - | PASS |
+Fixed: name check waits for the 2nd ear (2.2 s max); "no / not ready" keeps the READY button 12 s; 0.4 s amber flash after a resume
+-> 2.5 s grace (offline only, not re-run on a pod). Live reply times: NAME 3.0-3.7 s, READY 1.9-2.6 s (median 2.8 s).
+Recordings ~/Downloads/nova-e6-qa-1..6.mp4 (sound), nova-e6-qa-7-phone-offline-nosound.mp4; sheet /home/claude/work/e6/qa_sheet.jpg.
