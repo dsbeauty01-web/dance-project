@@ -24,6 +24,7 @@ KIDS = {k: os.environ.get("KID_WAV_" + k.upper(), f"/root/kid_{k}.wav") for k in
 CAFE = os.environ.get("CAFE_WAV", "/root/cafe.wav")
 CAFE_UNDER_DB = float(os.environ.get("E7_CAFE_UNDER_DB", "15"))        # the brief: "a cafe ambience track at about -15 dB under the voice"
 E7Q = "rec=0&backend=wasm&replay=dance-kid-mirrored&sync=1"
+if os.environ.get("E7_EXTRA_Q"): E7Q += "&" + os.environ["E7_EXTRA_Q"]   # 2026-12-13 v8: e.g. introface=0 for the Ditto soft-calm body test
 F4Q = "rec=0&replay=own-right-up,frozen-body,dance-hype,still-sway&checked=1&facewait=40&lang=en"
 SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "ready"]),
         "2": dict(tag="cafe", page="energy7", q=E7Q, say=["name", "chat", "ready"], cafe=True, tapready=True),
