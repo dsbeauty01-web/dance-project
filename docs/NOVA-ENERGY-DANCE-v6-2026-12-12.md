@@ -78,3 +78,15 @@ Pod runs: bla1v910s5ny3o (EPYC 7352 host, Ditto p50 8.7 s per chunk - void; the 
 wkol8wmn4z51ze (same slow host class, speed p95 183 ms at boot but 728 underruns in the game): VERDICT PASS, but reply 4.7-10 s and her
 own early answer "Hi Shooky, I love that name!" leaked before the written name line - host load; run 2 (Ryzen 7950X) had 1.7-2.7 s.
 Recording: ~/Downloads/nova-energy6-1212-fix-pod-run.mp4.
+
+## "Fix her" round (2026-12-13)
+- Talk body: the same Ditto body zoomed out to 72 % of the panel on the studio plate, one shared floor gradient (no box seam). Face on
+  screen 201 -> 154 px at 1536x770, 282 -> 216 px at 1920x1080 (= 20 % of the panel; lipcheck FIX band 150-200, gold_gate pre PASS).
+  No waist-up studio VIDEO exists and there is no fal key in host.env: option (b) would be a frozen still.
+- Name: in GREET / NAME the brain never answers the child's turn by itself (lead_e6_hold: waits up to 4 s for the page, else drops it);
+  her cheer and prompt use the confirmed spelling or no name (lead_e6_win). test/name_sound_test.py ALL PASS.
+- Pod tidf5vstyieyp3 (Ryzen 7950X, speed gate p95 <= 120 ms: 65 ms, 9 min, ~$0.13): VERDICT PASS, 11 screens, wide-lost 0, 13 underruns,
+  0 voice holes. Reply: NAME 3.34 s, READY 1.49 s. SoulX moments 4 (first 24.1 s, FIRE 44.1 s, fast 70.3 s, last 145.1 s), 0 over a card.
+  Name: the 2nd ear gave no transcript for "My name is Shuki." in 0.52 s -> not confirmed -> no name anywhere (no "Shooky", no early
+  answer). In-game Ditto take: corr 0.69, 0 open frames, core silence 1.06, jitter 1.80, pause jitter 3.15 (body). Session
+  20261213-024803-yxzb9m (208 lines, ended). Recording ~/Downloads/nova-energy6-1213-fixher-pod-run.mp4.
