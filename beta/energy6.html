@@ -42,13 +42,19 @@ button{font-family:var(--disp);cursor:pointer;border:0}
    Face on screen = 532 px x panel height / 1920 (lipcheck: 455 px at 1536x770 cover; 213 px at this contain framing; >= 200 law). */
 #plate{position:absolute;top:0;left:50%;height:100%;width:auto;max-width:none;translate:-50% 0;pointer-events:none}
 #novaPanel::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;box-shadow:inset 0 0 8vmin rgba(22,10,51,.55)}
-/* v6 fix 2 (Refael via coordinator 2026-12-12: "the close-up is too big"): pulled back to 94 % of the panel height, studio above and
-   around her. 94 % is the floor of the Ditto law face >= 200 px at 1536x770: face = 532 px x 0.94 x 770 / 1920 = 200.5 px (= 26 % of the
-   panel height; it was 213 px / 27.7 % at 100 %). A real waist-up needs a new Ditto body (the waist-up still nova_halfbody.jpg = 165 px). */
-#novaPanel video.body{position:absolute;bottom:0;left:50%;height:94%;width:auto;max-width:none;translate:-50% 0;opacity:0;transform-origin:50% 30%;
+/* fix 2b: one floor for plate AND body - the same dark studio floor gradient lies over both at the bottom, so the zoomed-out body's own
+   lighter wall never shows as a box against the plate's floor */
+#floor{position:absolute;left:0;right:0;bottom:0;height:42%;z-index:2;pointer-events:none;background:linear-gradient(180deg,rgba(58,26,120,0) 0%,rgba(58,26,120,.55) 45%,rgba(40,16,90,.9) 100%)}
+#novaPanel[data-show=dance] #floor{opacity:0}
+/* v6 fix 2b (Refael "fix her", coordinator 2026-12-12: face about 18-22 % of the panel height, studio around her, face >= 150 px):
+   the same Ditto body zoomed out to 72 % of the panel height on the studio plate (never a blurred copy). Face on screen = 532 px x 0.72 x
+   panel height / 1920 = 154 px at 1536x770 (20 %), 216 px at 1920x1080 (20 %) - lipcheck FIX band (150-200), gold_gate pre PASS.
+   (Was 100 %: 214 / 300 px = 27.7 %; then 94 %: 201 / 282 px.) No waist-up Ditto VIDEO exists in the studio (the waist-up still would
+   be a frozen body; no fal key in host.env for a bake). */
+#novaPanel video.body{position:absolute;bottom:0;left:50%;height:72%;width:auto;max-width:none;translate:-50% 0;opacity:0;transform-origin:50% 30%;
   transition:opacity var(--xf) ease-in-out,scale .3s ease-out,filter .4s;
-  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 6%);-webkit-mask-composite:source-in;
-  mask-image:linear-gradient(90deg,transparent 0,#000 8%,#000 92%,transparent 100%),linear-gradient(180deg,transparent 0,#000 6%);mask-composite:intersect}
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 16%,#000 84%,transparent 100%),linear-gradient(180deg,transparent 0,#000 9%);-webkit-mask-composite:source-in;
+  mask-image:linear-gradient(90deg,transparent 0,#000 16%,#000 84%,transparent 100%),linear-gradient(180deg,transparent 0,#000 9%);mask-composite:intersect}
 #nova{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 50%;opacity:0;transition:opacity var(--xf) ease-in-out,scale .5s cubic-bezier(.3,0,.2,1),filter .4s}
 #novaPanel[data-show=idle] #novaIdle, #novaPanel[data-show=wide] #novaWide, #novaPanel[data-show=dance] #nova{opacity:1}
 /* listening: she leans in (skill nova-smart-reactions: scale 1.045, a little brighter) */
@@ -223,7 +229,7 @@ body.fire #fireWord{display:flex} body.fire #fireWord span{animation:popWord 2.6
     <video id="novaIdle" class="body" playsinline muted loop></video>
     <video id="novaWide" class="body" playsinline muted autoplay></video>
     <video id="nova" playsinline poster="../media/energy2-poster.jpg"></video>
-    <div id="dim"></div>
+    <div id="floor"></div><div id="dim"></div>
     <div id="face"><video id="faceV" playsinline muted autoplay></video></div><div id="faceCap"></div>
     <div id="card"></div><div id="count"></div>
     <div id="meter"><div id="meterClip"><div id="meterFill"></div></div><div id="meterLbl">ENERGY</div><div id="meterFlame">🔥</div></div>

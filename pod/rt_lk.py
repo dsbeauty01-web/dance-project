@@ -718,6 +718,16 @@ LEAD_V6_RULES = (
     "question back after the name; keep every own answer to one short line.\n")
 LEAD_GEN_E6_WIN_NONAME = ("[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to four "
     "happy words WITHOUT any name (the name was not heard clearly) - like 'YESSS! So low!' or 'Whoa! Under it!'. ONE short line, no question.")
+LEAD_E6_NAME_WAIT_S = float(os.environ.get("NOVA_LEAD_E6_NAME_WAIT_S", "4.0"))   # [CLI-FILL] the page's verdict on a slow host came 0.6-3 s late
+def lead_e6_hold(variant, step, want=None):
+    """Energy v6: in GREET / NAME the brain never answers the child's turn by itself (test/name_sound_test.py)."""
+    st = (want[0] if want else None) or step
+    return variant == "energy6" and st in ("GREET", "NAME")
+def lead_e6_win(name):
+    """Energy v6: her cheer after the gold bar - the CONFIRMED spelling, word for word, or no name at all."""
+    if not name: return LEAD_GEN_E6_WIN_NONAME
+    return ("[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to five happy words "
+            "and use their name spelled exactly '%s' (say it as written, no other name) - like 'YESSS! So low, %s!'. ONE short line, no question." % (name, name))
 def lead_gen_text(kind, variant=""):
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant=""):
@@ -725,7 +735,9 @@ def lead_instructions(step, name=None, ear=False, variant=""):
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
     if variant == "energy4": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"])
     if variant == "energy5": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES
-    if variant == "energy6": return LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES + LEAD_V6_RULES
+    if variant == "energy6": return (LEAD_CORE_E4 + LEAD_STEP_E4.get(step, LEAD_STEP_E4["NAME"]) + LEAD_V5_RULES + LEAD_V6_RULES
+                                     + ("The child's name is '%s' - if you say it, say exactly that.\n" % name if name and not ear else
+                                        "Do not say the child's name.\n" if ear else ""))
     return LEAD_CORE + LEAD_STEP.get(step, LEAD_STEP["NAME"])
 BARGE_GUARD_S = float(os.environ.get("NOVA_BARGE_GUARD_S", "0.3"))
 TCACHE = {}        # (voice, model, text) -> pcm16 24 kHz bytes; lives for the whole process (all sessions)
@@ -2089,6 +2101,8 @@ async def relay(request):
                             for src_, tx_ in lead["tx"][n_].items():
                                 w_ = lead_name_match(name, [tx_]); c_ = (lead.get("txc", {}).get(n_, {}).get(src_) or [None])[0]
                                 if w_ and c_ is not None and (_bc is None or c_ > _bc): _best, _bc = w_[:1].upper() + w_[1:].lower(), c_
+                        lead["name_ok"] = _best                                  # every later line of hers uses this spelling
+                        if lead["variant"] == "energy6": lead["want"] = ((lead["want"] or (lead["step"], None))[0], _best)   # her prompt carries it
                         if _best != name:
                             print("[LEAD] name spelled as the clearer ear wrote it: %s -> %s (conf %.2f)" % (name, _best, _bc), flush=True)
                             spoken_line = line.replace(name, _best); name = _best
@@ -2133,8 +2147,8 @@ async def relay(request):
                     boundary["on"] = True; boundary["why"] = "lead-gen"
                     tr("lead.gen", step or "?", kind); print("[LEAD] led line (" + (step or "?") + ", " + kind + ") - her own words", flush=True)
                     _gt = lead_gen_text(kind, lead["variant"])
-                    if lead["variant"] == "energy6" and lead.get("ear") and kind == "win":   # 2026-12-12 v6 (pod lh2k19moiliaom: name NOT confirmed, she still cheered "Shooky")
-                        _gt = LEAD_GEN_E6_WIN_NONAME
+                    if lead["variant"] == "energy6" and kind == "win":   # 2026-12-12 v6 (pods lh2k19moiliaom / wkol8wmn4z51ze: she cheered "Shooky")
+                        _gt = lead_e6_win(None if lead.get("ear") else lead.get("name_ok"))
                     await _speak_send(_gt, None, "leadgen", None, False)
                     asyncio.create_task(lead_line_played("gen:" + str(gid), step))
             async def lead_baked(key, kill, step):
@@ -2194,7 +2208,17 @@ async def relay(request):
                 """The child's validated turn in an intro step: the PAGE decides (it owns the name catch and the steps)."""
                 try: await asyncio.wait_for(lead["ev"].wait(), LEAD_VERDICT_S)
                 except asyncio.TimeoutError:
-                    lead["guard"] += 1; print("[LEAD] guard: no verdict from the page in %.1f s - her own answer goes out" % LEAD_VERDICT_S, flush=True)
+                    if lead_e6_hold(lead["variant"], lead["step"], lead.get("want")):
+                        # 2026-12-12 Energy v6 (pod wkol8wmn4z51ze: "Hi Shooky, I love that name!" went out before the page's confirmed name
+                        # line): in GREET / NAME the page owns the child's turn - no verdict = no answer of her own; the page decides
+                        # (its written name line, or leadAnswer for a turn without a name). Waits for the page as long as the turn is fresh.
+                        try: await asyncio.wait_for(lead["ev"].wait(), LEAD_E6_NAME_WAIT_S)
+                        except asyncio.TimeoutError: pass
+                        if lead["verdict"] != "answer":
+                            print("[LEAD] energy6: name turn - no answer of her own (the page owns it):", (ktxt or "")[:40], flush=True)
+                            tr("lead.e6_name_turn_dropped"); await lead_kill_answer("energy6: the page answers the name turn"); return
+                    else:
+                        lead["guard"] += 1; print("[LEAD] guard: no verdict from the page in %.1f s - her own answer goes out" % LEAD_VERDICT_S, flush=True)
                 if lead["verdict"] == "line": return
                 if (lead["want"][0] if lead["want"] else lead["step"]) in ("GO", "GAME"):   # the step the page asked for, even if its prompt swap is still waiting
                     # LEAD v3: exactly ONE go line. Play B 2026-11-27: two more "let's dance" lines were her own answers to
