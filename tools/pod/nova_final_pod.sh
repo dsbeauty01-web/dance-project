@@ -81,6 +81,11 @@ if [ "${NF_GO5:-1}" = 1 ] && [ "${NF_CLOSED:-1}" = 1 ] && [ "$(basename "$DITTO_
 # 2026-12-07 Energy Dance v5: NF_DITTO_SRC=<repo path> = her Ditto talk body for this boot (v5: tools/pod/assets/nova_v5_talk_close_1080.mp4 =
 #   round-3 FlashTalk talk_idle_close_s42, silent, mouth closed, Lanczos 1080x1920 + unsharp; gold_gate body PASS jitter 0.48 open 0 %;
 #   round-4 live take approved by Refael by eye 2026-12-07, release/lab-flashtalk/nova-v5-2026-12-07/round4/notes.md). Unset = unchanged.
+# 2026-12-13 Energy Dance v7 sway body (Refael: "the sway is ok, make it fully live, no flicker, no edit"): NF_E7_SWAY=1 = her Ditto
+#   talk body tools/pod/assets/nova_talk_sway40_closed.mp4 (39 s, Freeze room, framing of nova_talk_calm_closed; idle_sway re-timed, no cut;
+#   motion 3.87 vs 0.14; gold_gate body PASS jitter 0.08 open 0 %; segments in the .json beside it). Energy7 boots only; default 0 =
+#   unchanged (Freeze v4 keeps nova_talk_calm_closed). An explicit NF_DITTO_SRC wins.
+[ "${NF_E7_SWAY:-0}" = 1 ] && [ -z "${NF_DITTO_SRC:-}" ] && NF_DITTO_SRC=tools/pod/assets/nova_talk_sway40_closed.mp4
 [ -n "${NF_DITTO_SRC:-}" ] && [ -s "$R/$NF_DITTO_SRC" ] && export DITTO_SRC=$R/$NF_DITTO_SRC
 # NOVA-LIVE2 speed (Refael 2026-11-25 "how can you reduce it to 2 s"): the face voice cushion 400 -> 200 ms under NF_LIVE2. [CLI-FILL]
 # NOVA-LIVE2 SPEED (2026-11-25, Refael "DO IT"): Zara's co-host face timing (maya-lt lane/cohost-live, 1.38 s median):
