@@ -4,10 +4,10 @@ import ast, os, sys
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py"), encoding="utf-8").read()
 mod = ast.parse(src)
 NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT",
-         "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB", "LEAD_E7_STYLE", "LEAD_E7_NEVER", "LEAD_E7_EXAMPLES"}
+         "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB", "LEAD_E7_STYLE", "LEAD_E7_NEVER", "LEAD_E7_EXAMPLES", "LEAD_VOICE", "LEAD_VOICE_E7", "LEAD_SPEED"}
 keep = []
 for n in mod.body:
-    if isinstance(n, ast.FunctionDef) and n.name in ("_e4", "_e7_core", "lead_gen_text", "lead_instructions", "lead_e7_gen_payload"): keep.append(n)
+    if isinstance(n, ast.FunctionDef) and n.name in ("_e4", "_e7_core", "lead_gen_text", "lead_instructions", "lead_e7_gen_payload", "lead_voice"): keep.append(n)
     elif isinstance(n, ast.Assign) and any(getattr(t, "id", "") in NAMES for t in n.targets): keep.append(n)
     elif isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Subscript) and getattr(n.targets[0].value, "id", "") in ("LEAD_STEP", "LEAD_STEP_E7"): keep.append(n)
     elif isinstance(n, ast.Assert): keep.append(n)
@@ -69,4 +69,11 @@ check('spoken_line if lead["variant"] == "energy7" else LEAD_LIGHT_NONAME' in sr
 # Freeze v4's own prompt: byte for byte the text of 1c41a13 (sha256 of LEAD_CORE + LEAD_STEP + LEAD_GEN)
 blob = ns["LEAD_CORE"] + json.dumps(ns["LEAD_STEP"], sort_keys=True) + json.dumps(ns["LEAD_GEN"], sort_keys=True)
 check(hashlib.sha256(blob.encode()).hexdigest() == "51bf8d58625d84fac5d52ef8702ef22a4df6e35897c58be6e04c82014855f854", "Freeze v4 prompt byte-identical to 1c41a13")
+# 2026-12-13 voice pick (Refael by ear: B.mp3 = coral): energy7's live voice = coral, Freeze v4 / other lead pages unchanged (shimmer)
+V_ = ns["lead_voice"]
+check(V_("energy7") == "coral", "voice: energy7 live voice = coral")
+check(V_("") == "shimmer" and V_("") == ns["LEAD_VOICE"], "voice: Freeze v4 (variant '') keeps shimmer")
+check(all(V_(v) == "shimmer" for v in ("energy4", "energy5", "energy6")), "voice: energy4/5/6 keep shimmer")
+check(ns["LEAD_SPEED"] == 1.05, "voice: same speed 1.05 for energy7 (session speed is not per variant)")
+check('voice=(_voice or (lead_voice(lead["variant"]) if _lead else None))' in src, "brain: the session voice comes from lead_voice(variant)")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)

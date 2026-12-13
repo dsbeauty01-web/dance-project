@@ -67,3 +67,13 @@ Approved by Refael ("do all", "add text input to all games"). Branch `nova-lead-
 - 6 Weak wifi (not run): tools/pod/e7_proof.py throttles a loaded page only, shapes WebRTC with tc netem when allowed, always restores.
 - Needs the pod proof: her real answer length/energy with the new prompt, no hello on the bar/win lines, the 350 ms turn end (no split
   names), the instant sound on a real mic (kid-quiet thresholds), the real reply time (last-word clock), Play -> dance live, scenario 3.
+
+## Voice pick: coral (2026-12-13, Refael by ear - /home/claude/work/voice-pick/B.mp3; offline only, NO pod)
+- Live: pod/rt_lk.py `lead_voice(variant)` - energy7 = `NOVA_E7_VOICE` (default coral), same LEAD_CORE_E7 excited "Voice:" line, same
+  LEAD_SPEED 1.05. Freeze v4 and energy4/5/6 keep LEAD_VOICE (shimmer). ?voice= still overrides. Test: test/energy7_brain_test.py.
+- Fixed sounds energy7 plays: only her 4 instant listening sounds (shared/smart-react.js REACT.clips: s_ooh, s_mmhm, s_uhhuh, s_mmm);
+  the page bakes no line through her lips (no leadBaked), the hum1-3 path is off under lead, the freeze2 sting is never called.
+  Re-made in coral with B.mp3's style (tools/e7_coral_voice.py, gpt-4o-mini-tts, peak -6.8 dB like the originals) into
+  audio/energy7_coral/ (same names; audio/react/s_* kept for the other games); checked from Play with the body clips (red banner if
+  missing). Lengths 0.60-0.86 s, s_ooh 1.10 s (shimmer 0.37-0.68 s) - the mic is held for the clip's length. QUESTION: the realtime
+  coral on the pod sounds close to, not identical with, the gpt-4o-mini-tts coral of B.mp3 and these clips.

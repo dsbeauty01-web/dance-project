@@ -429,6 +429,13 @@ BARGE = os.environ.get("NOVA_BARGE", "0") == "1"
 LEAD = os.environ.get("NOVA_LEAD", "0") == "1" and LIVE2
 LEAD_VOICE = os.environ.get("NOVA_LEAD_VOICE", "shimmer")
 LEAD_SPEED = float(os.environ.get("NOVA_LEAD_SPEED", "1.05"))
+# 2026-12-13 Energy v7 VOICE PICK (Refael by ear, tools/e7_voice_pick.py B.mp3 = coral; /home/claude/work/voice-pick/picks.txt): energy7
+#   ONLY speaks in coral - same excited LEAD_CORE "Voice:" line and the same LEAD_SPEED. Freeze v4 and the other lead variants keep
+#   LEAD_VOICE (shimmer). ?voice= still overrides for an A/B. Its fixed sounds: audio/energy7_coral/ (tools/e7_coral_voice.py).
+LEAD_VOICE_E7 = os.environ.get("NOVA_E7_VOICE", "coral")
+def lead_voice(variant=""):
+    """The live session voice of a NOVA-LEAD page - test/energy7_brain_test.py (energy7 = coral, Freeze v4 unchanged)."""
+    return LEAD_VOICE_E7 if variant == "energy7" else LEAD_VOICE
 # VOICE (Refael 2026-11-27: "more cheerful and full, not that much and not slow - in the middle"). Measured on the same 3 intro
 #   lines, same prompt (work/voice3, 2026-11-27; words/s · median pitch Hz · pitch spread in semitones):
 #     marin "calm, warm" ask (what he heard)  3.10 · 220 · 4.97        marin "happy, bright, lively" ask  3.26-3.28 · 229-258 · 4.7-4.9
@@ -1657,12 +1664,12 @@ async def relay(request):
             # "Ooh, Mia"): nothing from the microphone is a turn until the page's GREET line has been sent; a sound that began
             # before it (utterance number <= greet_n) is never answered either.
             def lead_pre(n): return _lead and not sgate.get("ever") and (not lead["greeted"] or n <= lead["greet_n"])
-            if LEAD: print("[LEAD]", ("on: v3 natural intro prompt (approved INTRO LEADER text), voice " + (_voice or LEAD_VOICE) + ", barge off, notes in the safe window") if _lead
+            if LEAD: print("[LEAD]", ("on: v3 natural intro prompt (approved INTRO LEADER text), voice " + (_voice or lead_voice(lead["variant"])) + ", barge off, notes in the safe window") if _lead
                            else "requested but off (not the Freeze v4 page, or Hebrew)", flush=True)
             _tts_eleven = TTS == "eleven" and bool(EL_KEY) and not _hebrew and not _voice and not _lead   # ?voice= keeps the OpenAI A/B; NOVA-LEAD = native voice
             if TTS == "eleven": print("[TTS]", ("ElevenLabs " + EL_MODEL + (" (http per clause)" if EL_HTTP else " (websocket)") + " voice " + EL_VOICE) if _tts_eleven
                                       else "eleven requested but off (no key / Hebrew / ?voice=) - OpenAI voice", flush=True)
-            await oai.send_json(session_update(freeze=_freeze_mode, voice=(_voice or (LEAD_VOICE if _lead else None)),
+            await oai.send_json(session_update(freeze=_freeze_mode, voice=(_voice or (lead_voice(lead["variant"]) if _lead else None)),
                                                lang=("he" if _hebrew else "en"), gender=_gender,
                                                page=_intro.startswith("page"), v2v=_v2v, text_out=_tts_eleven,
                                                lead_step=("NAME" if _lead else None), lead_variant=lead["variant"]))

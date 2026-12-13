@@ -268,7 +268,7 @@ import { gameWindow, sayBy } from '../shared/nova-bridge.js';
 import { createFrostWindow } from '../shared/frost-window.js';
 import { pickSession, sessionWords } from '../shared/nova-session.js';
 import { mountKidInput } from '../shared/kid-input.js';                   // 2026-12-13: type / tap-and-talk / the yes button, every game
-import { createSmartReact } from '../shared/smart-react.js';                 // 2026-12-13: her instant reaction at the child's real last word
+import { createSmartReact, REACT } from '../shared/smart-react.js';                 // 2026-12-13: her instant reaction at the child's real last word
 import { createSteady } from '../shared/live-steady.js';                   // 2026-12-13: no flicker on a weak network
 
 const $ = id => document.getElementById(id);
@@ -789,11 +789,15 @@ addEventListener('nova:barged', () => log('barge', 'she stopped - mic open'));
 /* 2026-12-13 ENERGY v7 SPEED (Refael: "slow" - her answer came ~2.8 s after the child's last word): her INSTANT reaction lands at the
    child's REAL last word - the page's own microphone end-of-voice (nova-bridge 'nova:kid-quiet', ~0.3-0.4 s after it), not the brain's
    kid_stopped (~0.9 s after it). The rules are the skill's (shared/smart-react.js, test/kid_voice_test.mjs): a real sentence (>= 1.2 s),
-   never the name turn, never at Ready, not two turns running, >= 8 s apart, in her shimmer voice (audio/react/s_*). She leans in while
+   never the name turn, never at Ready, not two turns running, >= 8 s apart, in her coral voice (audio/energy7_coral/s_*). She leans in while
    the child talks (every turn) and gives a small nod with the sound. The brain's kid_stopped for the same turn is ignored (one decision per
-   turn) and stays the fallback when the page has no mic meter. The mic is held only for the clip's own length (0.37-0.68 s), so a child
+   turn) and stays the fallback when the page has no mic meter. The mic is held only for the clip's own length (coral clips 0.60-1.10 s; shimmer was 0.37-0.68 s), so a child
    who goes on talking loses at most that. */
-const smartR = createSmartReact(); window.__e7react = smartR;
+/* 2026-12-13 VOICE PICK (Refael by ear: /home/claude/work/voice-pick/B.mp3 = OpenAI coral): her live energy7 voice is coral (pod/rt_lk.py
+   lead_voice), so her instant sounds are the same keys re-made in coral with B.mp3's excited style - audio/energy7_coral/s_*
+   (tools/e7_coral_voice.py). audio/react/s_* (shimmer) stays for Freeze v4 and the other games. Checked from Play (bodyClipsOk). */
+const E7_REACT_DIR = '../audio/energy7_coral/s_';
+const smartR = createSmartReact({ dir: E7_REACT_DIR }); window.__e7react = smartR;
 addEventListener('nova:hearing', () => smartR.newTurn());
 function reactNow(src, voiceS, extra = {}){
   if (!FLAG('live2') || !react.on) return;
@@ -834,7 +838,7 @@ function say(text, cls = ''){ phaseCap = [text, cls]; if (game?.state.seen !== f
    wait after this one (GREET_WAIT_MS). */
 const FACE_WAIT_MS = (+Q.get('facewait') > 0 ? +Q.get('facewait') : 15) * 1000;
 async function bodyClipsOk(){
-  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze))], bad = [];
+  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? REACT.clips.map(c => E7_REACT_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
   await Promise.all(all.map(async u => { try { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } catch { bad.push(u); } }));
   return bad;
 }

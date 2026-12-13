@@ -4,7 +4,7 @@
    2) shared/smart-react.js: her instant reaction follows the skill nova-smart-reactions (not every turn, not a one-word yes, not the name
       turn, not at Ready, >= 8 s apart, rotated clips, one decision per turn).
    3) shared/kid-input.js: the reply clock of a spoken turn starts at the last word (source check). */
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 let fail = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++; };
 const br = readFileSync(new URL('../shared/nova-bridge.js', import.meta.url), 'utf8');
 const body = br.slice(br.indexOf('const VOICE = {'), br.indexOf('export function kidLastVoiceAt()'));
@@ -33,7 +33,7 @@ feed(0.6, 0.08); feed(0.2, 0.004); feed(0.8, 0.08); feed(0.6, 0.004);
 ok(events.length === 2 && events[1].detail.voiceS >= 1.4, 'a 0.2 s breath inside a sentence = one turn (' + events[1]?.detail.voiceS + ' s)');
 feed(5, 0.03); ok(VOICE.floor > 0.004, 'a louder room lifts the floor (' + VOICE.floor.toFixed(4) + ')');
 
-const { createSmartReact } = await import('../shared/smart-react.js');
+const { createSmartReact, REACT } = await import('../shared/smart-react.js');
 const R = createSmartReact(); let now = 0;
 const turn = (voiceS, step = 'CHAT', extra = {}) => { now += 3000; R.newTurn(); return R.decide({ now, voiceS, src: 'local', wide: true, herOn: false, shown: true, step, rand: 0.3, ...extra }); };
 let d = turn(2.6); ok(!!d.hum && /audio\/react\/s_(ooh|mmhm|uhhuh|mmm)\.mp3$/.test(d.hum), 'a real sentence in CHAT -> her instant sound in her voice: ' + d.hum);
@@ -53,5 +53,11 @@ ok(hums >= 2 && hums <= 6, '12 long turns 4 s apart -> ' + hums + ' hums (the sk
 const ki = readFileSync(new URL('../shared/kid-input.js', import.meta.url), 'utf8');
 ok(/kidLastVoiceAt\(\)/.test(ki) && /at: lv, serverLagMs/.test(ki) && /clock: 'last-word'/.test(ki), "reply-time of a spoken turn starts at the child's last voiced buffer (clock 'last-word', serverLagMs logged)");
 const e7 = readFileSync(new URL('../beta/energy7.html', import.meta.url), 'utf8');
-ok(/addEventListener\('nova:kid-quiet'/.test(e7) && /createSmartReact\(\)/.test(e7), 'energy7 reacts at the local last word (nova:kid-quiet)');
+ok(/addEventListener\('nova:kid-quiet'/.test(e7) && /createSmartReact\(\{ dir: E7_REACT_DIR \}\)/.test(e7), 'energy7 reacts at the local last word (nova:kid-quiet)');
+// 2026-12-13 voice pick (Refael: coral, B.mp3): energy7's instant sounds are the coral set, the same keys; Freeze v4 keeps the shimmer set
+ok(/const E7_REACT_DIR = '\.\.\/audio\/energy7_coral\/s_'/.test(e7), 'energy7 instant sounds come from audio/energy7_coral/ (coral)');
+const coral = REACT.clips.filter(c => existsSync(new URL('../audio/energy7_coral/s_' + c + '.mp3', import.meta.url)) && existsSync(new URL('../audio/react/s_' + c + '.mp3', import.meta.url)));
+ok(coral.length === REACT.clips.length, 'every instant sound exists in coral AND the shimmer original is kept (' + coral.length + '/' + REACT.clips.length + ')');
+ok(REACT.dir === '../audio/react/s_' && !/energy7_coral/.test(readFileSync(new URL('../beta/freeze4.html', import.meta.url), 'utf8')), 'Freeze v4 keeps the shimmer instant sounds (audio/react/s_*)');
+ok(/E7_REACT_DIR \+ c \+ '\.mp3'/.test(e7), 'a missing coral sound = the red banner (checked with the body clips from Play)');
 console.log(fail ? `\n${fail} FAILED` : '\nALL PASS'); process.exit(fail ? 1 : 0);
