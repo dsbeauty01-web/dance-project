@@ -251,12 +251,12 @@ import { Q, getLang, applyLang, COMMON, createHud, caption, card, ring, medalScr
 import { createNovaEvents } from './lib/events.js';
 import { createLocalBrain } from './lib/brain-local.js';
 import { runDoctor } from './lib/doctor.js';
-import { attachNova, routeVoice, note, onHerAudio, bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace } from '../shared/nova-bridge.js';
+import { attachNova as BR_attachNova, routeVoice, note, onHerAudio as BR_onHerAudio, bridgeState as BR_bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace } from '../shared/nova-bridge.js';
 import { sessionLog } from '../shared/session-log.js';   // 2026-12-06: the play log saved on the pod (Nova's volume), every play
 import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
 import { catchName } from './lib/name-catch.js';
-import { holdMicFor, setBarge, herCurtain, herVoiceState } from '../shared/nova-bridge.js';
-import { setLead, leadHello, leadStep, leadSay, leadAnswer, leadGen, leadDrop, novaFact } from '../shared/nova-bridge.js';
+import { holdMicFor, setBarge, herCurtain, herVoiceState as BR_herVoiceState } from '../shared/nova-bridge.js';
+import { setLead, leadHello as BR_leadHello, leadStep as BR_leadStep, leadSay as BR_leadSay, leadAnswer as BR_leadAnswer, leadGen as BR_leadGen, leadDrop as BR_leadDrop, novaFact as BR_novaFact } from '../shared/nova-bridge.js';
 import { createFacePanel } from '../shared/face-panel.js';
 import { mountFacePip } from '../shared/face-pip.js';
 import { createShoulderBeat, LINES as SHOULDER_LINES, HE_NEUTRAL } from './lib/shoulder-beat.js';
@@ -267,12 +267,62 @@ import { createMusic, FREEZE_TIMELINE } from '../shared/music-engine.js';
 import { gameWindow, sayBy } from '../shared/nova-bridge.js';
 import { createFrostWindow } from '../shared/frost-window.js';
 import { pickSession, sessionWords } from '../shared/nova-session.js';
-import { mountKidInput } from '../shared/kid-input.js';
-import { createSmartReact } from '../shared/smart-react.js';                 // 2026-12-13: her instant reaction at the child's real last word                   // 2026-12-13: type / tap-and-talk / the yes button, every game
+import { mountKidInput } from '../shared/kid-input.js';                   // 2026-12-13: type / tap-and-talk / the yes button, every game
+import { createSmartReact } from '../shared/smart-react.js';                 // 2026-12-13: her instant reaction at the child's real last word
 import { createSteady } from '../shared/live-steady.js';                   // 2026-12-13: no flicker on a weak network
 
 const $ = id => document.getElementById(id);
 const lang = getLang(); applyLang(lang);
+
+/* ── 2026-12-13 THE OFFLINE STAND-IN (?live=0 only; Energy v7 fix 5: "show the new timing in a headless run", no pod). The same calls the
+   brain answers, answered in the page with written test words (her new energy7 prompt examples, pod/rt_lk.py LEAD_E7_EXAMPLES) and
+   pod-MEASURED delays (pod 347hbacwsjde0j run 1): attach 0.5 s; her led line's first sound 1.7 s after the ask (greeting 1.78-2.36 s),
+   her answer's first sound 1.3 s after the page's verdict (reply 1.65-1.9 s from kid_stopped, the verdict ~0.5 s after it); a line lasts
+   0.5 s + 0.42 s a word through Ditto (greeting 6 words 4.35 s, the win line 10 words ~4.7 s, first sound -> played-out, run 1);
+   played-out 0.1 s after her voice ends (run 1: lead_played within 0.05 s of the face server's played-out). Her picture counts as flowing
+   (a headless software-GL Chrome shows a clip at 6-9 fps - a machine artefact, not her stream). Her picture = her local idle
+   clip as a stream. Every line it "says" is logged 'standin' and a yellow TEST tag is on screen. Live (the default) never touches it. */
+const LIVE = Q.get('live') !== '0';
+const SI = { cbs: [], step: 'NAME', q: Promise.resolve(), tok: 0, dropTok: -1, name: null, kidText: '',
+  T: { attachMs: 500, ledMs: +(Q.get('siled') || 1700), answerMs: +(Q.get('sians') || 1300), baseS: 0.5, wordS: 0.42, minS: 1.2, playedMs: 100 } };
+function siEmit(k){ for (const c of SI.cbs) try { c[k] && c[k](); } catch (e) { console.warn(e); } }
+function siSay(text, id, latMs, tok){
+  SI.q = SI.q.then(async () => {
+    if (tok != null && tok <= SI.dropTok){ log('standin', { dropped: text }); return; }
+    await new Promise(r => setTimeout(r, latMs));
+    if (tok != null && tok <= SI.dropTok){ log('standin', { dropped: text }); return; }
+    log('standin', { text, id }); dispatchEvent(new CustomEvent('nova:said', { detail: text })); siEmit('playing');
+    await new Promise(r => setTimeout(r, 1000 * Math.max(SI.T.minS, SI.T.baseS + text.split(/\s+/).length * SI.T.wordS)));
+    siEmit('ended');
+    await new Promise(r => setTimeout(r, SI.T.playedMs));
+    if (id) dispatchEvent(new CustomEvent('nova:lead-played', { detail: { text: id, src: 'standin' } }));
+  }); }
+const SI_GEN = { light: () => "We're gonna dance a big, FAST dance together! First, go low under the gold bar!",
+  selfanswer: () => "Ooh, I love that! A big, FAST dance is coming - first, go low under the gold bar!",
+  steer: () => "Ha, tell me more after! A big, FAST dance is coming - duck under the gold bar first!",
+  win: n => `Whoooa${n ? ', ' + n : ''}, you went sooo low! Ready for our big fast dance?`, pass: () => 'Okay okay! Ready for our big fast dance?',
+  go: () => "You're ready?! Yesss, let's go!" };
+addEventListener('nova:kid', e => { SI.kidText = String(e.detail || ''); });
+const attachNova = LIVE ? BR_attachNova : async (o) => { log('live', 'off (test link ?live=0) - the in-page stand-in answers');
+  const tag = document.createElement('div'); tag.textContent = 'TEST · offline stand-in'; tag.style.cssText = 'position:fixed;top:6px;left:50%;translate:-50% 0;z-index:99;background:#ffd400;color:#000;font:800 13px system-ui;padding:3px 10px;border-radius:8px'; document.body.appendChild(tag);
+  await new Promise(r => setTimeout(r, SI.T.attachMs));
+  const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.src = '../freezegame/idle_sway.mp4'; v.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none'; document.body.appendChild(v);
+  try { await v.play(); const st = v.captureStream ? v.captureStream() : null; if (st){ o.onWide && o.onWide(st); o.onFace && o.onFace(st); } else log('standin', 'no captureStream: no picture'); }
+  catch (e){ log('standin', 'picture failed: ' + (e?.message || e)); } };
+const bridgeState = LIVE ? BR_bridgeState : () => ({ ws: true, voice: true, wide: true, room: true, face: true, standin: true });
+const herVoiceState = LIVE ? BR_herVoiceState : () => ({ el: true, live: true, muted: false, ctx: 'running', curtained: false });
+const onHerAudio = cb => { BR_onHerAudio(cb); SI.cbs.push(cb); };
+const leadHello = LIVE ? BR_leadHello : () => setTimeout(() => dispatchEvent(new CustomEvent('nova:lead', { detail: true })), 80);
+const leadStep = LIVE ? BR_leadStep : st => { SI.step = st; };
+const leadSay = LIVE ? BR_leadSay : (text, o = {}) => siSay(text, text, SI.T.ledMs);
+const leadGen = LIVE ? BR_leadGen : (kind, o = {}) => { if (o.kill) SI.dropTok = SI.tok; siSay((SI_GEN[kind] || SI_GEN.light)(o.name), 'gen:' + o.id, SI.T.ledMs); };
+const leadAnswer = LIVE ? BR_leadAnswer : () => { const st = SI.step, k = SI.kidText, n = (typeof leadS !== 'undefined' && leadS.name) || null;
+  const text = st === 'NAME' ? (n ? `${n}! Yay, hi ${n}! Do you like to dance?` : 'Hi hi! What\'s your name?')
+    : st === 'READY' ? (/\bno\b/i.test(k) ? 'Aww, okay! Just wiggle with me!' : "You're ready?! Yesss, let's go!")
+    : 'Dancing?! Me too! Big FAST dance next - first, duck under the gold bar!';
+  siSay(text, null, SI.T.answerMs, ++SI.tok); };
+const leadDrop = LIVE ? BR_leadDrop : () => { SI.dropTok = SI.tok; };
+const novaFact = LIVE ? BR_novaFact : () => {};
 const voiceDir = lang === 'he' ? (Q.get('g') === 'm' ? 'he-m' : 'he-f') : 'en';
 const TXT = {
   en: { title: 'Energy Dance!', howto: 'Say hi to Nova, go low under the gold bar, then dance big and FAST with her!', calib: 'Stand still for a moment…', dance: 'Dance! 💃',
@@ -547,6 +597,10 @@ const wideFps = (ms = 1000) => { const now = performance.now(); let n = 0; for (
    a row, 0.5 s apart), so she is revealed already moving at full speed. Cap 8 s, then she comes anyway (logged).
    [CLI-FILL] 22 of 25 / 3 checks / 8 s: no spec gives them. QUESTION */
 const WARM = { fps: 22, checks: 3, cap: 8000 };
+/* 2026-12-13 ENERGY v7 START TIME (Refael: Play -> dancing 43-55 s, target ~30 s): her live body is attached in parallel with the camera
+   step now, and the warm gate's cap counts from the moment her live body ARRIVED (wideAt), 3.5 s - the pod's Chrome never showed 22 a
+   second (13-16: always the full 8 s cap, pod 347hbacwsjde0j), Refael's laptop passed in 2.5 s (freeze4-20261213-055223). [CLI-FILL] 3.5 s. */
+WARM.cap = 3500; let wideAt = 0;
 /* 2026-12-03 INTRO C FINISH — a FAIR bar, only for an intro C page (flags introface + introfast; any other page: the gate
    above, unchanged). The gate exists to hide a STREAM that is still warming up (too few pictures ARRIVE). It counted
    pictures SHOWN, so a browser that itself shows fewer than 22 a second of anything ran to the 8 s cap every time: the pod's
@@ -560,7 +614,7 @@ const WARM = { fps: 22, checks: 3, cap: 8000 };
    more; the faulty track of pod exarcvmcwq6czb showed 9-15. QUESTION: not yet tried on a real phone or laptop. */
 const WARM_FAIR = { on: INTROFACE && FLAG('introfast'), shown: 15, width: 512 };
 async function waitWarm(tag){
-  const t0 = performance.now(), hist = [], arr = []; let ok = 0;
+  const t0 = wideAt && wideAt < performance.now() ? wideAt : performance.now(), hist = [], arr = []; let ok = 0;   // ENERGY v7: from her live body's arrival
   const tot = () => { try { const q = TALKV.getVideoPlaybackQuality?.(); return q ? q.totalVideoFrames : null; } catch (e) { return null; } };
   const fair = WARM_FAIR.on && tot() !== null, seen = [];
   if (WARM_FAIR.on && !fair) log('warm', tag + ' fair bar not possible (this browser has no decoded-picture counter): the shown bar ' + WARM.fps);
@@ -805,20 +859,20 @@ async function askPermissions(hear = false){
    speaking" level, shared/nova-bridge.js routeHerAudio), looked at every 20 ms instead of the bridge's 100 ms so she
    appears WITH her first word. The face server sends her voice and her Ditto lips together (docs/NOVA-FINAL.md: "voice
    delayed by DITTO_PRIME with the Ditto frames"), so first voice = first lips. */
-async function waitVoiceStart(capMs){
-  const t0 = performance.now(); let buf = null;
+async function waitVoiceStart(capMs, since){
+  const t0 = performance.now(), from = since ?? t0; let buf = null;   // since: the ask (ENERGY v7: her voice may start before this wait)
   while (performance.now() - t0 < capMs){
     const an = window.__novaVoiceAnalyser;
     if (an){ if (!buf || buf.length !== an.fftSize) buf = new Float32Array(an.fftSize); an.getFloatTimeDomainData(buf);
       let q = 0; for (let i = 0; i < buf.length; i++) q += buf[i] * buf[i]; if (Math.sqrt(q / buf.length) > 0.01) return true; }
-    if (herV.startedAt > t0) return true;
+    if (herV.startedAt > from) return true;
     await sleep(20);
   }
   return false;
 }
 /* [CLI-FILL] the "get ready" beat: he looks at himself for at least 1.5 s before anything else happens (no spec gives it;
    long enough to see the picture is him, short enough not to feel stuck). In practice the pose model's load is longer. QUESTION */
-const READY_BEAT_MS = 1500;
+const READY_BEAT_MS = 800;   // ENERGY v7 (2026-12-13): 1500 -> 800, her attach + warm-up now run during this beat [CLI-FILL]
 /* [CLI-FILL] how long her greeting may take to become audible once it is asked for: measured 4.4 s on the pod
    (docs/NOVA-FINAL.md run #4: "asked 5.4 s, her voice 9.8"), her worst measured reply 7.0 s (docs/TALK-TEST.md, quoted in
    shared/face-panel.js) + Ditto's 1.4 s constant delay = 8.4 s -> 12 s. No spec gives it. QUESTION */
@@ -1295,7 +1349,7 @@ function recStop(why){ if (vrec.stopped || !vrec.mr) return; vrec.stopped = true
    count; where the browser has none: the video clock advances). [CLI-FILL] 15 pictures a second = the page's own "fresh
    wide" bar (matchCut, above); 1 s of flow, 600 ms of her visible and silent before the greeting, 300 ms fade: Refael's
    brief 2026-11-27 gives the order, not the numbers. QUESTION. Cap 20 s more, then the red banner (no silent death). */
-const REVEAL = { fps: 10, flowMs: 1000, idleMs: 600, fadeMs: 280, capMs: 20000, stoppedMs: 1000 };
+const REVEAL = { fps: 10, flowMs: 300, idleMs: 600, fadeMs: 280, capMs: 20000, stoppedMs: 1000 };   // ENERGY v7 (2026-12-13): flowMs 1000 -> 300 - pictureFlows(1000) already asks for a whole flowing second; the extra second was a dead wait
 /* pod 7n9lrlykl2gfkv 2026-11-27 (first v3 proof): the bar was 15 pictures a second, also for "the picture dropped during the
    greeting" (over 600 ms). The proof browser draws her at 15-18 a second, so a healthy picture was called a drop 1.9 s
    into the greeting: curtain back, greeting twice. Now: reveal needs >= 10 new pictures in the last second [CLI-FILL];
@@ -1308,6 +1362,7 @@ function pictureStopped(){
 }
 const hasRVFC = !!TALKV.requestVideoFrameCallback; let _ct = { t: 0, v: 0, ok: 0 };
 function pictureFlows(ms = 1000){
+  if (!LIVE) return true;                                                     // ?live=0: the stand-in picture (see the STAND-IN block)
   if (!dual) return !!face.state.live;
   if (!wide.state.live) return false;
   if (hasRVFC) return wideFps(ms) >= REVEAL.fps;
@@ -1360,7 +1415,7 @@ function roomExtDraw(){
 let roomSnap = null;
 const ROOM_EXT = { strip: 0.16, everyMs: 250 };   // [CLI-FILL] 16 % = the widest strip with no part of her in it on the talk body (her arm starts at ~22 % of the frame, measured on Refael's screenshot 2026-11-28)
 if (Q.get('roomext') !== '0'){ setInterval(roomExtDraw, ROOM_EXT.everyMs); addEventListener('resize', roomExtDraw); }
-async function leadReveal(tFrom, tag){
+async function leadReveal(tFrom, tag, onEntrance){
   const t0 = performance.now(); let flowSince = 0, c = {};
   while (performance.now() - t0 < REVEAL.capMs){
     const st = bridgeState(), hv = herVoiceState();
@@ -1371,6 +1426,7 @@ async function leadReveal(tFrom, tag){
   }
   if (!flowSince || performance.now() - flowSince < REVEAL.flowMs){ log('lead', 'reveal FAILED (' + tag + ') after ' + Math.round(performance.now() - t0) + ' ms ' + JSON.stringify(c)); return false; }
   const cur = $('novaCurtain'), shown = cur && getComputedStyle(cur).display !== 'none';
+  if (onEntrance) onEntrance();                                               // ENERGY v7: the greeting is asked as the entrance starts
   if (shown) await magicReveal(cur);
   caption(''); gate(null); if (cur){ cur.style.transition = ''; cur.style.opacity = ''; }
   herCurtain(false); leadS.shown = true;                                      // her voice can be heard only from here
@@ -1738,6 +1794,7 @@ if (Q.get('replay') && Q.get('sync') === '1') setInterval(() => { const c = E7.t
 async function begin(){
   if (!PRE.ready) return;
   $('startScr').classList.remove('on'); TIMES.play = performance.now(); screen('1-start');
+  const clipsP = bodyClipsOk();               // ENERGY v7 (2026-12-13): the body-clip check runs from Play, not after the camera beat
   const unlocked = unlockAudio();             // ENERGY v7: the song's audio graph is unlocked inside the tap (energy6)
   if (FLAG('rec')) await recStart();          // first thing in the tap: the browser's one "share this tab" question
   const HEARF = FLAG('hear'); if (HEARF) log('audio-unlock', JSON.stringify(primeAudio()));
@@ -1754,6 +1811,17 @@ async function begin(){
   log('permission', JSON.stringify({ cam: perm.cam, mic: perm.mic, err: perm.err }));
   if (!perm.cam || !perm.mic){ dropPerm();
     return refuse(perm.err.all ? [TXT.noMedia] : [!perm.cam && TXT.noCam, !perm.mic && TXT.noMic].filter(Boolean), { help: TXT.allow, retry: true }); }
+  /* 2026-12-13 ENERGY v7 START TIME: her live attach (room, brain, voice, her live body) starts NOW, in parallel with the camera step
+     (it used to start after it: pod 347hbacwsjde0j run 1, Play 1.6 s -> attach 3.2 s -> warm cap 11.7 s -> reveal 13.9 s). She stays
+     behind the curtain (voice gain 0) until the reveal, exactly as before. */
+  if (FLAG('lead')) herCurtain(true);
+  log('attach', 'start (with the camera step)');
+  if (HEARF) micChip();
+  const attachP = (async () => {
+    try { await attachNova({ intro: 'page-energy7', echoGuard: true, onFace: s => { tileS = s; if (!closeS) face.attach(s); }, onWide: s => { if (INTROFACE) return; dual = dual || !!s; if (s && !wideAt) wideAt = performance.now(); wide.attach(s); },
+                             ...(HEARF ? { micStream, micMeter: true, fastMic: FLAG('fastmic') } : {}) }); } catch (e) { log('attach-error', String(e?.message || e)); }
+    if (HEARF){ pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight); LOG.filter(e => e.kind !== 'fps').forEach(e => pageLog(e.kind, typeof e.detail === 'string' ? e.detail : JSON.stringify(e.detail))); log('mic', 'start ' + JSON.stringify(micState())); }
+    log('attach', 'called ' + Math.round(performance.now() - TIMES.play) + ' ms after Play'); })();
   /* 2 · HIS OWN PICTURE (Freeze v4) - the camera is the energy6 tracker's (the dance rules read its frames) */
   gate('cam'); caption(TXT.getReady, 'gold'); const tCam = performance.now();
   try { await pose.open(camV); } catch (e){ dropPerm(); return refuse([TXT.camFail + (e?.name || e)], { help: TXT.allow, retry: true }); }
@@ -1761,18 +1829,13 @@ async function begin(){
   let camOk = false;
   for (const t0 = performance.now(); performance.now() - t0 < 8000 && !(camOk = camV.videoWidth > 0 && camV.readyState >= 2); ) await sleep(100);
   log('own-camera', JSON.stringify({ frame: camOk, w: camV.videoWidth, h: camV.videoHeight, source: pose.S.kind, backend: pose.S.backend, msFromPlay: Math.round(performance.now() - TIMES.play) }));
-  if (!camOk){ dropPerm(); return refuse([TXT.camFail + 'no picture'], { help: TXT.allow, retry: true }); }
+  if (!camOk){ await attachP; dropPerm(); return refuse([TXT.camFail + 'no picture'], { help: TXT.allow, retry: true }); }
   await sleep(Math.max(0, READY_BEAT_MS - (performance.now() - tCam)));
-  const missingClips = await bodyClipsOk();
+  const missingClips = await clipsP;                                          // ENERGY v7: checked since Play (in parallel)
   if (missingClips.length){ dropPerm(); return refuse(missingClips.map(u => TXT.noBody + u)); }
   /* 3 · NOVA (Freeze v4, unchanged except the intro name): hidden until ALL are ready */
   gate('nova'); caption(TXT.coming, 'wait');
-  if (FLAG('lead')) herCurtain(true);
-  log('attach', 'start');
-  if (HEARF) micChip();
-  try { await attachNova({ intro: 'page-energy7', echoGuard: true, onFace: s => { tileS = s; if (!closeS) face.attach(s); }, onWide: s => { if (INTROFACE) return; dual = dual || !!s; wide.attach(s); },
-                           ...(HEARF ? { micStream, micMeter: true, fastMic: FLAG('fastmic') } : {}) }); } catch (e) { log('attach-error', String(e?.message || e)); }
-  if (HEARF){ pageLog('browser', navigator.userAgent + ' | ' + innerWidth + 'x' + innerHeight); LOG.filter(e => e.kind !== 'fps').forEach(e => pageLog(e.kind, typeof e.detail === 'string' ? e.detail : JSON.stringify(e.detail))); log('mic', 'start ' + JSON.stringify(micState())); }
+  await attachP;                                                              // ENERGY v7: started with the camera step (above)
   dropPerm();
   const READY_WAIT_MS = FLAG('lead') ? Math.max(FACE_WAIT_MS, 45000) : FACE_WAIT_MS;
   const tReady0 = performance.now(), readyAt = {};
@@ -1803,11 +1866,17 @@ async function begin(){
   leadS.on = ackL === true; setLead(leadS.on);
   if (!leadS.on) return refuse(['THE BRAIN DID NOT TAKE THE LEAD INTRO (' + (ackL === false ? 'NOVA_LEAD is off' : 'no answer') + ')']);
   /* READY REVEAL + the greeting (Freeze v4, unchanged) */
-  if (!await leadReveal(tReady0, 'first')) return refuse([TXT.noFace]);
+  /* ENERGY v7 START TIME: the greeting is asked as the magic entrance STARTS (her first sound came 1.8-2.4 s after the ask on the pod -
+     longer than the entrance 1.1 s + her calm 0.6 s, so she is still seen calm before her first word; her voice is ungated at the
+     reveal as before). Saves ~1.7 s of dead wait. */
+  let greetAsked = false;
+  const askGreet = () => { greetAsked = true; tAsk = performance.now(); leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (as her entrance starts)'); };
+  if (!await leadReveal(tReady0, 'first', askGreet)) return refuse([TXT.noFace]);
   for (;;){
-    tAsk = performance.now();
-    leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (Nova is shown, sharp and silent)');
-    if (!await waitVoiceStart(GREET_WAIT_MS)) return refuse([TXT.noGreet]);
+    if (!greetAsked){ tAsk = performance.now();
+    leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (Nova is shown, sharp and silent)'); }
+    greetAsked = false;
+    if (!await waitVoiceStart(GREET_WAIT_MS, tAsk)) return refuse([TXT.noGreet]);
     log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
     const tG = performance.now(); let dropped = false;
     while (!leadPlayedAt.has(LEAD_L.greet) && performance.now() - tG < 6000){ if (pictureStopped()){ dropped = true; break; } await sleep(100); }

@@ -783,8 +783,8 @@ LEAD_E7_EXAMPLES = (
     "EXAMPLES, exactly this energy and this length (never copy one word for word - make your own, from THEIR words):\n"
     "child: My name is Shuki. -> Nova: Shuki! Yay, hi Shuki! Do you like to dance?\n"
     "child: I'm Mia. -> Nova: Mia! Ooh, I love that name! What's your favorite animal?\n"
-    "child: Yes, I love dancing. -> Nova: You love dancing?! Me too! We'll dance a big, FAST dance - first, go low under the gold bar!\n"
-    "child: Pizza. -> Nova: Pizza?! Mmm, yum! A big fast dance is coming - duck under the gold bar first!\n"
+    "child: Yes, I love dancing. -> Nova: Dancing?! Me too! Big FAST dance next - first, duck under the gold bar!\n"
+    "child: Pizza. -> Nova: Pizza?! Mmm, yum! Big FAST dance next - go low under the gold bar first!\n"
     "child: I'm shy. -> Nova: Aww, shy is okay, me too sometimes! Just a tiny squat under the gold bar?\n"
     "child: Can you hear me? -> Nova: Every word, I hear you! So what's your name?\n")
 def _e7_core(core):
