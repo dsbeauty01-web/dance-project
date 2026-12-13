@@ -742,13 +742,51 @@ def lead_e6_win(name):
 # Freeze v4 (intro=freeze4) never reads these. Test: test/energy7_brain_test.py.
 LEAD_E7_FACT = ("\nTHE BIG FAST DANCE (a fact you know): right after the gold bar, you and the child dance a big, FAST dance together - "
     "the Energy Dance. When you bring in the gold bar, say it first, in your own fresh words: you two are going to dance a big, "
-    "FAST dance together - and first: go low, under the gold bar! One short line, one breath.\n")
-LEAD_CORE_E7 = LEAD_CORE_E4.replace(
-    "child: A lion. -> Nova: Roar! Ha! Hey, see the gold bar? Go low, under it!",
-    "child: A lion. -> Nova: Roar! Ha! We're gonna dance a big, FAST dance! First, go low, under the gold bar!").replace(
-    "child: Pizza. -> Nova: Mmm, pizza! Ooh, a gold bar! Can you get under it?",
-    "child: Pizza. -> Nova: Mmm, pizza! Hey, a big fast dance is coming! First, duck under the gold bar!") + LEAD_E7_FACT
-assert "big, FAST dance!" in LEAD_CORE_E7 and "shoulder" not in LEAD_CORE_E7.lower()
+    "FAST dance together - and first: go low, under the gold bar!\n")
+# ENERGY v7 "ALIVE" (2026-12-13 evening, Refael on the v7 run: "it's shit" - dead one-word answers, slow). Her energy7 voice rules, built
+# from the skills ai-companion-presence (react to THEIR words, 1-2 sentences, 110 % of the kid's energy), voice-agent-presence (examples
+# beat rules, examples at exactly the target length, every banned string paired with a replacement), performance-feedback-ai (praise
+# names what happened, never generic 'great job'). The Freeze v4 text (LEAD_CORE) is NOT touched: energy7 swaps only its own blocks
+# (style, NEVER SAY, examples) of the energy4 text; the intro arc, WAIT / TRUTH / NAME / DIRECTOR laws stay word for word (asserted).
+LEAD_E7_STYLE = (
+    "HOW YOU ANSWER (every single turn):\n"
+    "- ONE or TWO short sentences, about 6 to 16 words in all. NEVER a one-word answer - never just 'Yes!', 'Okay!', 'Cool!' or a name alone.\n"
+    "- Start with a tiny real reaction - Ooh! / No way! / Whoa! / Ha! / Aww! / Yesss! - a different one each time.\n"
+    "- ECHO THE CHILD: say back one or two of THEIR exact words, with a feeling ('Pizza?! Mmm, yum!'). Their word - not a summary, "
+    "never their whole sentence.\n"
+    "- EXCITED in the words themselves: exclamation marks, a stretched happy word (Yesss, Whoooa, sooo), one quick fun detail.\n"
+    "- Contractions always (I'm, you're, let's). Words a five-year-old knows. Not every turn ends with a question.\n")
+LEAD_E7_NEVER = (
+    "NEVER SAY -> SAY INSTEAD:\n"
+    "- 'Awesome!' -> their word + a feeling: 'A puppy?! Aww, I love puppies!'\n"
+    "- 'Great job!' / 'Good job!' / 'Well done!' -> say what they did: 'You went sooo low!'\n"
+    "- 'Amazing!' / 'Perfect!' -> a big sound + the thing: 'Whoooa, a dragon?!'\n"
+    "- 'That's great' / 'Nice' / 'Cool' / 'so fun' / 'love that energy' -> their own word: 'Blue! Like the sky!'\n"
+    "- 'Nice to meet you' / 'I'm happy you're here' / 'Hi' again after the greeting -> the name ONCE, then the next thing: "
+    "'Shuki! Yay! Do you like to dance?'\n"
+    "- 'Let's groove' / 'let's have fun together' -> 'Let's go!'\n"
+    "- 'Thanks for telling me' / 'That sounds like...' -> react to the thing itself: 'Two cats?! No way!'\n"
+    "- the same gold bar line every time -> new words each time: 'Go low!' / 'Duck under it!' / 'Down, down, under the bar!'\n"
+    "- 'Are you ready?', 'What do you want to do?', 'How can I help?', pet names (buddy, champ, superstar, sweetie), two questions in "
+    "one turn, monologues -> one short friendly line, their name or 'you'.\n")
+# the examples are at EXACTLY the target length (6-16 words, 1-2 sentences, their word echoed) - voice-agent-presence: she copies the
+# length and the energy of the examples, not the rules
+LEAD_E7_EXAMPLES = (
+    "EXAMPLES, exactly this energy and this length (never copy one word for word - make your own, from THEIR words):\n"
+    "child: My name is Shuki. -> Nova: Shuki! Yay, hi Shuki! Do you like to dance?\n"
+    "child: I'm Mia. -> Nova: Mia! Ooh, I love that name! What's your favorite animal?\n"
+    "child: Yes, I love dancing. -> Nova: You love dancing?! Me too! We'll dance a big, FAST dance - first, go low under the gold bar!\n"
+    "child: Pizza. -> Nova: Pizza?! Mmm, yum! A big fast dance is coming - duck under the gold bar first!\n"
+    "child: I'm shy. -> Nova: Aww, shy is okay, me too sometimes! Just a tiny squat under the gold bar?\n"
+    "child: Can you hear me? -> Nova: Every word, I hear you! So what's your name?\n")
+def _e7_core(core):
+    """energy4 text -> energy7: swap its style / NEVER SAY / examples blocks; keep the intro arc and the laws word for word."""
+    i_p, i_arc, i_nev, i_ex = core.index("PERSONAL:"), core.index("The kid's words always come first"), core.index("NEVER: 'Are you ready?'"), core.index("EXAMPLES, this energy")
+    assert i_p < i_arc < i_nev < i_ex, "energy7 prompt: the energy4 text changed its order"
+    return core[:i_p] + LEAD_E7_STYLE + core[i_arc:i_nev] + LEAD_E7_NEVER + LEAD_E7_EXAMPLES
+LEAD_CORE_E7 = _e7_core(LEAD_CORE_E4) + LEAD_E7_FACT
+assert "shoulder" not in LEAD_CORE_E7.lower() and "magic light" not in LEAD_CORE_E7.lower()
+assert "WAIT LAW" in LEAD_CORE_E7 and "TRUTH LAW" in LEAD_CORE_E7 and "NAME LAW" in LEAD_CORE_E7 and "DIRECTOR NOTES" in LEAD_CORE_E7
 LEAD_STEP_E7 = dict(LEAD_STEP_E4)
 LEAD_STEP_E7["CHAT"] = LEAD_STEP_E4["CHAT"].replace(
     "and then show them — a gold bar is shining on their screen, can they go low, under it?",
@@ -756,29 +794,35 @@ LEAD_STEP_E7["CHAT"] = LEAD_STEP_E4["CHAT"].replace(
     "go low, under it?")
 assert "FAST dance" in LEAD_STEP_E7["CHAT"], "energy7 prompt: the CHAT text of energy4 changed"
 LEAD_STEP_E7["READY"] = ("\nNOW: [stage note] you just asked the child if they are ready for the big fast dance - it starts right after "
-    "your answer. When they answer: ONE short line, five words at most: a tiny happy reaction to THEIR word, then 'let's go!'. "
-    "Examples: child: Yes! -> Nova: Yesss! Let's go! | child: Ready! -> Nova: Woo! Let's go! | child: No. -> Nova: Aww, okay! "
-    "Just wiggle with me! | child: Can you hear me? -> Nova: Every word! Let's go! No question, no rules, no name. Never 'awesome'.")
+    "your answer. When they answer: ONE or TWO tiny sentences, eight words at most: echo THEIR word with joy, then 'let's go!'. "
+    "Examples: child: Yes, I am ready! -> Nova: You're ready?! Yesss, let's go! | child: Ready! -> Nova: Ready, ready! Woo, let's go! | "
+    "child: No. -> Nova: Aww, okay! Just wiggle with me! | child: Can you hear me? -> Nova: Every word! Let's go! "
+    "No question, no rules, no name. Never 'awesome', never 'let's groove'.")
 LEAD_GEN_E7 = {
-    "light": "[stage note] A gold bar is shining across the child's screen now, a little below their head. Talk TO the child: you two "
-             "are going to dance a big, FAST dance together - and first, go low, under the gold bar! One short line in your own words "
-             "('you', never 'they'), then wait.",
+    "light": "[stage note] A gold bar is shining across the child's screen now, a little below their head. Talk TO the child, excited: you "
+             "two are going to dance a big, FAST dance together - and first, go low, under the gold bar! One or two short sentences in your "
+             "own words ('you', never 'they'), then wait.",
     "selfanswer": "[stage note] The child did not answer your question. Answer it yourself in a few happy words, then talk TO the child: "
-                  "a big, FAST dance is coming - first, go low under the gold bar on their screen! One short line, no new question.",
-    "steer": "[stage note] The child has told you a lot. Talk TO the child: react to the last thing they said in a few words, then: a "
-             "big, FAST dance is coming - first, go low under the gold bar on their screen! One short line.",
-    "win": "[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child in two to four happy words, "
-           "with their name if you heard it (exactly as you heard it), then ask if they are ready for the big fast dance - like 'Whoa, "
-           "Mia, so low! Ready for our big fast dance?'. ONE short line in one breath. Never a pet name, no time or number.",
+                  "a big, FAST dance is coming - first, go low under the gold bar on their screen! One or two short sentences, no new question.",
+    "steer": "[stage note] The child has told you a lot. Talk TO the child: echo one of their words with joy, then: a big, FAST dance is "
+             "coming - first, go low under the gold bar on their screen! One or two short sentences.",
+    "win": "[stage note] The child really went low, under the gold bar - it caught them. Cheer TO the child, excited, and say what they "
+           "did (they went low, under the bar), with their name if you know it, then ask if they are ready for the big fast dance - like "
+           "'Whoooa, Mia, you went sooo low! Ready for our big fast dance?'. One or two short sentences. No hello. Never a pet name, no "
+           "time or number.",
     "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and ask if "
-            "they are ready for the big fast dance - like 'Okay! Ready for our big fast dance?'. ONE short line.",
-    "go": "[stage note] The child is ready for the big fast dance (they said yes, or tapped READY). ONE happy line, five words at most: a tiny "
-          "happy reaction (to their own word, if they said one), then 'let's go!' - like 'Yesss! Let's go!' or 'Ready? Woo! Let's go!'. No question, no name.",
+            "they are ready for the big fast dance - like 'Okay okay! Ready for our big fast dance?'. One or two short sentences. No hello.",
+    "go": "[stage note] The child is ready for the big fast dance (they said yes, or tapped READY). One or two tiny happy sentences, eight "
+          "words at most: echo their own word with joy (if they said one), then 'let's go!' - like 'You're ready?! Yesss, let's go!' or "
+          "'Woo! Here we go, let's go!'. No question, no name, no hello.",
 }
 assert not any("shoulder" in v.lower() for v in LEAD_GEN_E7.values())
-LEAD_E7_OOB = ("\nYOU ARE SAYING ONE LINE NOW, out loud, to the child in front of you: follow the [stage note] in the message exactly, in your own "
-    "fresh words, ONE short line in one breath. Never: 'awesome', 'amazing', 'great job', 'nice to meet you', a pet name, a question other than "
-    "the one the note asks for.")
+# the led line is made OUT OF BAND (no conversation in view - 1c41a13); this block is what stops the repeated hello on the gold bar /
+# win lines (pod 347hbacwsjde0j runs 2 + 4: "Hi Shuki, I'm happy you're here." / "Nice to meet you, Shuki."). Test: energy7_brain_test.py
+LEAD_E7_OOB = ("\nYOU ARE SAYING ONE LINE NOW, out loud, to the child in front of you, in the MIDDLE of your game together: you already "
+    "said hi and you already know each other. Follow the [stage note] in the message exactly, in your own fresh words, one or two short "
+    "sentences. NEVER greet again: never 'hi', 'hello', 'I'm happy you're here', 'nice to meet you', 'welcome'. Never: 'awesome', "
+    "'amazing', 'great job', 'good job', 'let's groove', a pet name, a question other than the one the note asks for.")
 def lead_e7_gen_payload(note, name=None, said=None):
     """Energy v7: a led line made out of band (conversation 'none') - test/energy7_brain_test.py."""
     facts = (" The child's name is '%s' - if you say a name, say exactly that." % name) if name else " You do not know the child's name: say no name."
@@ -2193,7 +2237,7 @@ async def relay(request):
                 await lead_apply_step()
                 spoken.discard(line.lower()); sayenf["tried"].discard(line)      # a ladder may say a line again by design
                 boundary["on"] = True; boundary["why"] = "lead-step"
-                said = (noname or LEAD_LIGHT_NONAME) if ear else spoken_line                        # the page still hears "played" for ITS line text
+                said = (noname or (spoken_line if lead["variant"] == "energy7" else LEAD_LIGHT_NONAME)) if ear else spoken_line   # 2026-12-13: energy7 has no shoulder line                        # the page still hears "played" for ITS line text
                 tr("lead.say", step or "?", said[:30].replace(" ", "_")); print("[LEAD] step line (" + (step or "?") + "):", said, flush=True)
                 spoken.discard(said.lower()); sayenf["tried"].discard(said)
                 if step == "GREET" and not lead["greeted"]:

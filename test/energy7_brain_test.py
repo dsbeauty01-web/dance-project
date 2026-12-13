@@ -4,10 +4,10 @@ import ast, os, sys
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py"), encoding="utf-8").read()
 mod = ast.parse(src)
 NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT",
-         "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB"}
+         "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB", "LEAD_E7_STYLE", "LEAD_E7_NEVER", "LEAD_E7_EXAMPLES"}
 keep = []
 for n in mod.body:
-    if isinstance(n, ast.FunctionDef) and n.name in ("_e4", "lead_gen_text", "lead_instructions", "lead_e7_gen_payload"): keep.append(n)
+    if isinstance(n, ast.FunctionDef) and n.name in ("_e4", "_e7_core", "lead_gen_text", "lead_instructions", "lead_e7_gen_payload"): keep.append(n)
     elif isinstance(n, ast.Assign) and any(getattr(t, "id", "") in NAMES for t in n.targets): keep.append(n)
     elif isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Subscript) and getattr(n.targets[0].value, "id", "") in ("LEAD_STEP", "LEAD_STEP_E7"): keep.append(n)
     elif isinstance(n, ast.Assert): keep.append(n)
@@ -35,4 +35,38 @@ check("say no name" in Q["input"][0]["content"][0]["text"] and 'just said: "Yes,
 check(I("CHAT") == ns["LEAD_CORE"] + ns["LEAD_STEP"]["CHAT"] and "shoulder" in I("CHAT"), "Freeze v4 prompt unchanged (shoulder light)")
 check(G("win") == ns["LEAD_GEN"]["win"] and G("win", "energy4") == ns["LEAD_GEN_E4"]["win"], "Freeze / energy4 led lines unchanged")
 check(I("CHAT", variant="energy4") == ns["LEAD_CORE_E4"] + ns["LEAD_STEP_E4"]["CHAT"], "energy4 prompt unchanged")
+
+# ── 2026-12-13 "ALIVE" round (Refael: "it's shit" - dead one-word answers): the energy7 voice rules ──
+import re, hashlib, json
+C7 = ns["LEAD_CORE_E7"]
+ex = re.findall(r"child: (.+?) -> Nova: (.+)", ns["LEAD_E7_EXAMPLES"])
+check(4 <= len(ex) <= 6, f"4-6 few-shot examples ({len(ex)})")
+for kid_, her in ex:
+    w = len(re.findall(r"[A-Za-z']+", her)); sents = len([x for x in re.split(r"[.!?]+", her) if x.strip()])
+    check(6 <= w <= 18 and 1 <= sents <= 3, f"example at the target length ({w} words, {sents} sentence parts): {her}")
+    kw = [x.lower() for x in re.findall(r"[A-Za-z']+", kid_) if len(x) > 3 and x.lower() not in ("name", "what", "your", "have", "with", "that", "this")]
+    check(not kw or any(k in her.lower() for k in kw) or "?" in kid_, f"example echoes the child's own word: {kid_} -> {her}")
+check("NEVER a one-word answer" in C7 and "ONE or TWO short sentences" in C7, "style: 1-2 short sentences, never one word")
+check("ECHO THE CHILD" in C7 and "EXCITED" in C7, "style: echo their words + excitement in the text")
+for ban in ("Awesome", "Great job", "Amazing", "Nice to meet you", "I'm happy you're here", "Let's groove"):
+    lines = [l for l in ns["LEAD_E7_NEVER"].splitlines() if ban.lower() in l.lower()]
+    check(bool(lines) and all("->" in l and l.split("->")[1].strip() for l in lines), f"ban '{ban}' is paired with a replacement")
+for her in [h for _, h in ex]:
+    check(not re.search(r"\b(awesome|great job|good job|amazing|perfect)\b", her, re.I), f"no banned praise in an example: {her}")
+check("magic light" not in C7.lower() and all("magic light" not in I(st, variant="energy7").lower() for st in ("NAME", "CHAT", "LIGHT", "GO", "READY")), "energy7: no leftover Freeze light line")
+check("WAIT LAW" in C7 and "TRUTH LAW" in C7 and "NAME LAW" in C7, "energy7 keeps the intro laws")
+# the repeated hello on the gold bar / win (pod 347hbacwsjde0j runs 2 + 4) - the fix of 1c41a13 + this round, checked
+for k in ("light", "win", "pass", "go", "steer", "selfanswer"):
+    P = ns["lead_e7_gen_payload"](G(k, "energy7"), "Shuki", "Yes, I love dancing.")
+    check(P["conversation"] == "none" and len(P["input"]) == 1, f"GEN {k}: out of band, nothing of the conversation in view (no hello to blend with)")
+    check("NEVER greet again" in P["instructions"] and "happy you're here" in P["instructions"] and "nice to meet you" in P["instructions"], f"GEN {k}: the no-hello rule is in her instructions")
+for k in ("win", "pass", "go"): check("No hello" in G(k, "energy7") or "no hello" in G(k, "energy7"), f"GEN {k}: the stage note itself says no hello")
+lg = src[src.index("async def lead_gen(kind, kill, step, gid"):src.index("async def lead_baked(")]
+check('if lead["variant"] == "energy7":' in lg and "_gt = lead_e7_gen_payload(_gt, name, said)" in lg and "await _speak_send(_gt, None" in lg, "brain: every energy7 led line goes out of band (lead_gen -> lead_e7_gen_payload -> _speak_send)")
+sp = src[src.index("async def _speak_send("):src.index("async def speak_now(")]
+check("isinstance(instructions, dict)" in sp and "payload = dict(instructions)" in sp, "brain: _speak_send sends the out-of-band payload as is")
+check('spoken_line if lead["variant"] == "energy7" else LEAD_LIGHT_NONAME' in src, "brain: an energy7 step line never falls back to the Freeze shoulder line")
+# Freeze v4's own prompt: byte for byte the text of 1c41a13 (sha256 of LEAD_CORE + LEAD_STEP + LEAD_GEN)
+blob = ns["LEAD_CORE"] + json.dumps(ns["LEAD_STEP"], sort_keys=True) + json.dumps(ns["LEAD_GEN"], sort_keys=True)
+check(hashlib.sha256(blob.encode()).hexdigest() == "51bf8d58625d84fac5d52ef8702ef22a4df6e35897c58be6e04c82014855f854", "Freeze v4 prompt byte-identical to 1c41a13")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)
