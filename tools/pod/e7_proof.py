@@ -3,7 +3,7 @@
 Dance v7 (/beta/energy7 = the Freeze v4 intro + GO LOW + the Energy Dance, docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md) and Freeze v4
 (/beta/freeze4) WITH her live brain, her live Ditto lips and her live SoulX face, recorded with the tab's sound, under real-world
 conditions (2026-12-13 job 2: a real girl in a cafe - her picture flickered and Nova did not hear the girl).
-E7_SCEN = comma list of mock children (default "1,2,3,4,5"), each a fresh page and its own recording:
+E7_SCEN = comma list of mock children (default "1,2,3,4,5"; 6 = typed "im rafy", 7 = quiet child), each a fresh page and its own recording:
   1 normal    energy7, the recorded girl (dance-kid-mirrored), "Hi Nova! My name is Shuki.", "Yes! I love dancing.", "Yes! I am ready!"
   2 cafe      energy7, the same voice lines with cafe ambience mixed under them at -15 dB (tools/pod/assets/cafe_bed.mp3, looped all
               game); the Ready answer goes through "Tap and talk"
@@ -30,7 +30,11 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         "2": dict(tag="cafe", page="energy7", q=E7Q, say=["name", "chat", "ready"], cafe=True, tapready=True),
         "3": dict(tag="weak", page="energy7", q=E7Q, say=["name", "chat", "ready"], net=True),
         "4": dict(tag="typed", page="energy7", q=E7Q, say=[], type={"name": "My name is Shuki", "ready": "yes"}),
-        "5": dict(tag="freeze", page="freeze4", q=F4Q, say=["chat"], cafe=True, type={"name": "My name is Shuki"}, stop_after_game_s=25)}
+        "5": dict(tag="freeze", page="freeze4", q=F4Q, say=["chat"], cafe=True, type={"name": "My name is Shuki"}, stop_after_game_s=25),
+        # 2026-12-14 Refael live 082836: (6) a lowercase typed name must be caught, never "That's okay, let's play!" after she said it;
+        # (7) a fully quiet child: she says at most her greeting + ONE re-ask, then listens - no talking to herself, no "step back".
+        "6": dict(tag="rafy", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "ready": "yes"}, expect="rafy"),
+        "7": dict(tag="quiet", page="energy7", q=E7Q, say=[], quiet_s=45)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
 # 2026-12-13 (fix 6, pod 347hbacwsjde0j run 3 NOT RUN: the throttle hit the 17 MB preload, Play was clicked on a not-ready page). Two more
@@ -165,6 +169,9 @@ def run(p, n, sc, kid):
         if sc.get("stop_after_game_s") and has("music", "song started"):
             if "gs" not in done: done["gs"] = time.time()
             elif time.time() - done["gs"] > sc["stop_after_game_s"]: break
+        if sc.get("quiet_s") and has("lead", "greeting played"):
+            if "q0" not in done: done["q0"] = time.time()
+            elif time.time() - done["q0"] > sc["quiet_s"]: break
         if "result" in seen: break
         if any(e["kind"] in ("refused", "FATAL") for e in L): F.shot(pg, f"e7-qa-{n}-refused.png"); break
         time.sleep(0.25)
@@ -187,8 +194,20 @@ def run(p, n, sc, kid):
            "play_to_dance": [J(e) for e in kk("play-to-dance")], "ready": [J(e) for e in kk("ready-yes")], "drop": data.get("drop"),
            "backups": [e["detail"][:90] for e in kk("lead") if "backup" in str(e["detail"])], "refused": [e["detail"] for e in kk("refused")],
            "errors": errs[:5], "result": (kk("result") or [{"detail": "{}"}])[-1]["detail"] if kk("result") else None, "mean_db": mean, "sid": data.get("sid"), "said": said}
-    heard_name = any("shuki" in str(e["detail"]).lower() for e in kk("you-text"))
+    exp = sc.get("expect", "shuki")
+    heard_name = any(exp in str(e["detail"]).lower() for e in kk("you-text"))
+    pushes = [str(e["detail"]) for e in kk("lead") if "push " in str(e["detail"])]
     ok = not kk("refused") and not errs and heard_name and (bool(kk("result")) if page == "energy7" else has("music", "song started"))
+    if sc.get("expect"):                                                   # the name was caught by the page and the no-name line never played
+        caught = any(('"name": "%s"' % exp) in str(e["detail"]).lower().replace('":"', '": "') for e in kk("lead-kid")) or any(("name from her own echo: " + exp) in str(e["detail"]).lower() for e in kk("lead"))
+        noname = any("(noname)" in x for x in pushes)
+        print(f"[{n} {sc['tag']}] name caught by the page {caught} | no-name line played {noname}", flush=True)
+        ok = ok and caught and not noname
+    if sc.get("quiet_s"):                                                  # quiet child: greeting + at most one re-ask, nothing else
+        heard_name = True
+        talk_to_self = [x for x in pushes if not ("(greet)" in x or "(reask)" in x)]
+        print(f"[{n} {sc['tag']}] her pushed lines {pushes} | lines after the re-ask {talk_to_self}", flush=True)
+        ok = not kk("refused") and not errs and len(pushes) <= 2 and not talk_to_self
     if sc.get("net") and shaped: ok = ok and bool(kk("steady"))         # her picture was really shaped: it must have fallen back (and it is logged)
     if sc.get("net") and not shaped: print(f"[{n} {sc['tag']}] NOTE: WebRTC not shaped (no tc/NET_ADMIN on this pod) - only HTTP/WS were weak; no picture fallback demanded", flush=True)
     print(f"[{n} {sc['tag']}] CHECKS", json.dumps(chk, default=str)[:6000], flush=True)
