@@ -848,6 +848,13 @@ LEAD_STEP_E7["CHAT"] = LEAD_STEP_E4["CHAT"].replace(
     "and then: you two are going to dance a big, FAST dance together - and first, a gold bar is shining on their screen: can they "
     "go low, under it?")
 assert "FAST dance" in LEAD_STEP_E7["CHAT"], "energy7 prompt: the CHAT text of energy4 changed"
+# 2026-12-14 (pod dtoqiy003z4m63, after the NAME LAW was in her core: "Hi Shooky! I'm glad you're here."): the ban goes in the turn's
+# own NOW note too - the per-turn note outweighs the core text. Test: energy7_brain_test.py
+LEAD_E7_NAME_NOW = (" WHEN THEY SAY THEIR NAME: say the name ONCE with joy + ONE short question, like 'Shuki! Ooh, cool name! Do you like to "
+    "dance?'. NO 'hi' / 'hello' / 'hey' (you said hi already), NO 'glad you're here' / 'happy you're here' / 'nice to meet you' / 'lovely "
+    "to meet you'.")
+LEAD_STEP_E7["NAME"] = LEAD_STEP_E7["NAME"].rstrip() + LEAD_E7_NAME_NOW + "\n"
+LEAD_STEP_E7["GREET"] = LEAD_STEP_E7["GREET"].rstrip() + LEAD_E7_NAME_NOW + "\n"
 LEAD_STEP_E7["READY"] = ("\nNOW: [stage note] you just asked the child if they are ready for the big fast dance - it starts right after "
     "your answer. When they answer: ONE or TWO tiny sentences, eight words at most: echo THEIR word with joy, then 'let's go!'. "
     "Examples: child: Yes, I am ready! -> Nova: You're ready?! Yesss, let's go! | child: Ready! -> Nova: Ready, ready! Woo, let's go! | "

@@ -3,7 +3,7 @@ Loads only the prompt constants and the two pure functions (the brain module nee
 import ast, os, sys
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py"), encoding="utf-8").read()
 mod = ast.parse(src)
-NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT", "LEAD_E7_NAME_LAW",
+NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT", "LEAD_E7_NAME_LAW", "LEAD_E7_NAME_NOW",
          "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB", "LEAD_E7_STYLE", "LEAD_E7_NEVER", "LEAD_E7_EXAMPLES", "LEAD_VOICE", "LEAD_VOICE_E7", "LEAD_SPEED"}
 keep = []
 for n in mod.body:
@@ -97,4 +97,6 @@ check('voice=(_voice or (lead_voice(lead["variant"]) if _lead else None))' in sr
 assert "hi Shuki" not in ns["LEAD_E7_EXAMPLES"], "the name example must not teach a second hi"
 assert "NEVER 'hi'" in ns["LEAD_CORE_E7"] and "lovely to meet you" in ns["LEAD_CORE_E7"], "the name-answer law is in her brain"
 print("PASS brain: no second hi in the name answer (example + law)")
+assert "glad you're here" in ns["LEAD_STEP_E7"]["NAME"] and "NO 'hi'" in ns["LEAD_STEP_E7"]["NAME"], "the name ban is in the NAME turn note"
+print("PASS brain: the NAME turn note itself bans a second hi / glad you're here")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)
