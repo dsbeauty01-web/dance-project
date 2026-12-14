@@ -298,7 +298,7 @@ GESTURES = os.environ.get("NOVA_GESTURES", "0") == "1"
 GESTURE_URL = os.environ.get("DITTO_URL", "http://127.0.0.1:8031").rstrip("/") + "/gesture"
 GESTURE_GAP_S = {"listen": 5.0, "cheer": 6.0, "wave": 20.0}   # [CLI-FILL] baked-gestures skill: never the same family back to back; QUESTION
 _gest_last = {}
-def gesture(clip, why=""):
+def body_clip(clip, why=""):
     """ask the Ditto motion bank for one body clip (wave | listen | cheer). Never raises, never blocks."""
     if not GESTURES: return False
     now = time.time()
@@ -1479,7 +1479,7 @@ async def relay(request):
                 _gl = str(verbatim or (instructions.get("input", [{}])[0].get("content", [{}])[0].get("text") if isinstance(instructions, dict) else instructions) or "")
                 try:
                     _gc = gesture_for_line(boundary["why"] or "", _gl)
-                    if _gc and not sgate["on"]: gesture(_gc, boundary["why"] or "?")
+                    if _gc and not sgate["on"]: body_clip(_gc, boundary["why"] or "?")
                 except Exception as _ge: print("[GESTURE] skipped:", str(_ge)[:60], flush=True)
             return True
         except Exception as _e:
@@ -4086,7 +4086,7 @@ async def relay(request):
                         tr("kid.speech_started")
                         lead["kid_talking"] = True
                         try:
-                            if GESTURES and not sgate["on"]: gesture("listen", "kid started talking")
+                            if GESTURES and not sgate["on"]: body_clip("listen", "kid started talking")
                         except Exception: pass
                         turn["kid_ts"] = time.time(); turn["retried"] = False   # TURN-GATE: real voice
                         utt["n"] += 1; utt["start"] = max(0, len(kidbuf) - UTT_PREROLL)   # TRANSCRIPT-RACE
