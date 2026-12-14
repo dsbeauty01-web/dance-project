@@ -38,6 +38,12 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         # 2026-12-14 SHARED INTRO: (8) the child types "freeze" at the game pick -> the Freeze page, no second greeting, the game starts
         # 2026-12-14 FREEZE PERFECT: (9) the whole Freeze game (recorded child moves, typed name, cafe noise) to its result screen
         "9": dict(tag="freezefull", page="freeze4", q=F4Q, say=["chat"], cafe=True, type={"name": "My name is Shuki"}),
+        # 2026-12-14 THE GAME LOOP (Refael: "1 min dance between games, then another game?"):
+        # (10) Energy game -> 1-min dance break -> "Wanna play Freeze now?" typed "freeze" -> the Freeze page plays
+        "10": dict(tag="loopE", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "energy", "ready": "yes", "next": "freeze"}, expect="rafy", loop="E", cap=480),
+        # (11) Freeze (from the shared intro) -> her "dance break" -> the Energy page -> 1-min break -> "Wanna play Energy now?" typed
+        #      "energy" -> the Energy dance starts
+        "11": dict(tag="loopF", page="freeze4", q=F4Q + "&e7from=1&name=Rafy", say=[], cafe=True, type={"next": "energy"}, loop="F", cap=480),
         "8": dict(tag="pickfreeze", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "freeze"}, expect="rafy", pickfreeze=True)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
@@ -130,11 +136,13 @@ def run(p, n, sc, kid):
              ("dance", H('count', 'DANCE'), 3.0), ("card", H('card'), 0.6), ("fire", H('FIRE'), 0.5), ("face-1", H('face-on'), 1.2), ("face-2", cnt('face-on', 2), 1.2),
              ("fallback", H('steady', 'fallback'), 0.3), ("live-again", H('steady', '"to":"live"'), 0.3), ("typed", H('typed'), 0.6), ("tap", H('tap-talk'), 0.4),
              ("goodbye", H('goodbye'), 2.5), ("result", H('result'), 2.5), ("freeze-game", H('music', 'song started'), 3.0)]
-    seen, k_, t_end, said, done = set(), 0, time.time() + CAP_S, {}, {}
-    L = []
+    seen, k_, t_end, said, done = set(), 0, time.time() + sc.get("cap", CAP_S), {}, {}
+    L = []; allL = {}                                                     # 2026-12-14: the loop crosses pages - every page's log is kept
     while time.time() < t_end:
         try: L = pg.evaluate("() => window.novaLog || window.freeze4Log || []") or []   # 2026-12-14: a page switch (energy7 -> freeze4) returns None mid-navigation
         except Exception: time.sleep(0.5); continue
+        try: allL[(pg.url or "").split("?")[0]] = L
+        except Exception: pass
         txt = lambda e: e["detail"] if isinstance(e["detail"], str) else json.dumps(e["detail"])
         has = lambda k, s='': any(e["kind"] == k and s in txt(e) for e in L)
         last_t = lambda k, s='': max([e["t"] for e in L if e["kind"] == k and s in txt(e)] or [None]) if has(k, s) else None
@@ -190,7 +198,25 @@ def run(p, n, sc, kid):
         if sc.get("quiet_s") and has("lead", "greeting played"):
             if "q0" not in done: done["q0"] = time.time()
             elif time.time() - done["q0"] > sc["quiet_s"]: break
-        if "result" in seen: break
+        if sc.get("loop"):
+            nk = "next-game"
+            if "next" in sc.get("type", {}) and "next" not in said and has(nk, "asked") and her_quiet != -1 and now_t - max(her_quiet, last_t(nk, "asked") or 0) > 0.8:
+                said["next"] = typek("next")
+            want = "freeze4" if sc["loop"] == "E" else "energy7"
+            if "next" in said or (sc["loop"] == "F" and done.get("left")):
+                try:
+                    if want in (pg.url or "") and "go2" not in done and pg.is_visible("#go"):
+                        time.sleep(1.0); pg.click("#go"); done["go2"] = time.time(); print(f"[{n}] {want}: tapped Play (a tap after the page switch)", flush=True)
+                except Exception: pass
+            if sc["loop"] == "F" and has("next", "to ") : done["left"] = 1
+            if sc["loop"] == "F" and not done.get("left") and "energy7" in (pg.url or ""): done["left"] = 1
+            if sc["loop"] == "E" and has("lead", "from the shared intro") and has("music", "song started"):
+                if "fz" not in done: done["fz"] = time.time()
+                elif time.time() - done["fz"] > 12: break
+            if sc["loop"] == "F" and "energy7" in (pg.url or "") and has("song-start"):
+                if "es" not in done: done["es"] = time.time()
+                elif time.time() - done["es"] > 15: break
+        elif "result" in seen: break
         if any(e["kind"] in ("refused", "FATAL") for e in L): F.shot(pg, f"e7-qa-{n}-refused.png"); break
         time.sleep(0.25)
     time.sleep(3)
@@ -198,9 +224,12 @@ def run(p, n, sc, kid):
         try: cdp.send("Network.emulateNetworkConditions", dict(NET_BASE, latency=0, downloadThroughput=-1, uploadThroughput=-1, packetLoss=0))
         except Exception: pass
         if shaped: print(f"[{n}] network restored | {netem(None)[1]}", flush=True)
-    data = pg.evaluate("() => ({ log: window.novaLog, sid: window.__sessionLog?.sid, drop: window.__e7?.drop || null, mic: window.__kidMic })")
+    data = pg.evaluate("() => ({ log: window.novaLog, sid: window.__sessionLog?.sid, drop: window.__e7?.drop || null, mic: window.__kidMic, url: location.href.split('?')[0] })")
     F.recorder_stop(rec); pg.goto("about:blank"); time.sleep(2); ctx.close()
     with open(os.path.join(OUT, f"e7-qa-{n}-page.json"), "w") as fh: json.dump({**data, "said": said, "done": {k: 1 for k in done}, "console": con[-300:]}, fh)
+    if sc.get("loop"):                                                    # the earlier page(s) + the last page's final log
+        last_url = data.get("url")
+        data["log"] = sum((v for u, v in allL.items() if u != last_url), []) + (data.get("log") or [])
     L = data.get("log") or []; kk = lambda kind: [e for e in L if e["kind"] == kind]   # 2026-12-14: a page that never loaded (404) gives no log
     J = lambda e: e["detail"] if isinstance(e["detail"], dict) else (json.loads(e["detail"]) if str(e["detail"]).startswith("{") else {})
     vol = subprocess.run(["ffmpeg", "-i", os.path.join(OUT, f"e7-qa-{n}.mp4"), "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
@@ -233,6 +262,19 @@ def run(p, n, sc, kid):
         talk_to_self = [x for x in pushes if not ("(greet)" in x or "(reask)" in x)]
         print(f"[{n} {sc['tag']}] her pushed lines {pushes} | lines after the re-ask {talk_to_self}", flush=True)
         ok = not kk("refused") and not errs and len(pushes) <= 2 and not talk_to_self
+    if sc.get("loop"):                                                     # the loop: a real 1-min break, the yes, the next game really started
+        brk_s = [J(e) for e in kk("break") if J(e).get("start")]; brk_e = [J(e) for e in kk("break") if J(e).get("end")]
+        nxt = [J(e) for e in kk("next-game") if J(e).get("ans")]; lines = [J(e).get("line") for e in kk("break") if J(e).get("line")]
+        if sc["loop"] == "E":
+            nxt_ok = any(x.get("ans") == "freeze" for x in nxt)
+            started = any("from the shared intro" in str(e["detail"]) for e in kk("lead")) and any("song started" in str(e["detail"]) for e in kk("music"))
+        else:
+            nxt_ok = any(x.get("ans") == "energy" for x in nxt)
+            started = bool(kk("song-start")) and bool([e for e in kk("result") if "rounds" in str(e["detail"])])
+        brk_ms = brk_e[0].get("ms") if brk_e else None
+        print(f"[{n} {sc['tag']}] break start {bool(brk_s)} | break end {bool(brk_e)} ({brk_ms} ms) | her break lines {lines} | next {nxt} | next game started {started}", flush=True)
+        ok = not kk("refused") and not errs and bool(brk_s) and bool(brk_e) and (brk_ms or 0) > 55000 and nxt_ok and started
+        if sc["loop"] == "E": ok = ok and heard_name
     if sc.get("net") and shaped: ok = ok and bool(kk("steady"))         # her picture was really shaped: it must have fallen back (and it is logged)
     if sc.get("net") and not shaped: print(f"[{n} {sc['tag']}] NOTE: WebRTC not shaped (no tc/NET_ADMIN on this pod) - only HTTP/WS were weak; no picture fallback demanded", flush=True)
     print(f"[{n} {sc['tag']}] CHECKS", json.dumps(chk, default=str)[:6000], flush=True)

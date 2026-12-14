@@ -1729,7 +1729,7 @@ async function gamePick(){
   return pick;
 }
 function freezeHandoff(){
-  const q = new URLSearchParams(location.search); q.set('e7from', '1'); if (leadS.name) q.set('name', leadS.name);
+  const q = new URLSearchParams(location.search); q.delete('from'); q.set('e7from', '1'); if (leadS.name) q.set('name', leadS.name);
   log('pick', 'Freeze: hand over to freeze4 with the name ' + (leadS.name || '-'));
   try { magicBurst(); } catch (_){ }
   /* the pod serves pages without '.html' (/beta/energy7 -> /beta/freeze4; scenario 8 got '404: Not Found' on freeze4.html): same path style as this page */
@@ -1921,7 +1921,7 @@ function goodbyeText(stars){
   const best = ['swing', 'low', 'sky', 'jump'].filter(m => c[m] > 0).sort((a, b) => c[b] - c[a])[0], word = { swing: 'swings', low: 'go lows', sky: 'sky reaches', jump: 'jumps' };
   const fact = F > 0 ? `You hit FIRE ${F === 1 ? 'one time' : F + ' times'}!` : best ? `${c[best]} ${c[best] === 1 ? word[best].replace(/s$/, '') : word[best]}!` : 'We danced the whole song together!';
   const low = E7.drop?.res === 'win' ? ' And you went SO low!' : '';          // only when the camera really saw it under the bar
-  return `${open} ${fact}${low}` + (NEXT_ON ? ' Wanna play Freeze now?' : ' Bye bye!'); }
+  return `${open} ${fact}${low}` + (BREAK_ON ? ' Dance break time - one minute, dance any way you want!' : NEXT_ON ? ' Wanna play Freeze now?' : ' Bye bye!'); }
 async function runEnding(){
   const stars = G.score.stars(); document.body.classList.remove('fire', 'dancing'); hideCard(); $('e7meter').classList.remove('on'); $('e7lost').classList.remove('on');
   E7.songT = null;
@@ -1933,31 +1933,68 @@ async function runEnding(){
   const filled = (async () => { await waitVoiceStart(8000); showResult(stars, true); })();
   await leadPlayed(text, 15000); await filled;
   log('goodbye-said', { ms: Math.round(performance.now() - t0) }); await sleep(600);
-  if (NEXT_ON && await nextGame() === 'freeze') return freezeHandoff();
+  if (BREAK_ON) await danceBreak();
+  if (NEXT_ON && await nextGame('freeze', BREAK_ON) === 'freeze') return freezeHandoff();
   showResult(stars, false);
 }
 /* 2026-12-14 ANOTHER GAME (Refael: "dynamic - after a game, the next one"): her ending asks "Wanna play Freeze now?" (goodbyeText);
    the child answers yes / Freeze by voice or typing, or taps a button. No / bye / quiet NEXT_WAIT_MS -> her bye and the result as before.
    ?next=0 = the old ending. */
-const NEXT_ON = Q.get('next') !== '0', NEXT_WAIT_MS = 8000;   // [CLI-FILL] 8 s: a tired child after a song answers slower than at the pick
-async function nextGame(){
+const NEXT_ON = Q.get('next') !== '0', NEXT_WAIT_MS = 8000;
+const FROMF = Q.get('from') === 'freeze', FROMF_NAME = (Q.get('name') || '').replace(/[^A-Za-z\u05d0-\u05ea' -]/g, '').slice(0, 20);   // [CLI-FILL] 8 s: a tired child after a song answers slower than at the pick
+async function nextGame(game = 'freeze', ask = false){
   screen('10b-next'); leadStep('GO');                                    // her answer is the page's line below (one line, not two)
+  const GN = game === 'freeze' ? 'Freeze' : 'Energy', NM = DANCE_NAME() ? ', ' + DANCE_NAME() : '';
+  if (ask){ const q = 'Wanna play ' + GN + ' now' + NM + '?'; leadSay(q, { step: 'END' }); leadPlayedAt.delete(q); await leadPlayed(q, 9000); log('next-game', { asked: q }); }
   let ans = null, how = '';
+  const GAME_RE = game === 'freeze' ? PICK_FREEZE_RE : PICK_ENERGY_RE;
   const box = document.createElement('div'); box.id = 'pickBox';
-  box.innerHTML = '<button type="button" data-g="freeze">\u2744\ufe0f Freeze!</button><button type="button" data-g="bye" style="background:linear-gradient(#9aa0b4,#5d6378)">\ud83d\udc4b Bye</button>';
+  box.innerHTML = '<button type="button" data-g="' + game + '">' + (game === 'freeze' ? '\u2744\ufe0f Freeze!' : '\u26a1 Energy!') + '</button><button type="button" data-g="bye" style="background:linear-gradient(#9aa0b4,#5d6378)">\ud83d\udc4b Bye</button>';
   document.body.appendChild(box);
   box.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.g; if (g && !ans){ ans = g; how = 'button'; } });
   const onKid = e => { if (ans) return; const t = String(e.detail || '');
-    if (PICK_FREEZE_RE.test(t) || YES_RE.test(t)){ ans = 'freeze'; how = 'voice'; } else if (isNo(t) || /\bbye\b/i.test(t)){ ans = 'bye'; how = 'voice'; } };
+    if (GAME_RE.test(t) || YES_RE.test(t)){ ans = game; how = 'voice'; } else if (isNo(t) || /\bbye\b/i.test(t)){ ans = 'bye'; how = 'voice'; } };
   addEventListener('nova:kid', onKid); kin.enable(true);
   const t0 = performance.now();
   while (!ans){ if (!kid.pending && !typingNow() && !herV.on && performance.now() - t0 > NEXT_WAIT_MS){ ans = 'bye'; how = 'quiet'; } await sleep(80); }
   removeEventListener('nova:kid', onKid); box.remove();
   log('next-game', { ans, how, ms: Math.round(performance.now() - t0) });
   if (ans === 'bye'){ const t = 'Bye bye' + (DANCE_NAME() ? ', ' + DANCE_NAME() : '') + '! Come dance again soon!'; leadSay(t, { step: 'END' }); await leadPlayed(t, 9000); }
-  else { const t = 'Yesss! Freeze time - follow me!'; leadSay(t, { step: 'END' }); await leadPlayed(t, 9000); }
+  else if (game === 'freeze'){ const t = 'Yesss! Freeze time - follow me!'; leadSay(t, { step: 'END' }); await leadPlayed(t, 9000); }
+  else { const t = 'Yesss! Energy time - big fast moves, fill the gold bar!'; leadSay(t, { step: 'END' }); leadPlayedAt.delete(t); await leadPlayed(t, 9000); }
   return ans;
 }
+/* 2026-12-14 THE DANCE BREAK (Refael: "between games 1 min dance, then another game?"): a free minute on her dance song, NO score,
+   NO judging (truth-gate: she says nothing about the child's moves that the camera did not see). Her dance video + the song body
+   (BREAK_FROM..), the lights follow the child, a small clock counts down. Her voice in the air: 2 short lines only (half way, 10 s
+   left), true lines (only "keep dancing" when the camera saw arms move in the last 3 s). ?break=0 = no break, ?breaks=<s> length. */
+const BREAK_ON = Q.get('break') !== '0', BREAK_S = Math.max(10, Math.min(120, +(Q.get('breaks') || 60)));   // 60 s = Refael's "1 min"
+const BREAK_FROM = 70;                     // [CLI-FILL] 70 s = inside the song body (SONG.meterFrom 22 .. meterTo 144): 60 s fits before the outro
+const BREAK = { on: false, moved: 0 };
+async function danceBreak(){
+  const v = PIC.dance; screen('10a-break'); BREAK.on = true; BREAK.moved = 0; document.body.classList.add('dancing'); kin.enable(false);
+  const clk = document.createElement('div'); clk.id = 'brkClock'; clk.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;font:800 34px/1 'Baloo 2',Nunito,system-ui;color:#ffc83d;text-shadow:0 0 18px #ff8a1f,0 3px 0 #3a1d7a;pointer-events:none";
+  document.body.appendChild(clk);
+  v.currentTime = BREAK_FROM; await Promise.race([new Promise(ok => v.addEventListener('seeked', ok, { once: true })), sleep(1500)]);
+  songGain.gain.value = 1; if (!await startSound(v, 'music')){ v.muted = true; await v.play().catch(() => {}); }
+  setVoice('air'); v.classList.remove('zoomIn'); void v.offsetWidth; v.classList.add('zoomIn');
+  log('break', { start: true, s: BREAK_S, from: BREAK_FROM, audio: audioState() });
+  const t0 = performance.now(); let half = false, last10 = false, confHalf = false;
+  for (;;){ const el = (performance.now() - t0) / 1000, left = Math.max(0, Math.ceil(BREAK_S - el));
+    clk.textContent = '\ud83c\udf89 DANCE BREAK ' + left;
+    if (v.currentTime >= SONG.meterTo - 0.5) v.currentTime = SONG.meterFrom;   // a longer break loops the song body, never the outro
+    if (!half && el >= BREAK_S / 2){ half = true; const nm = DANCE_NAME() ? ', ' + DANCE_NAME() : '';
+      const t = performance.now() - handsSeenAt < 3000 ? 'Yes' + nm + '! Keep dancing!' : 'Dance with me' + nm + '!';
+      leadSay(t, { step: 'END' }); leadPlayedAt.delete(t); log('break', { line: t, armsSeen: performance.now() - handsSeenAt < 3000 }); }
+    if (!confHalf && el >= BREAK_S / 2 + 1){ confHalf = true; try { confetti(); } catch (_){ } }
+    if (!last10 && BREAK_S >= 20 && el >= BREAK_S - 10){ last10 = true; const t = 'Ten more seconds!'; leadSay(t, { step: 'END' }); leadPlayedAt.delete(t); log('break', { line: t }); }
+    if (el >= BREAK_S) break; await sleep(100); }
+  for (let i = 10; i >= 0; i--){ songGain.gain.value = i / 10; await sleep(120); } v.pause(); songGain.gain.value = 1;
+  clk.remove(); BREAK.on = false; document.body.classList.remove('dancing'); v.classList.remove('zoomIn');
+  setVoice('engine'); face.setBase('listening'); try { confetti(); } catch (_){ }
+  log('break', { end: true, ms: Math.round(performance.now() - t0) }); await sleep(700);
+}
+window.danceBreak = danceBreak;
 function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L31 59 L2 38 L38 38 Z';
   return `<svg viewBox="0 0 100 100"><path d="${p}" fill="rgba(255,255,255,.12)" stroke="#ffc83d" stroke-width="4"/></svg><svg class="fill" viewBox="0 0 100 100"><path d="${p}" fill="#ffc83d"/></svg>`; }
 let resShown = false;
@@ -1984,6 +2021,7 @@ function onPose(f, t){
   lastPose = f; lastPoseT = performance.now() / 1000; const k = toK(f); if (k) lights.feed(k);
   if (k && (k.lWrist || k.rWrist || k.lElbow || k.rElbow)) handsSeenAt = performance.now();
   if (!G) introFrame(f, t);
+  if (BREAK.on) return;                                                  // the dance break: lights only, never a score
   if (DROP && !DROP.done) dropFrame(f); else if (G) danceFrame(f);
 }
 /* TEST ONLY (?replay=<clip>&sync=1): the recorded child's own video is kept on the same clock as her pose track (energy6) */
@@ -2069,6 +2107,9 @@ async function begin(){
   /* ENERGY v7 START TIME: the greeting is asked as the magic entrance STARTS (her first sound came 1.8-2.4 s after the ask on the pod -
      longer than the entrance 1.1 s + her calm 0.6 s, so she is still seen calm before her first word; her voice is ungated at the
      reveal as before). Saves ~1.7 s of dead wait. */
+  /* 2026-12-14 BACK FROM FREEZE (?from=freeze&name=): the child already met her - no "what's your name", her first line opens the
+     dance break, then "Wanna play Energy now?" -> the Energy game straight away (no GO LOW intro, no game pick) */
+  if (FROMF){ leadS.name = FROMF_NAME; LEAD_L.greet = 'Dance break' + (FROMF_NAME ? ', ' + FROMF_NAME : '') + '! Dance with me for one minute!'; log('lead', 'back from Freeze: ' + LEAD_L.greet); }
   let greetAsked = false;
   const askGreet = () => { greetAsked = true; tAsk = performance.now(); leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (as her entrance starts)'); };
   if (!await leadReveal(tReady0, 'first', askGreet)) return refuse([TXT.noFace]);
@@ -2090,6 +2131,13 @@ async function begin(){
   }
   log('nova-shown', JSON.stringify({ wideLive: wide.state.live, wideFrames: wide.state.frames, voice: bridgeState().voice, speaking: true }));
   screen('3-hello');
+  if (FROMF){ await leadPlayed(LEAD_L.greet, 9000);
+    await danceBreak();
+    const g = await nextGame('energy', true);
+    if (g !== 'energy'){ screen('11-bye'); log('result', { from: 'freeze', ended: 'bye after the break', name: DANCE_NAME() || null }); return; }
+    await cameraCheck('pass');
+    $('novaPane').classList.add('dim'); leadStep('GO'); holdMicFor(30 * 60 * 1000); TIMES.ready = performance.now(); log('ready-done', { how: 'yes to Energy after the break' });
+    await runDance(); await runEnding(); return; }
   /* NAME -> CHAT -> GO LOW (Freeze's LEAD intro with the gold bar) -> her cheer + "ready for our big fast dance?" */
   const barRes = await leadIntro(tAsk);
   if (PICK_ON && barRes !== 'refused'){ const g = await gamePick(); if (g === 'freeze') return freezeHandoff(); }
@@ -2116,7 +2164,7 @@ window.freeze4Steady = E7.steady = { wide: steadyWide, pip: steadyPip };
 const kin = mountKidInput({ root: $('camPane'), log, active: () => leadPlayedAt.has(LEAD_L.greet), step: () => (E7.screen === '7-ready' ? 'READY' : DANCE_SCREENS.test(E7.screen) ? 'DANCE' : E7.screen === '10-goodbye' || E7.screen === '11-result' ? 'END' : leadS.step) || '' });
 kin.enable(false); kin.watchYesNo(true); window.freeze4Kin = E7.kin = kin;
 const DANCE_SCREENS = /^(8-count|9-dance)/;
-setInterval(() => { const want = leadS.shown && !DANCE_SCREENS.test(E7.screen) && E7.screen !== '11-result'; if (want !== kin.state.on) kin.enable(want); }, 300);
+setInterval(() => { const want = leadS.shown && !DANCE_SCREENS.test(E7.screen) && E7.screen !== '11-result' && E7.screen !== '10a-break'; if (want !== kin.state.on) kin.enable(want); }, 300);
 $('go').onclick = begin;
 preload().then(() => { if (Q.get('autostart') === '1') begin(); });
 </script>

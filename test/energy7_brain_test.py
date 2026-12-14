@@ -78,7 +78,12 @@ check(hashlib.sha256(blob.encode()).hexdigest() == "51bf8d58625d84fac5d52ef8702e
 pg = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "beta", "energy7.html"), encoding="utf-8").read()
 b_ = pg[pg.index("async function begin(){"):]
 check("const READY_BEAT_MS = 0;" in pg and "await sleep(Math.max(0, READY_BEAT_MS" in b_, "page: no camera beat before Nova (READY_BEAT_MS 0)")
-check(b_.index("await leadIntro(tAsk)") < b_.index("await cameraCheck(barRes)") < b_.index("await readyTurn()") < b_.index("await runDance()"), "page order: intro -> camera check -> Ready -> dance")
+m_ = b_[b_.index("const barRes"):]                                       # 2026-12-14: the back-from-Freeze path (FROMF) runs its own dance first
+check(m_.index("await leadIntro(tAsk)") < m_.index("await cameraCheck(barRes)") < m_.index("await readyTurn()") < m_.index("await runDance()"), "page order: intro -> camera check -> Ready -> dance")
+f_ = b_[b_.index("if (FROMF){ await leadPlayed"):]
+check(f_.index("await danceBreak()") < f_.index("await nextGame('energy', true)") < f_.index("await cameraCheck('pass')") < f_.index("await runDance()"), "back from Freeze: break -> 'Energy now?' -> camera check -> dance")
+check("if (BREAK_ON) await danceBreak();" in pg and "nextGame('freeze', BREAK_ON)" in pg, "after Energy: the dance break, then 'Freeze now?'")
+check("if (BREAK.on) return;" in pg, "the dance break never scores")
 cc = pg[pg.index("async function cameraCheck(res){"):pg.index("/* ── READY? (energy6 screen 7,")]
 check("leadMake('back'" in cc and "pass ? 'ready' : 'readyclose'" in cc and "E7.readyAsk = { key" in cc, "camera check: 'back' nudges in her live voice, then her Ready question (ready / readyclose)")
 check("cheerOut()" in cc and "leadPlayedAt.has(E7.cheer.key)" in cc, "camera check: her cheer is never cut (her check lines wait for it to play out)")

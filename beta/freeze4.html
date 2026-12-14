@@ -923,7 +923,13 @@ async function endingTL(d){
     while (performance.now() - tq < 8000 || kid.pending){ if (kid.textAt > n0) break; if (performance.now() - tq > 14000) break; await sleep(100); }
     if (kid.textAt > n0){ log('ending', 'the child answered: ' + kid.text); log('ending', 'her answer said=' + await waitHerLine(10000, kid.textAt)); }
     else log('ending', 'no answer in 8 s'); }
-  const t3 = performance.now(); novaSays(`Bye bye${name ? ', ' + name : ''}! Play again?`); log('ending', 'goodbye said=' + await waitHerLine(9000, t3));
+  /* 2026-12-14 the game loop (Refael: "1 min dance between games, then another game?"): after Freeze from the shared intro her last line
+     opens the dance break, which lives on the Energy page (her dance song): ?from=freeze&name= -> dance break -> "Wanna play Energy now?" */
+  const LOOP = E7FROM && Q.get('next') !== '0';
+  const t3 = performance.now(); novaSays(LOOP ? `Dance break time${name ? ', ' + name : ''}! Follow me!` : `Bye bye${name ? ', ' + name : ''}! Play again?`); log('ending', 'goodbye said=' + await waitHerLine(9000, t3));
+  if (LOOP){ const q = new URLSearchParams(location.search); q.delete('e7from'); q.set('from', 'freeze'); if (name) q.set('name', name);
+    const to = location.pathname.replace(/freeze4(\.html)?$/, m => 'energy7' + (m.endsWith('.html') ? '.html' : ''));
+    log('next', 'to ' + to + ' (dance break, then Energy?)'); setTimeout(() => { location.href = to + '?' + q.toString(); }, 2500); }
   $('again').classList.add('pulse'); log('ending', 'done ' + Math.round((performance.now() - t1) / 1000 + 1.4) + ' s');
 }
 
