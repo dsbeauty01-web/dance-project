@@ -197,7 +197,7 @@ def run(p, n, sc, kid):
     data = pg.evaluate("() => ({ log: window.novaLog, sid: window.__sessionLog?.sid, drop: window.__e7?.drop || null, mic: window.__kidMic })")
     F.recorder_stop(rec); pg.goto("about:blank"); time.sleep(2); ctx.close()
     with open(os.path.join(OUT, f"e7-qa-{n}-page.json"), "w") as fh: json.dump({**data, "said": said, "done": {k: 1 for k in done}, "console": con[-300:]}, fh)
-    L = data["log"]; kk = lambda kind: [e for e in L if e["kind"] == kind]
+    L = data.get("log") or []; kk = lambda kind: [e for e in L if e["kind"] == kind]   # 2026-12-14: a page that never loaded (404) gives no log
     J = lambda e: e["detail"] if isinstance(e["detail"], dict) else (json.loads(e["detail"]) if str(e["detail"]).startswith("{") else {})
     vol = subprocess.run(["ffmpeg", "-i", os.path.join(OUT, f"e7-qa-{n}.mp4"), "-vn", "-af", "volumedetect", "-f", "null", "-"], capture_output=True, text=True).stderr
     mean = next((l.split("mean_volume:")[1].strip() for l in vol.splitlines() if "mean_volume" in l), "?")
