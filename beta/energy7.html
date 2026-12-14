@@ -853,7 +853,7 @@ function say(text, cls = ''){ phaseCap = [text, cls]; if (game?.state.seen !== f
    wait after this one (GREET_WAIT_MS). */
 const FACE_WAIT_MS = (+Q.get('facewait') > 0 ? +Q.get('facewait') : 15) * 1000;
 async function bodyClipsOk(){
-  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? E7_CLIPS.map(c => E7_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
+  const all = [NOVA.idle, ...(Q.get('square') === '1' ? ['../media/energy7/nova_square_idle.mp4'] : []), ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? E7_CLIPS.map(c => E7_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
   await Promise.all(all.map(async u => { try { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } catch { bad.push(u); } }));
   return bad;
 }
@@ -1452,11 +1452,22 @@ const ROOM_EXT = { strip: 0.16, everyMs: 250 };   // [CLI-FILL] 16 % = the wides
 if (Q.get('roomext') !== '0'){ setInterval(roomExtDraw, ROOM_EXT.everyMs); addEventListener('resize', roomExtDraw); }
 /* ENERGY v8b WEAK START: [CLI-FILL] 8 s - the v8 normal runs showed her picture flowing in < 2 s after the voice; 8 s leaves room
    for a slow but working line before giving up on the live picture. QUESTION. ?weakms=<ms> overrides. */
+/* ENERGY v8f (2026-12-14, Refael live: "her size jumps, her body is distorted"): when her live body is the SQUARE waist-up bake
+   (?wide square, WIDE_W = WIDE_H) her backup is the SAME square waist-up clip (media/energy7/nova_square_idle.mp4 = the bank's
+   idle, mouth closed), shown plain (contain, no cut matrix) - same size, same framing, no full-body stretched into her pane.
+   Returns true when it handled it. Without a square live body: false (the old full-body idle path). */
+const SQUARE_IDLE = '../media/energy7/nova_square_idle.mp4';
+function backupPlay(){
+  const w = $('novaWide'), sq = Q.get('square') === '1' || (w && w.videoWidth > 0 && w.videoWidth === w.videoHeight);
+  if (!sq){ if (novaCur !== NOVA.idle) novaPlay(NOVA.idle); return false; }
+  const v = $('nova'); v.style.transition = 'none'; v.style.transform = ''; v.style.clipPath = '';
+  if (novaCur !== SQUARE_IDLE) novaPlay(SQUARE_IDLE);
+  log('backup', 'square waist-up backup (same framing as her live body)'); return true; }
 const WEAKFB = Q.get('weakfb') !== '0';
 const WEAK_START_MS = +Q.get('weakms') > 0 ? +Q.get('weakms') : 8000;
 function weakStart(c){
   const p = $('novaPane'); p.dataset.steady = 'fallback'; p.dataset.weak = '1';
-  if (novaCur !== NOVA.idle) novaPlay(NOVA.idle);
+  backupPlay();
   let n = $('weakNote'); if (!n){ n = document.createElement('div'); n.id = 'weakNote'; p.appendChild(n); }
   n.textContent = lang === 'he' ? 'חיבור איטי - התמונה החיה של נובה בהפסקה, הקול שלה ממשיך' : "Slow connection - Nova's live picture is paused, her voice goes on";
   log('weak-start', JSON.stringify(c)); try { rec.event('weak_start', c, performance.now() / 1000); } catch (_){ }
@@ -2006,7 +2017,7 @@ async function begin(){
    never takes the keyboard there). A typed turn is the child's turn exactly as if spoken (pod kid-type). */
 const steadyWide = createSteady({ video: TALKV, log, active: () => dual && !INTROFACE && leadS.shown && $('novaPane').dataset.stage === 'wide',
   onSwitch: (m) => { const p = $('novaPane'), v = $('nova');
-    if (m === 'fallback'){ if (novaCur !== NOVA.idle) novaPlay(NOVA.idle); try { const k = cutMatrix(); v.style.transition = 'none'; v.style.transformOrigin = '0 0'; v.style.transform = k.m; v.style.clipPath = k.zin; } catch (_){ } p.dataset.steady = 'fallback'; }
+    if (m === 'fallback'){ if (backupPlay()) { p.dataset.steady = 'fallback'; return; } if (novaCur !== NOVA.idle) novaPlay(NOVA.idle); try { const k = cutMatrix(); v.style.transition = 'none'; v.style.transformOrigin = '0 0'; v.style.transform = k.m; v.style.clipPath = k.zin; } catch (_){ } p.dataset.steady = 'fallback'; }
     else { p.dataset.steady = 'live'; if (p.dataset.weak){ delete p.dataset.weak; $('weakNote')?.remove(); log('weak-start', 'picture back'); } setTimeout(() => { if (p.dataset.steady === 'live' && p.dataset.stage === 'wide'){ v.style.transform = ''; v.style.clipPath = ''; } }, 350); } } });
 const steadyPip = createSteady({ video: pip.video, log: (k, d) => log(k + '-face', d), active: () => leadS.shown && $('novaPane').dataset.stage === 'game' && pip.root?.dataset.show === '1',
   onSwitch: m => pip.root?.classList.toggle('steady-off', m === 'fallback') });
