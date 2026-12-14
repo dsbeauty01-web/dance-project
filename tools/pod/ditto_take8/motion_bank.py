@@ -32,6 +32,10 @@ class Bank:
         self.idle = [s["name"] for s in spec["segments"] if s.get("kind") == "idle"]
         self.aliases = dict(spec.get("aliases") or {})
         self.skip = set(spec.get("skip") or [])            # held (near-identical) frames, skipped so a hold is never a freeze
+        # 2026-12-14 MATCH CUT (ditto-lips skill: "bank joins: morph, never crossfade"; Refael live: a gesture cut in mid-sway jumped 15.8 vs
+        # 0.6 normal): rest_dist[i] = how far bank frame i is from the key (rest) frame; a gesture starts only on an idle frame whose
+        # distance is <= rest_ok (the builder writes both), or after DITTO_GESTURE_MAXWAIT_S. No rest_dist in the json = the old behaviour.
+        self.rest = spec.get("rest_dist"); self.rest_ok = float(spec.get("rest_ok", 0) or 0)
         if not self.idle: raise ValueError("motion bank: no idle segment")
 
     @classmethod
@@ -104,11 +108,17 @@ class Scheduler:
             self.blend = deque((min(p + i, hi - 1), i / (self.xf + 1)) for i in range(1, self.xf + 1))
         self.cur, self.pos, self.kind = name, 0, "gesture"; self.pending = None
 
+    def _at_rest(self) -> bool:
+        """True when the idle frame about to play is close to the key frame (match cut); always True without rest data"""
+        if not self.b.rest or self.b.rest_ok <= 0: return True
+        i = self.b.seg[self.cur]["start"] + max(0, self.pos - 1)          # the frame ON SCREEN now (the last one played): the cut leaves from it
+        return 0 <= i < len(self.b.rest) and self.b.rest[i] <= self.b.rest_ok
+
     def next_index(self, *_):
         with self.lock:
             if self.pending and (self.kind == "idle"):
                 if self.clock() - self.pending["t"] > float(E("DITTO_GESTURE_STALE_S", "8")): self.pending = None
-                else: self._start(self.pending["name"])
+                elif self._at_rest() or self.clock() - self.pending["t"] >= float(E("DITTO_GESTURE_MAXWAIT_S", "1.2")): self._start(self.pending["name"])
             seg = self.b.seg[self.cur]
             if seg["start"] + self.pos >= seg["end"]:
                 # junction (lane/live-motion D3): segments are trimmed off their eased still ends; the next one fades in over the
