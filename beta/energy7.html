@@ -162,6 +162,9 @@ body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-p
 #novaWide{transition:scale .3s ease-out,filter .3s ease-out,opacity .3s ease-in-out}
 #novaPane[data-stage=wide][data-steady=fallback] #novaWide{opacity:0}
 #novaPane[data-stage=wide][data-steady=fallback] #nova{visibility:visible}
+/* ENERGY v8b weak start: the stalled close-up is hidden, her idle clip shows, and a visible yellow note says why (never silent) */
+#novaPane[data-weak="1"][data-steady=fallback] .nova-close{visibility:hidden}
+#weakNote{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:30;background:#ffd84d;color:#222;font:600 13px/1.3 system-ui,sans-serif;padding:6px 12px;border-radius:14px;box-shadow:0 2px 8px #0004;max-width:90%;text-align:center}
 .nova-pip.steady-off{opacity:0;transition:opacity .3s ease-in-out}
 /* ── ENERGY v7: the Energy Dance (beta/energy6.html) inside Freeze's two panels. Her pane in the game = the dance video (#dance, her own
    dance in her studio, cover-fitted, never stretched); the talk stages are Freeze's exactly. Sizes are energy6's, re-based on the pane. ── */
@@ -1434,13 +1437,29 @@ function roomExtDraw(){
 let roomSnap = null;
 const ROOM_EXT = { strip: 0.16, everyMs: 250 };   // [CLI-FILL] 16 % = the widest strip with no part of her in it on the talk body (her arm starts at ~22 % of the frame, measured on Refael's screenshot 2026-11-28)
 if (Q.get('roomext') !== '0'){ setInterval(roomExtDraw, ROOM_EXT.everyMs); addEventListener('resize', roomExtDraw); }
+/* ENERGY v8b WEAK START: [CLI-FILL] 8 s - the v8 normal runs showed her picture flowing in < 2 s after the voice; 8 s leaves room
+   for a slow but working line before giving up on the live picture. QUESTION. ?weakms=<ms> overrides. */
+const WEAKFB = Q.get('weakfb') !== '0';
+const WEAK_START_MS = +Q.get('weakms') > 0 ? +Q.get('weakms') : 8000;
+function weakStart(c){
+  const p = $('novaPane'); p.dataset.steady = 'fallback'; p.dataset.weak = '1';
+  if (novaCur !== NOVA.idle) novaPlay(NOVA.idle);
+  let n = $('weakNote'); if (!n){ n = document.createElement('div'); n.id = 'weakNote'; p.appendChild(n); }
+  n.textContent = lang === 'he' ? 'חיבור איטי - התמונה החיה של נובה בהפסקה, הקול שלה ממשיך' : "Slow connection - Nova's live picture is paused, her voice goes on";
+  log('weak-start', JSON.stringify(c)); try { rec.event('weak_start', c, performance.now() / 1000); } catch (_){ }
+}
 async function leadReveal(tFrom, tag, onEntrance){
   const t0 = performance.now(); let flowSince = 0, c = {};
   while (performance.now() - t0 < REVEAL.capMs){
     const st = bridgeState(), hv = herVoiceState();
     c = { brain: !!st.ws, lead: leadS.on, voiceTrack: !!st.voice && hv.live, audioCtx: hv.ctx, trackMuted: hv.muted, picture: dual ? !!wide.state.live : !!face.state.live, fps: dual && hasRVFC ? wideFps(1000) : null };
-    const ok = c.brain && c.lead && c.voiceTrack && (hv.ctx === 'running' || hv.ctx === 'none') && pictureFlows(1000);
+    const voiceOk = c.brain && c.lead && c.voiceTrack && (hv.ctx === 'running' || hv.ctx === 'none');
+    const ok = voiceOk && pictureFlows(1000);
     if (ok){ flowSince ||= performance.now(); if (performance.now() - flowSince >= REVEAL.flowMs) break; } else flowSince = 0;
+    /* ENERGY v8b WEAK START (2026-12-13, v8 proof scenario 3: on 1.5 Mbps + 2 % loss her live picture ran 0-3 fps and the page
+       refused after 20 s). Her voice is fine but her picture will not flow: after WEAK_START_MS she starts on her own idle clip
+       (already preloaded, no network) with a VISIBLE yellow note - never silent (law 4). ?weakfb=0 = the old refusal. */
+    if (WEAKFB && voiceOk && !ok && performance.now() - t0 >= WEAK_START_MS){ weakStart(c); flowSince = performance.now() - REVEAL.flowMs; break; }
     await sleep(100);
   }
   if (!flowSince || performance.now() - flowSince < REVEAL.flowMs){ log('lead', 'reveal FAILED (' + tag + ') after ' + Math.round(performance.now() - t0) + ' ms ' + JSON.stringify(c)); return false; }
@@ -1963,7 +1982,7 @@ async function begin(){
 const steadyWide = createSteady({ video: TALKV, log, active: () => dual && !INTROFACE && leadS.shown && $('novaPane').dataset.stage === 'wide',
   onSwitch: (m) => { const p = $('novaPane'), v = $('nova');
     if (m === 'fallback'){ if (novaCur !== NOVA.idle) novaPlay(NOVA.idle); try { const k = cutMatrix(); v.style.transition = 'none'; v.style.transformOrigin = '0 0'; v.style.transform = k.m; v.style.clipPath = k.zin; } catch (_){ } p.dataset.steady = 'fallback'; }
-    else { p.dataset.steady = 'live'; setTimeout(() => { if (p.dataset.steady === 'live' && p.dataset.stage === 'wide'){ v.style.transform = ''; v.style.clipPath = ''; } }, 350); } } });
+    else { p.dataset.steady = 'live'; if (p.dataset.weak){ delete p.dataset.weak; $('weakNote')?.remove(); log('weak-start', 'picture back'); } setTimeout(() => { if (p.dataset.steady === 'live' && p.dataset.stage === 'wide'){ v.style.transform = ''; v.style.clipPath = ''; } }, 350); } } });
 const steadyPip = createSteady({ video: pip.video, log: (k, d) => log(k + '-face', d), active: () => leadS.shown && $('novaPane').dataset.stage === 'game' && pip.root?.dataset.show === '1',
   onSwitch: m => pip.root?.classList.toggle('steady-off', m === 'fallback') });
 window.freeze4Steady = E7.steady = { wide: steadyWide, pip: steadyPip };
