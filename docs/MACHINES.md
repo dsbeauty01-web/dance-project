@@ -99,3 +99,4 @@ the launcher was restarted once (`vastai execute` refuses running instances; now
 | 2026-12-14 09:55 | 3pr1mfdq74vw6i | boot (watchdog 75 min) nproc=48  | p95 2276.0 ms, late 5/63, underruns 245 | SLOW, thrown away |
 | 2026-12-14 10:15 | finy23ehq23p9q | boot (watchdog 75 min) nproc=48  | see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md | e7 proof done |
 | 2026-12-14 11:07 | dtoqiy003z4m63 | boot (watchdog 70 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md | e7 proof done |
+| 2026-12-14 11:48 | yc4dp8fyng5hqr | boot (watchdog 90 min) nproc=32  | see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md | e7 proof done |
