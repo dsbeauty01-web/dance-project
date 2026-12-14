@@ -44,6 +44,11 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         # (11) Freeze (from the shared intro) -> her "dance break" -> the Energy page -> 1-min break -> "Wanna play Energy now?" typed
         #      "energy" -> the Energy dance starts
         "11": dict(tag="loopF", page="freeze4", q=F4Q + "&e7from=1&name=Rafy", say=[], cafe=True, type={"next": "energy"}, loop="F", cap=480),
+        # 2026-12-14 FINAL CHECK, 3 kinds of child x both games: Energy normal (1) / quiet (7) / ENERGETIC (12); Freeze normal (9) /
+        # QUIET (13) / ENERGETIC (14). Energetic = answers fast (0.2 s after her) AND talks over her once (a barge-in) in the chat.
+        "12": dict(tag="energetic", page="energy7", q=E7Q, say=["name", "chat", "ready"], fast=True, cap=480),
+        "13": dict(tag="freezequiet", page="freeze4", q=F4Q, say=[], full_ok=True, cap=480),
+        "14": dict(tag="freezeenergetic", page="freeze4", q=F4Q, say=["name", "chat"], cafe=True, fast=True, full_ok=True, cap=480),
         "8": dict(tag="pickfreeze", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "freeze"}, expect="rafy", pickfreeze=True)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
@@ -167,8 +172,11 @@ def run(p, n, sc, kid):
             else: said["name"] = None
         # the chat answer: her question after the name has played out (her voice quiet 0.7 s after CHAT began)
         ct = last_t("lead", "step CHAT")
-        if "chat" in sc["say"] and "chat" not in said and ct is not None and her_quiet != -1 and her_quiet > ct and now_t - her_quiet > 0.7:
+        gap = 0.2 if sc.get("fast") else 0.7
+        if "chat" in sc["say"] and "chat" not in said and ct is not None and her_quiet != -1 and her_quiet > ct and now_t - her_quiet > gap:
             said["chat"] = sayk("chat")
+        if sc.get("fast") and "chat" in said and "barge" not in said and her_quiet == -1 and ct is not None and now_t - ct > 3:
+            said["barge"] = sayk("chat"); print(f"[{n}] energetic child talks over her (barge-in)", flush=True)
         # Ready: her ready question played out (or 6 s after the Ready turn opened)
         rt = last_t("ready-open")
         if "ready" not in said and rt is not None and (has("ready", "played out") or now_t - rt > 6) and (her_quiet != -1 and now_t - max(her_quiet, rt) > 0.8):
@@ -275,6 +283,10 @@ def run(p, n, sc, kid):
         print(f"[{n} {sc['tag']}] break start {bool(brk_s)} | break end {bool(brk_e)} ({brk_ms} ms) | her break lines {lines} | next {nxt} | next game started {started}", flush=True)
         ok = not kk("refused") and not errs and bool(brk_s) and bool(brk_e) and (brk_ms or 0) > 55000 and nxt_ok and started
         if sc["loop"] == "E": ok = ok and heard_name
+    if sc.get("full_ok"):                                                  # a whole game for a child without a caught name (quiet / loud)
+        song = any("song started" in str(e["detail"]) for e in kk("music"))
+        ok = not kk("refused") and not errs and song and bool(kk("result"))
+        print(f"[{n} {sc['tag']}] song {song} | result {bool(kk('result'))}", flush=True)
     if sc.get("net") and shaped: ok = ok and bool(kk("steady"))         # her picture was really shaped: it must have fallen back (and it is logged)
     if sc.get("net") and not shaped: print(f"[{n} {sc['tag']}] NOTE: WebRTC not shaped (no tc/NET_ADMIN on this pod) - only HTTP/WS were weak; no picture fallback demanded", flush=True)
     print(f"[{n} {sc['tag']}] CHECKS", json.dumps(chk, default=str)[:6000], flush=True)
