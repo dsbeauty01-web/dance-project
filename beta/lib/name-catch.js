@@ -43,8 +43,9 @@ function isValidName(word, fullText, matchIdx){
 }
 
 function catchLatin(text, asked){
-  const m = text.match(/(?:i(?:'m| am)|my name(?:'s| is)|im called|call me|the name(?:'s| is))\s+([A-Za-z]+)/i);
+  const m = text.match(/(?:\bi(?:'m| am|m)|my name(?:'s| is)?|im called|call me|the name(?:'s| is)|\bit(?:'s| is|s)|\bthis is|^me)\s+([A-Za-z]+)/i);   // 2026-12-14: typed lowercase 'im rafy' / 'its rafy' / 'me rafy' (Refael live) were missed
   if (m){ const c = m[1], idx = text.toLowerCase().indexOf(c.toLowerCase(), m.index);
+    const cl = c.toLowerCase(); if (BARE_NAME_BLOCKLIST.has(cl) || ASKED_EXTRA.has(cl)) return null;   // 'me too', "i'm not"
     return isValidName(c, text, idx) ? cap(c) : null; }
   const words = text.split(' ');
   if (words.length === 1 && /^[A-Za-z]+$/.test(text)){

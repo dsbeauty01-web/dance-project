@@ -34,4 +34,18 @@ eq(catchName('כן'), null, 'he: yes');
 eq(catchName('היי נובה', A), null, 'he: hi nova');
 eq(catchName(''), null, 'empty');
 eq(catchName('对不起。', A), null, 'another script (noise transcript)');
+// 2026-12-14 Refael live 082836: typed lowercase names were missed ("im rafy" -> no name -> "That's okay, let's play!")
+eq(catchName('im rafy', A), 'Rafy', 'typed: im <name>');
+eq(catchName('Im rafy'), 'Rafy', 'typed: Im <name>');
+eq(catchName('its rafy', A), 'Rafy', 'typed: its <name>');
+eq(catchName("it's Rafy", A), 'Rafy', "typed: it's <name>");
+eq(catchName('me rafy', A), 'Rafy', 'typed: me <name>');
+eq(catchName('this is rafy', A), 'Rafy', 'typed: this is <name>');
+eq(catchName('hi im Noa', A), 'Noa', 'typed: hi im <name>');
+eq(catchName('im fine', A), null, 'im fine is not a name');
+eq(catchName('im ready', A), null, 'im ready is not a name');
+eq(catchName('its okay', A), null, 'its okay is not a name');
+eq(catchName('its me', A), null, 'its me is not a name');
+eq(catchName('me too', A), null, 'me too is not a name');
+eq(catchName('im not telling', A), null, 'im not telling is not a name');
 console.log(bad ? bad + ' FAILED' : 'ALL PASS'); process.exit(bad ? 1 : 0);

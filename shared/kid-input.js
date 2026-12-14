@@ -81,6 +81,10 @@ export function mountKidInput({ root, log = () => {}, step = () => '', active = 
   }
   form.addEventListener('submit', e => { e.preventDefault(); const t = input.value; input.value = ''; typed(t); input.blur(); });
   input.addEventListener('keydown', e => e.stopPropagation());          // the game's own keys never see what is typed
+  /* 2026-12-14 (Refael live: she asked his name again while he was typing it): a key in the box = the child is talking. The page reads
+     window.kidTypingAt (and 'nova:kid-typing') so no re-ask / nudge / own answer goes out over a child who is typing. */
+  input.addEventListener('input', () => { window.kidTypingAt = performance.now(); dispatchEvent(new CustomEvent('nova:kid-typing')); });
+  input.addEventListener('focus', () => { window.kidTypingAt = performance.now(); });
 
   /* ── Tap and talk ── */
   function tapSet(on, why) {
