@@ -61,6 +61,8 @@ def req(method, url, body=None, timeout=30):
             t = f.read().decode() or "null"; return f.status, json.loads(t) if t.strip()[:1] in "[{" else t
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()[:500]
+    except urllib.error.URLError as e:                  # proxy 502 / tunnel failure: a status, never an exception (terminate retries v2)
+        return 0, str(e)[:200]
 
 
 def balance():
@@ -197,6 +199,9 @@ def pull(pid, d, files):
 def terminate(pid, list_fn=None, sleep=time.sleep):
     s, d = req("DELETE", f"{REST}/pods/{pid}")
     print("DELETE", pid, "->", s)
+    if not (isinstance(s, int) and 200 <= s < 300):   # 2026-12-14: REST v1 answered 502 (retired); v2 DELETE closes it (204)
+        try: s2, _ = req("DELETE", f"https://api.runpod.io/v2/pods/{pid}"); print("DELETE v2", pid, "->", s2)
+        except Exception as e: print("DELETE v2 failed:", str(e)[:80])
     if confirm_gone(pid, list_fn, sleep): print("CONFIRMED GONE", pid, "(absent on 2 reads 10 s apart)"); return True
     print("WARNING STILL LISTED (or the list could not be read)", pid); return False
 
