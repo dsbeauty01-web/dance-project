@@ -95,3 +95,4 @@ Total about 0.77 USD at 0.89 USD/h. All deleted by id and confirmed gone.
 Boot time lost on this first machine: the image's `mediapipe==0.10.9` is gone from PyPI (ltenv retried with 0.10.15, about 3 min) and
 the launcher was restarted once (`vastai execute` refuses running instances; now reads `vastai logs`). SoulX weights from HF took
 11 min (08:34:57 -> 08:45:51, about 6-7 MB/s), the slowest step.
+| 2026-12-14 09:47 | 335sd6ka2us3d2 | boot (watchdog 75 min) nproc=48  | see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md | e7 proof done |
