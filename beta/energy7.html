@@ -1699,6 +1699,18 @@ async function readyTurn(){
 const LEAD_IN = { from: 19.1, count: [19.49, 20.29, 21.08], go: 21.87 };   // beta/energy-own.html LEAD (measured on the song, cited there)
 const MOMENT = { max: 5, gapS: 20, showMinS: 3, showMaxS: 4, latS: 2.2, FAST_AT: 80.2, fastAskAt: 70.25, fastAskTo: 71.6, lastAskAt: 145.1, lastAskTo: 145.9,   // energy6 (cited there)
   lines: { first: n => `Yes${n ? ' ' + n : ''}! I see you!`, fire: () => "FIRE! You're on fire!", fast: () => "Fast part! You're ready!", back: () => 'There you are!', last: () => 'Last one! Like the gold bar!' } };
+/* ENERGY v8d ALIVE WORDS (2026-12-14, Refael: "she looks dumb and feels dumb" - the same 5 cheers every game). Each moment has
+   4+ big-sister variants, most with the child's name; a random pick, never the same twice in a row; ?livewords=0 = the old 5.
+   Short (<= 6 words) so the lips land on the beat (persona law: in-game reactions 4-7 words). */
+const ALIVE_LINES = {
+  first: [n => `Yes${n ? ' ' + n : ''}! I see you!`, n => `Ooh${n ? ' ' + n : ''}, look at you go!`, n => `There's my dancer${n ? ', ' + n : ''}!`, n => `WHOA${n ? ' ' + n : ''}, you're moving!`],
+  fire: [n => "FIRE! You're on fire!", n => `${n ? n + ', ' : ''}that's SO cool!`, n => 'BOOM! Look at those arms!', n => `Yesss${n ? ' ' + n : ''}! Big energy!`, n => 'Wait... you\'re a dance star!'],
+  fast: [n => "Fast part! You're ready!", n => `Faster${n ? ' ' + n : ''}! Let's goooo!`, n => 'Speed up with me!', n => `Here it comes${n ? ', ' + n : ''}!`],
+  back: [n => 'There you are!', n => `Hey${n ? ' ' + n : ''}! You're back!`, n => 'Ooh, I missed you!', n => 'Yay, I see you again!'],
+  last: [n => 'Last one! Like the gold bar!', n => `Last one${n ? ' ' + n : ''}! Go low!`, n => 'Final move! Make it big!', n => `One more${n ? ' ' + n : ''}! You got this!`] };
+const ALIVE_LAST = {};
+function aliveLine(kind, n){ const a = ALIVE_LINES[kind]; if (!a || Q.get('livewords') === '0') return MOMENT.lines[kind](n);
+  let i; do { i = Math.floor(Math.random() * a.length); } while (a.length > 1 && i === ALIVE_LAST[kind]); ALIVE_LAST[kind] = i; return a[i](n); }
 const PICT = { swing: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="20" r="11" fill="#ffc83d"/><path d="M50 32 v34 M50 66 l-14 26 M50 66 l14 26 M50 42 l-20 14 M50 42 l20 14" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>',
   low: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="38" r="11" fill="#ffc83d"/><path d="M50 50 v18 M50 68 l-18 6 l2 18 M50 68 l18 6 l-2 18 M50 56 l-18 12 M50 56 l18 12" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>',
   sky: '<svg class="pict" viewBox="0 0 100 100"><circle cx="50" cy="34" r="11" fill="#ffc83d"/><path d="M50 46 v26 M50 72 l-12 22 M50 72 l12 22 M50 50 l-16 -30 M50 50 l16 -30" stroke="#ffc83d" stroke-width="8" stroke-linecap="round" fill="none"/></svg>' };
@@ -1777,7 +1789,7 @@ function moment(kind, songT){
   if (herV.on || FACEM.on) why.push('she is talking');
   if (G.moments.some(m => m.kind === kind)) why.push('already said');
   if (why.length){ if (!G.want[kind]){ G.want[kind] = songT; log('moment-wait', { kind, songT: +songT.toFixed(1), why }); } return false; }
-  const text = MOMENT.lines[kind](DANCE_NAME()); G.moments.push({ kind, songT: +songT.toFixed(1), text }); delete G.want[kind];
+  const text = aliveLine(kind, DANCE_NAME()); G.moments.push({ kind, songT: +songT.toFixed(1), text }); delete G.want[kind];
   FACEM.asked = performance.now(); FACEM.kind = kind; FACEM.text = text;
   if (!bridgeState().ws){ log('live-missing', { why: 'brain not connected in the dance: moment skipped', text }); return false; }
   sayBy(text, 0);                                      // the dance = speak gate 'air': an exact staged line (pod/rt_lk.py nova-say) -> voice + SoulX face

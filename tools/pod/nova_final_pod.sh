@@ -135,9 +135,9 @@ NF_GO2=${NF_GO2:-1}
 stage "audit flags: NF_AUDIT=$NF_AUDIT body=$(basename $DITTO_SRC) prebuf=${FACE_VOICE_PREBUF_MS:-0} start_full=${FACE_START_FULL:-0} wait=${FACE_WAIT_MS:-0} lead=${FACE_LEAD_FRAMES:-0} drive_gate=${DITTO_GATE:-0} underrun_closed=${FACE_UNDERRUN_CLOSED:-0} burst=${FACE_BURST:-0} el_first=${NOVA_EL_FIRST_WORDS:-0} el_cache=${NOVA_EL_CACHE:-0} hop_fast=${NOVA_HOP_FAST:-0} prime=${DITTO_PRIME:-} rec_thread=${FACE_REC_THREAD:-0} pub_steady=${FACE_PUB_STEADY:-0} wide_source=${FACE_WIDE_SOURCE:-screenshare} wide_ts=${FACE_WIDE_TS:-0} rec_fix=${NF_REC_FIX:-0} go2=${NF_GO2} wide_smooth=${FACE_WIDE_SMOOTH:-0} wide_prep=${FACE_WIDE_PREP:-0}"
 # DITTO_FACE_ROBUST=1: her face is 205 px in a 1080x1920 frame -> the full-frame detector at 0.5 misses frame 0 (pod run
 #   2026-11-12 #1: "mediapipe: no face in the first source frame"; the chef bank's same 205 px case, ditto_wide.py). Local: 118/121.
-export DITTO_FACE_ROBUST=1 DITTO_AMP=${DITTO_AMP:-0.6} DITTO_GRAIN=0 DITTO_MASK=lower DITTO_PASTE_GATE=1 DITTO_PASTE_OFF_MS=80 DITTO_PASTE_XFADE_MS=120 \
+export DITTO_FACE_ROBUST=1 DITTO_AMP=${DITTO_AMP:-0.6} DITTO_GRAIN=0 DITTO_MASK=${DITTO_MASK:-lower} DITTO_PASTE_GATE=1 DITTO_PASTE_OFF_MS=80 DITTO_PASTE_XFADE_MS=120 \
        DITTO_ON_RMS=0.012 DITTO_FAST_CLOSE=1 DITTO_DEBT_FIX=1 DITTO_FAST_PRIME=1 DITTO_PRIME=${DITTO_PRIME:-35} DITTO_CHUNK=${DITTO_CHUNK:-10} \
-       DITTO_TAKE_TIMEOUT=${DITTO_TAKE_TIMEOUT:-0.35} DITTO_VAD=1 DITTO_EYE_HOLD=1 DITTO_THREADS=${DITTO_THREADS:-6} DITTO_STATS_EVERY=25
+       DITTO_TAKE_TIMEOUT=${DITTO_TAKE_TIMEOUT:-0.35} DITTO_VAD=1 DITTO_EYE_HOLD=${DITTO_EYE_HOLD:-1} DITTO_THREADS=${DITTO_THREADS:-6} DITTO_STATS_EVERY=25
 mkdir -p $MAYA_LOGS
 if [ "$NFM" -ge 1 ]; then DPID=""; stage "multi: NF_MULTI=$NFM - a SoulX-only pod, Ditto is NOT started"
 elif [ -n "$NFB" ]; then nfb_ditto_start; else

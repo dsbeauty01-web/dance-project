@@ -229,6 +229,13 @@ def main():
                 except Exception as e: print(f"[{n}] FAILED {type(e).__name__}: {str(e)[:300]}", flush=True); res[n] = False
                 finally:
                     if SCEN[n].get("net"): print(f"[{n}] netem cleanup: {netem(None)[1]}", flush=True)   # never leave the pod throttled
+                # LAW 14 TRUE-LOOK (2026-12-14): close the face server's own recording after every scenario so the exact
+                # published video + voice of THIS run is kept as face/wide_published_e7s<n>.mp4 (pulled by nova_go).
+                try:
+                    import urllib.request as _u
+                    _r = _u.urlopen(_u.Request(f"http://127.0.0.1:8010/finish?tag=e7s{n}", data=b"", method="POST"), timeout=180).read()
+                    print(f"[{n}] true-look finish: {_r.decode()[:200]}", flush=True)
+                except Exception as _e: print(f"[{n}] true-look finish FAILED: {str(_e)[:120]}", flush=True)
                 if res[n] or face_healthy(5): break
                 print(f"[{n}] her face server was down during the run - rerun", flush=True)
     print("VERDICT", "PASS" if res and all(res.values()) else "FAIL", ": QA", json.dumps(res), flush=True)
