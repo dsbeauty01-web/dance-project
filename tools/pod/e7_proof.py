@@ -180,6 +180,10 @@ def run(p, n, sc, kid):
             elif time.time() - done["gs"] > sc["stop_after_game_s"]: break
         if "pick" in sc.get("type", {}) and "pick" not in said and has("screen", "5-pick") and her_quiet != -1 and now_t - max(her_quiet, last_t("screen", "5-pick") or 0) > 0.8:
             said["pick"] = typek("pick")
+        if sc.get("pickfreeze") and "pick" in said and "go2" not in done and "freeze4" in (pg.url or ""):
+            try:
+                if pg.is_visible("#go"): time.sleep(1.0); pg.click("#go"); done["go2"] = time.time(); print(f"[{n}] freeze page: tapped Play (the browser needs a tap after the page switch)", flush=True)
+            except Exception: pass
         if sc.get("pickfreeze") and has("lead", "from the shared intro") and has("music", "song started"):
             if "fz" not in done: done["fz"] = time.time()
             elif time.time() - done["fz"] > 12: break
