@@ -96,3 +96,4 @@ Boot time lost on this first machine: the image's `mediapipe==0.10.9` is gone fr
 the launcher was restarted once (`vastai execute` refuses running instances; now reads `vastai logs`). SoulX weights from HF took
 11 min (08:34:57 -> 08:45:51, about 6-7 MB/s), the slowest step.
 | 2026-12-14 09:47 | 335sd6ka2us3d2 | boot (watchdog 75 min) nproc=48  | see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md | e7 proof done |
+| 2026-12-14 09:55 | 3pr1mfdq74vw6i | boot (watchdog 75 min) nproc=48  | p95 2276.0 ms, late 5/63, underruns 245 | SLOW, thrown away |
