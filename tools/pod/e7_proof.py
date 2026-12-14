@@ -133,16 +133,21 @@ def run(p, n, sc, kid):
     seen, k_, t_end, said, done = set(), 0, time.time() + CAP_S, {}, {}
     L = []
     while time.time() < t_end:
-        L = pg.evaluate("() => window.novaLog || []")
+        try: L = pg.evaluate("() => window.novaLog || window.freeze4Log || []") or []   # 2026-12-14: a page switch (energy7 -> freeze4) returns None mid-navigation
+        except Exception: time.sleep(0.5); continue
         txt = lambda e: e["detail"] if isinstance(e["detail"], str) else json.dumps(e["detail"])
         has = lambda k, s='': any(e["kind"] == k and s in txt(e) for e in L)
         last_t = lambda k, s='': max([e["t"] for e in L if e["kind"] == k and s in txt(e)] or [None]) if has(k, s) else None
         for name, cond, wait in marks:
             if name in seen: continue
-            if pg.evaluate(f"() => (window.novaLog || []).some(e => {cond})"):
+            try: hit = pg.evaluate(f"() => (window.novaLog || []).some(e => {cond})")
+            except Exception: hit = False
+            if hit:
                 seen.add(name); k_ += 1; time.sleep(wait); F.shot(pg, f"e7-qa-{n}-{k_:02d}-{name}.png")
-        now_t = pg.evaluate("() => (performance.now() - (window.freeze4T0 || 0)) / 1000")
-        her_quiet = pg.evaluate("() => { const L = window.novaLog || []; const v = L.filter(e => e.kind === 'her-voice').slice(-1)[0]; return !v || v.detail === 'end' ? (v ? v.t : 0) : -1; }")
+        try:
+            now_t = pg.evaluate("() => (performance.now() - (window.freeze4T0 || 0)) / 1000") or 0
+            her_quiet = pg.evaluate("() => { const L = window.novaLog || []; const v = L.filter(e => e.kind === 'her-voice').slice(-1)[0]; return !v || v.detail === 'end' ? (v ? v.t : 0) : -1; }")
+        except Exception: time.sleep(0.5); continue
         sayk = lambda key: pg.evaluate("b => window.__kidSay(b)", kid[key]) if kid.get(key) else None
         def typek(key):
             pg.click(".kin input"); pg.keyboard.type(sc["type"][key], delay=60); pg.keyboard.press("Enter"); return sc["type"][key]
