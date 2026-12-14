@@ -19,3 +19,8 @@
 12. POD FACE LAW: the SoulX face server runs under a watchdog (auto-restart) and every scenario starts with a face health check. A
    dead face = restart and rerun; "skipped because the face died" is a FAILED run.
 13. CANNED-SOUND LAW: any pre-made reaction sound has >= 8 variants, rotated, never twice in a row, pitch/speed jittered +-3 %.
+14. TRUE-LOOK LAW (HARD LOCK, Refael 2026-12-14, never remove or soften): never judge or show Nova's look from the pod's browser
+   screen recording (1280x720, low bitrate, her pane 640 px) or from a clip re-compressed for chat. Every look/lips result is shown
+   and judged from what the pod ACTUALLY published: `face/wide_published_*_video.mp4` + `_voice.wav` (FACE_RECORD=1), muxed with
+   `-c:v copy`, full resolution, no scaling, no re-encode. The browser recording is only for game flow (screens, timing), and is
+   labelled "browser capture, lower quality than live" whenever it is sent.
