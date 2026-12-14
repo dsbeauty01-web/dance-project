@@ -43,7 +43,7 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         "10": dict(tag="loopE", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "energy", "ready": "yes", "next": "freeze"}, expect="rafy", loop="E", cap=480),
         # (11) Freeze (from the shared intro) -> her "dance break" -> the Energy page -> 1-min break -> "Wanna play Energy now?" typed
         #      "energy" -> the Energy dance starts
-        "11": dict(tag="loopF", page="freeze4", q=F4Q + "&e7from=1&name=Rafy", say=[], cafe=True, type={"next": "energy"}, loop="F", cap=480),
+        "11": dict(tag="loopF", page="freeze4", q=F4Q + "&e7from=1&name=Rafy&e7replay=dance-kid-mirrored&sync=1", say=[], cafe=True, type={"next": "energy"}, loop="F", cap=480),
         # 2026-12-14 FINAL CHECK, 3 kinds of child x both games: Energy normal (1) / quiet (7) / ENERGETIC (12); Freeze normal (9) /
         # QUIET (13) / ENERGETIC (14). Energetic = answers fast (0.2 s after her) AND talks over her once (a barge-in) in the chat.
         "12": dict(tag="energetic", page="energy7", q=E7Q, say=["name", "chat", "ready"], fast=True, cap=480),
