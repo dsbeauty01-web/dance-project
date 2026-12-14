@@ -86,7 +86,10 @@ def kill_pod(why):
     say(f">> {why} -- closing pod {pid} after {(time.time() - POD['t0']) / 60:.1f} min")
     try:
         d = os.path.join(os.environ.get("NF_EVIDENCE", "/home/claude/work"), "go-" + pid)
-        idx = get(f"https://{pid}-8099.proxy.runpod.net/", 20)
+        idx = ""
+        for _k in range(4):                                   # 2026-12-14: one proxy hiccup lost a whole run's evidence - retry
+            try: idx = get(f"https://{pid}-8099.proxy.runpod.net/", 30); break
+            except Exception as _e: say(">> evidence index try", _k + 1, "failed:", str(_e)[:80]); time.sleep(8)
         files = ["STAGES", "rtlk.log", "A.log", "speed_face.json"] + (["cap_soulx.json", "cap_ditto.json", "cap_nvsmi.csv", "cap.log", "boot.log", "load.txt"] + sorted(set(re.findall(r'cap_[0-9a-z_]+\.log', idx))) if os.environ.get("NF_CAP_TEST") == "1" else []) + (["cface.log", "cface-page.json", "cface-console.log", "cface.mp4", "pub-face_published_cface.mp4", "face.log", "boot.log"] + sorted(set(re.findall(r'(cface-[0-9A-Za-z_.-]+\.png)', idx))) if os.environ.get("NF_CFACE") == "1" else []) + (["ab.log", "ab_runs.json", "face.log", "boot.log", "ab_face_end.json", "ab_ditto_end.json", "load.txt"] + sorted(set(re.findall(r'((?:ab|A|B|C|pub|nova-final-run)-[0-9A-Za-z_.-]+\.(?:png|json|log|mp4))', idx))) if os.environ.get("NF_AB") == "1" else []) + (["multi.log", "multi_runs.json", "boot.log", "load.txt"] + sorted(set(re.findall(r'((?:m-[0-9A-Za-z_.-]+|rtlk_s\d|face_s\d)\.(?:png|json|log|mp4))', idx))) if MULTI else []) + sorted(set(re.findall(r'(play-[0-9a-z-]+\.mp4|A-[0-9a-z-]+\.png|nova-final-run\.mp4|energy-proof[0-9a-z.-]*\.(?:mp4|png|json|log))', idx)))
         if os.environ.get('NF_PROOF_PAGE') == 'own':   # ENERGY OWN (2026-12-06): the proof, the bakes, the brain + face logs
             files += ['own-bake.log', 'own-proof.log', 'own-proof.mp4', 'own-proof-page.json', 'own_face_end.json', 'face.log', 'boot.log', 'kid_ready.wav'] + sorted(set(re.findall(r'(own-proof-[0-9a-z-]+\.png)', idx)))
@@ -103,7 +106,7 @@ def kill_pod(why):
         if os.environ.get('NF_PROOF_PAGE') == 'energy6':   # ENERGY DANCE v6 (2026-12-12): the proof, the brain + face logs, the face server's own recordings
             files += ['e6-proof.log', 'e6-proof.mp4', 'e6-proof-page.json', 'e6_face_end.json', 'e6_ditto_end.json', 'e6_finish.json', 'face.log', 'boot.log', 'rtlk_copy.log', 'speed_ditto.json', 'kid_name.wav', 'kid_chat.wav', 'kid_ready.wav', 'pub-wide_published_e6proof.mp4', 'pub-face_published_e6proof.mp4'] + sorted(set(re.findall(r'(e6-proof-[0-9a-z-]+\.png|e6-qa-[0-9a-z-]+\.(?:png|mp4|json))', idx)))
         C.pull(pid, d, files); say(">> evidence in", d)
-    except Exception as e: say(">> evidence not pulled:", str(e)[:100])
+    except Exception as e: say(">> evidence not pulled:", type(e).__name__, str(e)[:200])
     ok = False
     for _ in range(3):
         try: ok = C.terminate(pid)
