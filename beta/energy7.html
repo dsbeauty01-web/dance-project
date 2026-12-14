@@ -1921,7 +1921,7 @@ function goodbyeText(stars){
   const best = ['swing', 'low', 'sky', 'jump'].filter(m => c[m] > 0).sort((a, b) => c[b] - c[a])[0], word = { swing: 'swings', low: 'go lows', sky: 'sky reaches', jump: 'jumps' };
   const fact = F > 0 ? `You hit FIRE ${F === 1 ? 'one time' : F + ' times'}!` : best ? `${c[best]} ${c[best] === 1 ? word[best].replace(/s$/, '') : word[best]}!` : 'We danced the whole song together!';
   const low = E7.drop?.res === 'win' ? ' And you went SO low!' : '';          // only when the camera really saw it under the bar
-  return `${open} ${fact}${low} Bye bye!`; }
+  return `${open} ${fact}${low}` + (NEXT_ON ? ' Wanna play Freeze now?' : ' Bye bye!'); }
 async function runEnding(){
   const stars = G.score.stars(); document.body.classList.remove('fire', 'dancing'); hideCard(); $('e7meter').classList.remove('on'); $('e7lost').classList.remove('on');
   E7.songT = null;
@@ -1933,7 +1933,30 @@ async function runEnding(){
   const filled = (async () => { await waitVoiceStart(8000); showResult(stars, true); })();
   await leadPlayed(text, 15000); await filled;
   log('goodbye-said', { ms: Math.round(performance.now() - t0) }); await sleep(600);
+  if (NEXT_ON && await nextGame() === 'freeze') return freezeHandoff();
   showResult(stars, false);
+}
+/* 2026-12-14 ANOTHER GAME (Refael: "dynamic - after a game, the next one"): her ending asks "Wanna play Freeze now?" (goodbyeText);
+   the child answers yes / Freeze by voice or typing, or taps a button. No / bye / quiet NEXT_WAIT_MS -> her bye and the result as before.
+   ?next=0 = the old ending. */
+const NEXT_ON = Q.get('next') !== '0', NEXT_WAIT_MS = 8000;   // [CLI-FILL] 8 s: a tired child after a song answers slower than at the pick
+async function nextGame(){
+  screen('10b-next'); leadStep('GO');                                    // her answer is the page's line below (one line, not two)
+  let ans = null, how = '';
+  const box = document.createElement('div'); box.id = 'pickBox';
+  box.innerHTML = '<button type="button" data-g="freeze">\u2744\ufe0f Freeze!</button><button type="button" data-g="bye" style="background:linear-gradient(#9aa0b4,#5d6378)">\ud83d\udc4b Bye</button>';
+  document.body.appendChild(box);
+  box.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.g; if (g && !ans){ ans = g; how = 'button'; } });
+  const onKid = e => { if (ans) return; const t = String(e.detail || '');
+    if (PICK_FREEZE_RE.test(t) || YES_RE.test(t)){ ans = 'freeze'; how = 'voice'; } else if (isNo(t) || /\bbye\b/i.test(t)){ ans = 'bye'; how = 'voice'; } };
+  addEventListener('nova:kid', onKid); kin.enable(true);
+  const t0 = performance.now();
+  while (!ans){ if (!kid.pending && !typingNow() && !herV.on && performance.now() - t0 > NEXT_WAIT_MS){ ans = 'bye'; how = 'quiet'; } await sleep(80); }
+  removeEventListener('nova:kid', onKid); box.remove();
+  log('next-game', { ans, how, ms: Math.round(performance.now() - t0) });
+  if (ans === 'bye'){ const t = 'Bye bye' + (DANCE_NAME() ? ', ' + DANCE_NAME() : '') + '! Come dance again soon!'; leadSay(t, { step: 'END' }); await leadPlayed(t, 9000); }
+  else { const t = 'Yesss! Freeze time - follow me!'; leadSay(t, { step: 'END' }); await leadPlayed(t, 9000); }
+  return ans;
 }
 function starSvg(){ const p = 'M50 4 L62 38 L98 38 L69 59 L80 94 L50 73 L20 94 L31 59 L2 38 L38 38 Z';
   return `<svg viewBox="0 0 100 100"><path d="${p}" fill="rgba(255,255,255,.12)" stroke="#ffc83d" stroke-width="4"/></svg><svg class="fill" viewBox="0 0 100 100"><path d="${p}" fill="#ffc83d"/></svg>`; }
