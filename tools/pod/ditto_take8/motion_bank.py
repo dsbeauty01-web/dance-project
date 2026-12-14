@@ -118,7 +118,7 @@ class Scheduler:
         with self.lock:
             if self.pending and (self.kind == "idle"):
                 if self.clock() - self.pending["t"] > float(E("DITTO_GESTURE_STALE_S", "8")): self.pending = None
-                elif self._at_rest() or self.clock() - self.pending["t"] >= float(E("DITTO_GESTURE_MAXWAIT_S", "1.2")): self._start(self.pending["name"])
+                elif self._at_rest() or self.clock() - self.pending["t"] >= float(E("DITTO_GESTURE_MAXWAIT_S", "2.0")): self._start(self.pending["name"])
             seg = self.b.seg[self.cur]
             if seg["start"] + self.pos >= seg["end"]:
                 # junction (lane/live-motion D3): segments are trimmed off their eased still ends; the next one fades in over the

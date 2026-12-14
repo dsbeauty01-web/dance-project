@@ -16,7 +16,7 @@ first_wave = None
 for k in range(40):
     i = S.next_index(); t[0] += 0.04
     if i >= 50 and first_wave is None: first_wave = k
-eq(first_wave is not None and first_wave <= 30, True, "the wave starts at last (max wait 1.2 s = 30 frames)")
+eq(first_wave is not None and first_wave <= 50, True, "the wave starts at last (max wait 2.0 s = 50 frames)")
 # with a long max wait it must wait for the rest frames (40+)
 os.environ["DITTO_GESTURE_MAXWAIT_S"] = "9"
 t = [0.0]; S = Scheduler(Bank(spec), xfade=0, seed=1, clock=lambda: t[0])

@@ -6,7 +6,7 @@
     python3 tools/pod/bank_finish.py BANK.json"""
 import json, os, sys, cv2, numpy as np
 NO_PASTE_PCT = float(os.environ.get("NO_PASTE_PCT", "3.0"))     # [CLI-FILL] the 2026-12-14 v1 bank used 3 % (make_nova_bank notes)
-REST_PCTL = float(os.environ.get("REST_PCTL", "30"))            # [CLI-FILL] the calmest 30 % of idle frames count as 'at rest'
+REST_PCTL = float(os.environ.get("REST_PCTL", "12"))            # [CLI-FILL] 2026-12-14: 30 % let a cut leave 3x farther off than the gesture start (flicker at 0:08, pod dtoqiy003z4m63)
 def main(bj):
     b = json.load(open(bj)); vid = os.path.join(os.path.dirname(os.path.abspath(bj)), b["video"])
     import mediapipe as mp
