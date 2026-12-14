@@ -17,7 +17,9 @@ import e7_voice_pick as P                                                     # 
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 OUT = os.path.join(ROOT, "audio", "energy7_coral")
-VOICE = P.PICKS["B"]                                                          # "coral" - the founder's pick
+VOICE = os.environ.get("E7_VOICE") or P.PICKS["B"]   # 2026-12-14: E7_VOICE=marin re-makes the same sounds in another voice (-> audio/energy7_<voice>/)
+_PICK = P.PICKS["B"]
+_fix_out = lambda o: o if VOICE == _PICK else o.replace("energy7_coral", "energy7_" + VOICE)                                                          # "coral" - the founder's pick
 BASE_STYLE = P.STYLE.split(" This line bursts")[0]                            # B.mp3's "Voice:" line (its own line's burst note dropped)
 SOUNDS = {"s_ooh": ("Ooh!", "a quick, delighted, curious 'Ooh!' - she loves what she just heard; short, about half a second"),
           "s_mmhm": ("Mm-hm!", "a happy, closed-mouth 'Mm-hm!' - yes, I'm listening"),
@@ -50,7 +52,7 @@ def finish(raw, mp3, peak_db=-6.8):
 
 
 def main(keys):
-    os.makedirs(OUT, exist_ok=True); os.makedirs(TMP, exist_ok=True)
+    global OUT; OUT = _fix_out(OUT); os.makedirs(OUT, exist_ok=True); os.makedirs(TMP, exist_ok=True)
     auth = {"Authorization": "Bearer " + V.key("OPENAI_API_KEY")}
     for k in keys:
         text, how = SOUNDS[k]

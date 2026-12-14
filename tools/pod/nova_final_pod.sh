@@ -90,6 +90,10 @@ if [ "${NF_GO5:-1}" = 1 ] && [ "${NF_CLOSED:-1}" = 1 ] && [ "$(basename "$DITTO_
 #   NF_E7_SOFTCALM=1 = her Ditto talk body tools/pod/assets/nova_talk_softcalm_closed.mp4 (for the ?introface=0 Ditto test). Default 0.
 [ "${NF_E7_SOFTCALM:-0}" = 1 ] && [ -z "${NF_DITTO_SRC:-}" ] && NF_DITTO_SRC=tools/pod/assets/nova_talk_softcalm_closed.mp4
 [ -n "${NF_DITTO_SRC:-}" ] && [ -s "$R/$NF_DITTO_SRC" ] && export DITTO_SRC=$R/$NF_DITTO_SRC
+# 2026-12-14 ALIVE BODY: NF_DITTO_BANK=<repo path to bank.json> = her talk body is a MOTION BANK (idle segments shuffled + wave /
+#   listen / cheer clips on demand, all on one key frame; tools/pod/ditto_take8/motion_bank.py). The brain asks for the clips with
+#   NOVA_GESTURES=1 (pod/rt_lk.py gesture()). Unset = the single looped DITTO_SRC exactly as before.
+[ -n "${NF_DITTO_BANK:-}" ] && [ -s "$R/$NF_DITTO_BANK" ] && export DITTO_BANK=$R/$NF_DITTO_BANK NOVA_GESTURES=${NOVA_GESTURES:-1}
 # NOVA-LIVE2 speed (Refael 2026-11-25 "how can you reduce it to 2 s"): the face voice cushion 400 -> 200 ms under NF_LIVE2. [CLI-FILL]
 # NOVA-LIVE2 SPEED (2026-11-25, Refael "DO IT"): Zara's co-host face timing (maya-lt lane/cohost-live, 1.38 s median):
 #   no cushion, start on one full chunk (FACE_START_FULL, 120 ms idle), wait 250 ms mid-line before padding (Zara 120; offline sim

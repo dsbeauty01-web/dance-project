@@ -806,10 +806,13 @@ addEventListener('nova:barged', () => log('barge', 'she stopped - mic open'));
    lead_voice), so her instant sounds are the same keys re-made in coral with B.mp3's excited style - audio/energy7_coral/s_*
    (tools/e7_coral_voice.py). audio/react/s_* (shimmer) stays for Freeze v4 and the other games. Checked from Play (bodyClipsOk). */
 const E7_REACT_DIR = '../audio/energy7_coral/s_';
+/* 2026-12-14 younger voice A/B: ?e7voice=marin = her instant sounds from audio/energy7_marin/ (the pod runs NOVA_E7_VOICE=marin). */
+const E7_VOICE_Q = (Q.get('e7voice') || '').replace(/[^a-z]/g, '');
+const E7_DIR = E7_VOICE_Q ? '../audio/energy7_' + E7_VOICE_Q + '/s_' : E7_REACT_DIR;
 /* ENERGY v8 (law 13, error 5 'pre-made sounds'): 12 coral sounds (tools/e7_coral_voice.py, 0.47-0.91 s), rotated, never twice running, each
    play at a +-3 % different speed and pitch; >= 12 s apart (was 8 s) so they stay rare. [CLI-FILL] 12 s, +-3 %. */
 const E7_CLIPS = ['ooh', 'ooh2', 'ooh3', 'mmhm', 'mmhm2', 'mmhm3', 'uhhuh', 'uhhuh2', 'uhhuh3', 'mmm', 'mmm2', 'mmm3'];
-const smartR = createSmartReact({ dir: E7_REACT_DIR, clips: E7_CLIPS, gapMs: 12000 }); window.__e7react = smartR;
+const smartR = createSmartReact({ dir: E7_DIR, clips: E7_CLIPS, gapMs: 12000 }); window.__e7react = smartR;
 addEventListener('nova:hearing', () => smartR.newTurn());
 function reactNow(src, voiceS, extra = {}){
   if (!FLAG('live2') || !react.on) return;
@@ -850,7 +853,7 @@ function say(text, cls = ''){ phaseCap = [text, cls]; if (game?.state.seen !== f
    wait after this one (GREET_WAIT_MS). */
 const FACE_WAIT_MS = (+Q.get('facewait') > 0 ? +Q.get('facewait') : 15) * 1000;
 async function bodyClipsOk(){
-  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? E7_CLIPS.map(c => E7_REACT_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
+  const all = [NOVA.idle, ...NOVA.dance, ...new Set(Object.values(NOVA.freeze)), ...(react.on ? E7_CLIPS.map(c => E7_DIR + c + '.mp3') : [])], bad = [];   // + her coral instant sounds (no silent fallback)
   await Promise.all(all.map(async u => { try { const r = await fetch(u, { method: 'HEAD' }); if (!r.ok) bad.push(u); } catch { bad.push(u); } }));
   return bad;
 }

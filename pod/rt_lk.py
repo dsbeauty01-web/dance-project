@@ -289,6 +289,35 @@ NOVA_NR = os.environ.get("NOVA_NR", "far_field")
 # turn detector vs 0.2 s silence). NOVA_SEMVAD=1 = OpenAI semantic_vad, eagerness NOVA_SEMVAD_EAGER (default "low" = patient).
 # Default 0 = server_vad exactly as before. INPUT-LOCK unchanged: create_response / interrupt_response stay False.
 SEMVAD = os.environ.get("NOVA_SEMVAD", "0") == "1"
+# 2026-12-14 ALIVE BODY (Refael: "she looks dumb and feels dumb" - one 3 s loop, nothing on her body answers the child).
+# NOVA_GESTURES=1 + a motion bank on the Ditto server (DITTO_BANK, tools/pod/ditto_take8/motion_bank.py): her body plays a short
+# clip on the moment - wave with her greeting, lean-in + nods the instant the child starts talking, a little cheer when the child
+# wins - and returns to idle on the shared key frame; Ditto's lips stay live on whatever frame plays. Fire-and-forget (a thread,
+# 1 s timeout): a gesture can never delay or break her voice. Default 0 = no call at all.
+GESTURES = os.environ.get("NOVA_GESTURES", "0") == "1"
+GESTURE_URL = os.environ.get("DITTO_URL", "http://127.0.0.1:8031").rstrip("/") + "/gesture"
+GESTURE_GAP_S = {"listen": 5.0, "cheer": 6.0, "wave": 20.0}   # [CLI-FILL] baked-gestures skill: never the same family back to back; QUESTION
+_gest_last = {}
+def gesture(clip, why=""):
+    """ask the Ditto motion bank for one body clip (wave | listen | cheer). Never raises, never blocks."""
+    if not GESTURES: return False
+    now = time.time()
+    if now - _gest_last.get(clip, 0) < GESTURE_GAP_S.get(clip, 5.0): return False
+    _gest_last[clip] = now
+    def _go():
+        try:
+            import urllib.request as _u
+            r = _u.urlopen(_u.Request(GESTURE_URL, data=json.dumps({"clip": clip}).encode(), headers={"Content-Type": "application/json"}), timeout=1.0).read()
+            print("[GESTURE] %s (%s) -> %s" % (clip, why, r.decode()[:90]), flush=True)
+        except Exception as _e: print("[GESTURE] %s FAILED: %s" % (clip, str(_e)[:80]), flush=True)
+    import threading as _t
+    _t.Thread(target=_go, daemon=True).start(); return True
+def gesture_for_line(why, text):
+    """her body clip for the line she is about to say (speak_now): greeting -> wave, a win / let's-go cheer -> cheer."""
+    t = (text or "").lower()
+    if why == "lead-step" and ("i'm nova" in t or "what's your name" in t): return "wave"
+    if "went low" in t or "lifted it" in t or "cheer to the child" in t or "is ready for the big fast dance" in t: return "cheer"
+    return None
 SEMVAD_TD = {"type": "semantic_vad", "eagerness": os.environ.get("NOVA_SEMVAD_EAGER", "low"),
              "create_response": False, "interrupt_response": False}
 def _wset(t):
@@ -1446,6 +1475,12 @@ async def relay(request):
                 await oai.send_json({"type": "response.create"})
             print("[SPEAK] (" + (boundary["why"] or "?") + ") "
                   + str(verbatim or (instructions.get("input", [{}])[0].get("content", [{}])[0].get("text") if isinstance(instructions, dict) else instructions) or "bare")[:80], flush=True)
+            if GESTURES:
+                _gl = str(verbatim or (instructions.get("input", [{}])[0].get("content", [{}])[0].get("text") if isinstance(instructions, dict) else instructions) or "")
+                try:
+                    _gc = gesture_for_line(boundary["why"] or "", _gl)
+                    if _gc and not sgate["on"]: gesture(_gc, boundary["why"] or "?")
+                except Exception as _ge: print("[GESTURE] skipped:", str(_ge)[:60], flush=True)
             return True
         except Exception as _e:
             print("[SPEAK] err", str(_e)[:80], flush=True)
@@ -4050,6 +4085,9 @@ async def relay(request):
                     elif et == "input_audio_buffer.speech_started":
                         tr("kid.speech_started")
                         lead["kid_talking"] = True
+                        try:
+                            if GESTURES and not sgate["on"]: gesture("listen", "kid started talking")
+                        except Exception: pass
                         turn["kid_ts"] = time.time(); turn["retried"] = False   # TURN-GATE: real voice
                         utt["n"] += 1; utt["start"] = max(0, len(kidbuf) - UTT_PREROLL)   # TRANSCRIPT-RACE
                         if UTT_MAP and e.get("item_id"): utt.setdefault("item", {})[e["item_id"]] = utt["n"]   # NOVA-GO5
