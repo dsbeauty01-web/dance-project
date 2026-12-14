@@ -213,6 +213,21 @@ def one_machine():
             time.sleep(15)
         st = stages(); m = re.search(r"e7: exit (\d+)[^\n]*", st); say(m.group(0) if m else "e7 proof: no exit line")
         machine_row("e7 proof " + ("done" if "e7: done" in st else "NOT finished"), "see docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md")
+        # 2026-12-14 NF_E7_LIVE=1 (Refael: "let run live"): the proof PASSED -> the founder's own link to the same pod, then the
+        # usual cap / idle stop. A failed proof never gets a link.
+        if os.environ.get("NF_E7_LIVE") == "1" and m and m.group(1) == "0":
+            q = os.environ.get("E7_EXTRA_Q", "")
+            say("HOST LINK:\n" + base(8765) + "/beta/energy7" + ("?" + q if q else ""))
+            say(f"stays on up to {CAP:.0f} min; stops by itself after {IDLE:.0f} min with nobody on the page")
+            seen_t, size = time.time(), -1
+            while time.time() - POD["t0"] < CAP * 60:
+                time.sleep(30)
+                try:
+                    n = int(get(base() + "/rtlk.log", 15, head=True).get("Content-Length") or 0)
+                    if n != size: size, seen_t = n, time.time()
+                except Exception: pass
+                if time.time() - seen_t > IDLE * 60: break
+            say("LIVE ENDED")
         kill_pod("E7 PROOF ended"); return 0 if (m and m.group(1) == "0") else 3
     if os.environ.get("NF_PROOF_PAGE") == "lip6":                               # ENERGY DANCE v6 STEP 1 (2026-12-12): no browser, no link - wait, pull, close
         seen = False
