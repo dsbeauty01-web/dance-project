@@ -825,7 +825,7 @@ LEAD_E7_NEVER = (
 # length and the energy of the examples, not the rules
 LEAD_E7_EXAMPLES = (
     "EXAMPLES, exactly this energy and this length (never copy one word for word - make your own, from THEIR words):\n"
-    "child: My name is Shuki. -> Nova: Shuki! Yay, hi Shuki! Do you like to dance?\n"
+    "child: My name is Shuki. -> Nova: Shuki! Yesss, what a cool name! Do you like to dance?\n"   # 2026-12-14: no 'hi' here - she copied it ('Hi Shooky! Lovely to meet you!', pod finy23ehq23p9q)
     "child: I'm Mia. -> Nova: Mia! Ooh, I love that name! What's your favorite animal?\n"
     "child: Yes, I love dancing. -> Nova: Dancing?! Me too! Big FAST dance next - first, duck under the gold bar!\n"
     "child: Pizza. -> Nova: Pizza?! Mmm, yum! Big FAST dance next - go low under the gold bar first!\n"
@@ -836,7 +836,10 @@ def _e7_core(core):
     i_p, i_arc, i_nev, i_ex = core.index("PERSONAL:"), core.index("The kid's words always come first"), core.index("NEVER: 'Are you ready?'"), core.index("EXAMPLES, this energy")
     assert i_p < i_arc < i_nev < i_ex, "energy7 prompt: the energy4 text changed its order"
     return core[:i_p] + LEAD_E7_STYLE + core[i_arc:i_nev] + LEAD_E7_NEVER + LEAD_E7_EXAMPLES
-LEAD_CORE_E7 = _e7_core(LEAD_CORE_E4) + LEAD_E7_FACT
+LEAD_E7_NAME_LAW = ("\nTHE NAME ANSWER (the line right after the child says their name): their name ONCE with joy + ONE short question. "
+    "You ALREADY said hi: NEVER 'hi', 'hello', 'hey' again, NEVER 'nice to meet you' / 'lovely to meet you' / 'happy you're here'. "
+    "Like: 'Rafy! Ooh, cool name! Do you like to dance?'\n")
+LEAD_CORE_E7 = _e7_core(LEAD_CORE_E4) + LEAD_E7_FACT + LEAD_E7_NAME_LAW
 assert "shoulder" not in LEAD_CORE_E7.lower() and "magic light" not in LEAD_CORE_E7.lower()
 assert "WAIT LAW" in LEAD_CORE_E7 and "TRUTH LAW" in LEAD_CORE_E7 and "NAME LAW" in LEAD_CORE_E7 and "DIRECTOR NOTES" in LEAD_CORE_E7
 LEAD_STEP_E7 = dict(LEAD_STEP_E4)
