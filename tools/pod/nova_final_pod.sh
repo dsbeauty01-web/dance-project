@@ -215,7 +215,7 @@ cp -r $R/audio/energy4 /workspace/audio/energy4 2>/dev/null
 cp $R/beta/energy5.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy5; cp $R/media/energy5/*.mp4 $R/media/energy5/*.jpg $R/media/energy5/*.json /workspace/media/energy5/ 2>/dev/null
 # 2026-12-12 Nova Energy Dance v6 "on Ditto" (served at /beta/energy6; docs/NOVA-ENERGY-DANCE-v6-2026-12-12.md): the page, her idle body
 #   (= the Ditto body file, web encode), the SoulX face still, the studio plate (media/energy5), the shimmer fixed lines + hums (lead-baked)
-cp $R/beta/energy6.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy6 /workspace/media/energy5; cp $R/media/energy6/* /workspace/media/energy6/ 2>/dev/null
+cp $R/beta/energy6.html $P/beta/ 2>/dev/null; mkdir -p /workspace/media/energy6 /workspace/media/energy5; cp $R/media/energy6/* /workspace/media/energy6/ 2>/dev/null; mkdir -p /workspace/media/energy7; cp $R/media/energy7/* /workspace/media/energy7/ 2>/dev/null
 cp $R/media/energy5/*.jpg /workspace/media/energy5/ 2>/dev/null; cp -r $R/audio/energy6 /workspace/audio/energy6 2>/dev/null
 # 2026-12-13 Nova Energy Dance v7 (served at /beta/energy7; docs/NOVA-ENERGY-DANCE-v7-2026-12-13.md): the Freeze v4 page + GO LOW + the
 #   Energy Dance; it reads freeze4-flags.js (the same build flags) and the dance video + its pose track (copied with media/ above)
