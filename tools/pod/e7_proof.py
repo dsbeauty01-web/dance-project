@@ -36,6 +36,8 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         "6": dict(tag="rafy", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "ready": "yes"}, expect="rafy"),
         "7": dict(tag="quiet", page="energy7", q=E7Q, say=[], quiet_s=45),
         # 2026-12-14 SHARED INTRO: (8) the child types "freeze" at the game pick -> the Freeze page, no second greeting, the game starts
+        # 2026-12-14 FREEZE PERFECT: (9) the whole Freeze game (recorded child moves, typed name, cafe noise) to its result screen
+        "9": dict(tag="freezefull", page="freeze4", q=F4Q, say=["chat"], cafe=True, type={"name": "My name is Shuki"}),
         "8": dict(tag="pickfreeze", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "freeze"}, expect="rafy", pickfreeze=True)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
@@ -210,6 +212,8 @@ def run(p, n, sc, kid):
         noname = any("(noname)" in x for x in pushes)
         print(f"[{n} {sc['tag']}] name caught by the page {caught} | no-name line played {noname}", flush=True)
         ok = ok and caught and not noname
+    if sc.get("tag") == "freezefull":                                      # the whole Freeze game reached its end (the result mark)
+        ok = ok and bool(kk("result")); print(f"[{n} freezefull] game end reached {bool(kk('result'))}", flush=True)
     if sc.get("pickfreeze"):                                               # the Freeze page took over: no greeting there, the rule line, the song
         fz_rule = any("from the shared intro" in str(e["detail"]) for e in kk("lead")); fz_song = any("song started" in str(e["detail"]) for e in kk("music"))
         fz_greet = any("(greet)" in str(e["detail"]) for e in kk("lead"))
