@@ -893,6 +893,8 @@ LEAD_GEN_E7 = {
     "readyclose": "[stage note] The child is close to their camera: you two will dance the big fast dance with your arms and your upper "
                   "body. Say it happily (never that something is wrong, never that you see their knees), then ask if they are ready - like "
                   "'Ooh, we'll dance with our arms! Ready for our big fast dance?'. One or two short sentences. No hello.",
+    "nameok": "[stage note] The child just told you their name. Say the name ONCE with joy, then ONE short question - like 'Rafi! Ooh, cool "
+              "name! Do you like to dance?'. No hello, no 'nice to meet you', no 'glad you're here'. Eight to twelve words.",
     "pick": "[stage note] The warm-up is done. Talk TO the child, happy and proud: welcome them to your magic dance room, then ask which "
             "game they want - FREEZE (dance, then freeze like a statue when the music stops) or ENERGY (big fast moves together). Like "
             "'Welcome to my magic dance room! Freeze or Energy - which game?'. Two short sentences, the name once if you know it. No hello.",
@@ -1377,6 +1379,10 @@ async def relay(request):
     # #1 TRUTH-GATE SUPPRESS: cancel + replace any move-claim with no fact in FACT_WINDOW.
     # match PAST-TENSE PRAISE of a completed move only — never invites/imperatives
     # ("give that shoulder a shrug" and "show me a freeze" must NOT match).
+    GREET_AGAIN_RE = _re.compile(r"^\W*(hi+|hello|hey)\b|nice to meet|lovely to meet|(glad|happy) (you'?re|you are) here|welcome", _re.I)
+    GREET_WORDS = {"Hi", "Hii", "Hiii", "Hello", "Hey", "Nice", "Lovely", "Glad", "Happy", "Ooh", "Oh", "Yay", "Yes", "Yesss", "Welcome", "Whoa", "Wow", "Aww", "Great", "So", "Nova", "What", "Who", "How", "Do", "Can", "Let", "Say", "Me", "My", "You", "Your", "It", "That"}
+    LEAD_CLAIM_RE = _re.compile(r"(you (did it|got it|nailed it|made it|went (so+ |sooo* )?low|ducked|squatted|were (so )?(fast|quick))|nailed it|"
+                                r"that was (so )?(quick|fast|low|awesome|great|perfect|amazing)|you'?re under (it|the))", _re.I)   # never 'go low under the bar' (her invitation)
     CLAIM_RE = _re.compile(r"(you (did it|got it|nailed it)|nailed it|you gave|just did (a|an)|that (shrug|spin|freeze|wave|move|isolation) was|(isolation|shrug|freeze|spin|wave|move) was|(awesome|great|perfect|epic|amazing|nice|super|cool) (shrug|spin|freeze|wave|move|isolation|job|hold)|was (a |an )?(awesome|great|perfect|epic|amazing|cool|super)|on point|that was (awesome|epic|perfect|great|amazing|so))", _re.I)
     NEUTRAL_HYPE = ("Let's GO!", "Here we go!", "Yeah—keep going!", "Woohoo, let's move!", "Come on!")
     # composite move-PRAISE detector (beats regex whack-a-mole): a move NOUN + a praise/completion
@@ -3951,6 +3957,30 @@ async def relay(request):
                             try: await cancel_speech("ending: banned praise")
                             except Exception: pass
                             print("[END-BAN] killed:", resp["buf"][:70], flush=True)
+                        # 2026-12-14 LEAD TRUTH KILL (Refael's live play, LIGHT: he said "I did it" without going under the bar -> she
+                        # said "That was quick! You nailed it, Rafi!"): the pre-synth gate lets praise through within 6 s of a child's
+                        # turn, and a child's own claim is not a detection. In the lead intro a claim about what the child DID dies
+                        # unless a real detection fact is fresh - whatever the child said. The page's ladder carries on.
+                        if (not resp["killed"]) and _lead and resp.get("origin") == "kid" \
+                           and (time.time() - facts["last_ts"] > FACT_WINDOW) and LEAD_CLAIM_RE.search(resp["buf"]):
+                            resp["killed"] = True; audio_buf.clear()
+                            try: await cancel_speech("lead: a claim with no detection")
+                            except Exception: pass
+                            print("[LEAD-TRUTH] killed (no detection):", resp["buf"][:70], flush=True)
+                        # 2026-12-14 NAME ANSWER GUARD (pod dtoqiy003z4m63 + Refael's play: "Hi Shooky! I'm glad you're here." /
+                        # "Nice to meet you, Rafi!" with the ban in her core AND turn note): a second hello in her own answer dies before
+                        # it airs, and a controlled name line (out of band, no conversation in view - it never greets) takes its place.
+                        if (not resp["killed"]) and _lead and resp.get("origin") == "kid" and lead.get("step") in ("NAME", "GREET", "CHAT") \
+                           and GREET_AGAIN_RE.search(resp["buf"][:60]) \
+                           and next((w for w in _re.findall(r"[A-Z][a-z]{1,15}", resp["buf"]) if w not in GREET_WORDS), None):   # only once a NAME is in it ('Hi hi! What's your name?' stays)
+                            resp["killed"] = True; audio_buf.clear()
+                            try: await cancel_speech("lead: a second hello")
+                            except Exception: pass
+                            _nm = next((w for w in _re.findall(r"[A-Z][a-z]{1,15}", resp["buf"]) if w not in GREET_WORDS), None)
+                            print("[NAME-GUARD] killed a second hello:", resp["buf"][:60], "-> controlled name line, name", _nm, flush=True)
+                            if lead_gen_text("nameok", lead["variant"]):
+                                try: asyncio.create_task(lead_gen("nameok", False, "CHAT", None, _nm, None))
+                                except Exception as _ge: print("[NAME-GUARD] no controlled line:", str(_ge)[:60], flush=True)
                         if (not resp["killed"]) and sgate["on"] and sgate["mode"] == "air":
                             _buf = resp["buf"]
                             _banned = MIDGAME_BAN_RE.search(_buf)

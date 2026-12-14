@@ -101,4 +101,6 @@ assert "glad you're here" in ns["LEAD_STEP_E7"]["NAME"] and "NO 'hi'" in ns["LEA
 print("PASS brain: the NAME turn note itself bans a second hi / glad you're here")
 assert "FREEZE" in ns["LEAD_STEP_E7"]["PICK"] and "ENERGY" in ns["LEAD_GEN_E7"]["pick"] and ns["LEAD_GEN_E7"]["pickauto"], "game pick step + lines"
 print("PASS brain: the shared intro asks Freeze or Energy (PICK step, pick / pickauto lines)")
+assert "nameok" in ns["LEAD_GEN_E7"] and "nice to meet you" in ns["LEAD_GEN_E7"]["nameok"], "controlled name line (pod NAME-GUARD)"
+print("PASS brain: a controlled name line exists for the NAME-GUARD")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)
