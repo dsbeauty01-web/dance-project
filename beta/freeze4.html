@@ -269,6 +269,10 @@ if (!(await seatGate())) await new Promise(() => {});          // the banner (or
 
 const tune = (await (await fetch('freeze2/script.json')).json()).tune;
 const fast = Q.get('fast') === '1';
+/* 2026-12-14 SHARED INTRO (beta/energy7.html gamePick): the child met Nova on the Energy page and picked FREEZE. ?e7from=1&name=X:
+   her greeting and intro are skipped here; she is revealed ready (same reveal law), says ONE rule line with the name, and the game starts. */
+const E7FROM = Q.get('e7from') === '1', E7NAME = (Q.get('name') || '').replace(/[^A-Za-z\u05d0-\u05ea' -]/g, '').slice(0, 20);
+const E7RULE = (E7NAME ? 'Freeze time, ' + E7NAME + '! ' : 'Freeze time! ') + 'Dance with me, and when the music stops, freeze like a statue!';
 const pace = fast ? { danceS: [2.6, 3.2], resultS: 1.2, cueS: 1.5 } : { cueS: Q.get('cue') === '0' ? 0 : 3.0, danceS: [9, 11], trickRound: Q.get('trick') === '0' ? 0 : 5 };   /* music 9-11 s between freezes (was 6-9; main FREEZES are 11.6-13.0 s apart incl. the 2.5 s hold = 9.1-10.5 s of music), trick on round 5 = 'statue' */ //   // 2026-11-27 FAIR FREEZE: animal announced 3 s before the stop (main animal-freeze READY.md warning lead); ?cue=0 = old
 /* ── 2026-11-29 MUSIC2 (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md, package A) · flag `music2`, DEFAULT ON
    (?music2=0 = the game above: a looping <audio> paused at random). ONE music clock: shared/music-engine.js schedules the
@@ -1621,7 +1625,11 @@ async function begin(){
     v2vIntro.on = ack === true;
     if (!v2vIntro.on) log('v2v', 'THE BRAIN DID NOT TAKE THE LIVE INTRO (' + (ack === false ? 'NOVA_V2V_INTRO is off' : 'no answer') + ') — staged greeting instead');
   }
-  if (!fast && leadS.on){
+  if (E7FROM && leadS.on){
+    if (!await leadReveal(tReady0, 'first')) return refuse([TXT.noFace]);
+    leadStep('GO'); leadLine('rule', E7RULE, { step: 'GO' }); log('lead', 'from the shared intro (energy7): no greeting, one rule line - ' + E7RULE);
+    log('lead', 'rule line played=' + await leadPlayed(E7RULE, 12000));
+  } else if (!fast && leadS.on){
     /* READY REVEAL (Refael 2026-11-27, "secure this first"): "she should appear only when fully ready - you can delay her -
        she cannot react until she is ready - her voice can NOT pop out on the blurry screen - the user sees her as a real
        human once she is ready, until then he waits". So the order is turned round: FIRST everything is checked behind the
@@ -1657,7 +1665,8 @@ async function begin(){
   }
   if (!leadS.on || fast){ herCurtain(false); caption(''); gate(null); leadS.shown = true; }   // THE GATE OPENS: she appears with her first word (earlier intros)
   log('nova-shown', JSON.stringify({ wideLive: wide.state.live, wideFrames: wide.state.frames, voice: bridgeState().voice, speaking: !fast }));
-  if (withShoulder && leadS.on){
+  if (E7FROM && leadS.on){ /* the shared intro already happened on the Energy page: straight to the game */ }
+  else if (withShoulder && leadS.on){
     await leadIntro(tAsk);                                                    // NOVA-LEAD: NAME -> LIGHT -> GO, then straight into the game
   } else if (withShoulder){
     let tLight = tAsk;

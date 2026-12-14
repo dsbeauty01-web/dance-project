@@ -187,6 +187,9 @@ body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-p
 body.fire #e7flame{display:block}
 body.fire #e7meter{box-shadow:inset 0 0 0 4px #fff1b8,0 0 40px #ff8a1f,0 0 90px rgba(255,138,31,.7)}
 @keyframes e7flick{50%{scale:1.12}}
+#pickBox{position:fixed;z-index:30;left:50%;bottom:12%;translate:-50% 0;display:flex;gap:4vw}
+#pickBox button{font:800 clamp(22px,4.2vh,46px)/1 'Baloo 2',Nunito,system-ui;padding:.55em 1.1em;border:0;border-radius:999px;color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+#pickBox button[data-g=freeze]{background:linear-gradient(#5cc8ff,#2a7fe0)}#pickBox button[data-g=energy]{background:linear-gradient(#ffb347,#ff5e62)}
 #e7card{position:absolute;z-index:7;left:50%;top:3.5%;translate:-50% 0;display:flex;align-items:center;gap:.4em;font:800 clamp(18px,3.4vh,40px)/1 'Baloo 2',Nunito,system-ui;color:#fff;
   padding:.25em .8em .2em;border-radius:18px;background:linear-gradient(135deg,rgba(123,77,255,.95),rgba(58,29,122,.95));border:4px solid var(--gold);
   box-shadow:0 0 30px rgba(255,200,61,.5);opacity:0;transform:translateY(-30%) scale(.8);transition:transform .3s cubic-bezier(.2,1.2,.4,1),opacity .25s;white-space:nowrap;pointer-events:none}
@@ -1691,6 +1694,47 @@ async function cameraCheck(res){
 const YES_RE = /\b(yes+|yeah|yep|yup|okay|ok|ready|sure|let'?s go|go)\b/i, NOT_RE = /\b(no|not|nope|don'?t|wait|later|stop)\b/i;
 const isNo = t => NOT_RE.test(t || '') && !YES_RE.test(t || '');
 const READY_WAIT_S = 5, READY_MAX_S = 9, NOTREADY_WAIT_S = 12;
+/* ── 2026-12-14 SHARED INTRO -> GAME PICK (Refael: "one dynamic intro for all games: the kid knows Nova, has fun, gets ready, then the
+   games"). After the gold-bar warm-up she welcomes the child to her magic dance room and asks FREEZE or ENERGY (brain LEAD_GEN_E7 pick).
+   The child answers by voice, by typing, or with one of two big buttons. Quiet: PICK_WAIT_MS after her question played out she picks
+   ENERGY herself (LEAD_GEN_E7 pickauto) - it plays on this page, no switch. FREEZE hands over to beta/freeze4.html with the name
+   (?e7from=1): her greeting is skipped there, one rule line, the game. ?pick=0 = the old flow (straight to Energy). */
+const PICK_ON = Q.get('pick') !== '0', PICK_WAIT_MS = 6000;   // [CLI-FILL] 6 s = one child reaction + a thought; QUESTION (kid test)
+const PICK_FREEZE_RE = /\b(freeze|frozen|freezy|statue|stop)\b/i, PICK_ENERGY_RE = /\b(energy|energetic|fast|big|dance|dancing)\b/i;
+async function gamePick(){
+  screen('5-pick'); leadStep('PICK');
+  const t0 = performance.now(), key = leadMake('pick', { step: 'PICK' });
+  let pick = null, how = '', said = '';
+  const box = document.createElement('div'); box.id = 'pickBox';
+  box.innerHTML = '<button type="button" data-g="freeze">\u2744\ufe0f Freeze</button><button type="button" data-g="energy">\u26a1 Energy</button>';
+  document.body.appendChild(box);
+  box.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.g; if (g && !pick){ pick = g; how = 'button'; } });
+  const onKid = e => { if (pick) return; const t = String(e.detail || ''); said = t;
+    if (PICK_FREEZE_RE.test(t)){ pick = 'freeze'; how = 'voice'; } else if (PICK_ENERGY_RE.test(t)){ pick = 'energy'; how = 'voice'; }
+    else log('pick', 'not a game word: "' + t.slice(0, 40) + '" - her own answer asks again'); };
+  addEventListener('nova:kid', onKid);
+  let outAt = 0;
+  while (!pick){ const now = performance.now();
+    if (!outAt && leadPlayedAt.has(key) && !herV.on) outAt = now;
+    if (!outAt && now - t0 > 12000){ outAt = now; leadBackup('no played-out for the pick question in 12 s'); }
+    if (outAt && herV.on) outAt = now;                                             // she is answering a non-game turn: the wait restarts after it
+    if (outAt && !kid.pending && !typingNow() && now - outAt > PICK_WAIT_MS){ pick = 'energy'; how = 'quiet'; }
+    await sleep(80); }
+  removeEventListener('nova:kid', onKid); box.remove();
+  log('pick', { game: pick, how, said: said.slice(0, 40), ms: Math.round(performance.now() - t0) });
+  if (how === 'quiet') await leadPlayed(leadMake('pickauto', { step: 'GO' }), 9000);
+  else if (how === 'button'){ kin.typed(pick === 'freeze' ? 'Freeze!' : 'Energy!', 'pick-button'); await leadHerSaid(performance.now(), 7000); }
+  else await leadHerSaid(performance.now() - 200, 7000);                           // her own happy answer to the child's pick (brain PICK step)
+  leadStep('GO');
+  return pick;
+}
+function freezeHandoff(){
+  const q = new URLSearchParams(location.search); q.set('e7from', '1'); if (leadS.name) q.set('name', leadS.name);
+  log('pick', 'Freeze: hand over to freeze4 with the name ' + (leadS.name || '-'));
+  try { magicBurst(); } catch (_){ }
+  setTimeout(() => { location.href = 'freeze4.html?' + q.toString(); }, 900);
+}
+window.gamePick = gamePick;
 async function readyTurn(){
   screen('7-ready'); leadS.step = 'READY';
   const ask = E7.readyAsk || { key: null, at: performance.now() };
@@ -2022,6 +2066,7 @@ async function begin(){
   screen('3-hello');
   /* NAME -> CHAT -> GO LOW (Freeze's LEAD intro with the gold bar) -> her cheer + "ready for our big fast dance?" */
   const barRes = await leadIntro(tAsk);
+  if (PICK_ON && barRes !== 'refused'){ const g = await gamePick(); if (g === 'freeze') return freezeHandoff(); }
   await cameraCheck(barRes);                  // 2026-12-13: the camera check AFTER the intro, before Ready
   await readyTurn();
   await runDance();

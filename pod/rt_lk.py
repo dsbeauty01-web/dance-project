@@ -855,6 +855,13 @@ LEAD_E7_NAME_NOW = (" WHEN THEY SAY THEIR NAME: say the name ONCE with joy + ONE
     "to meet you'.")
 LEAD_STEP_E7["NAME"] = LEAD_STEP_E7["NAME"].rstrip() + LEAD_E7_NAME_NOW + "\n"
 LEAD_STEP_E7["GREET"] = LEAD_STEP_E7["GREET"].rstrip() + LEAD_E7_NAME_NOW + "\n"
+# 2026-12-14 SHARED INTRO + GAME PICK (Refael: "one dynamic intro for all games - the kid knows Nova, has fun, gets ready - then the games"):
+# after the gold-bar warm-up she asks which game; the page shows two big buttons (Freeze / Energy) and reads the child's answer.
+# Test: energy7_brain_test.py
+LEAD_STEP_E7["PICK"] = ("\nNOW: [stage note] you just asked the child which game: FREEZE (dance, and when the music stops freeze like a statue) "
+    "or ENERGY (big fast moves together). When they answer: ONE tiny happy sentence, eight words at most, that says the game THEY picked "
+    "back with joy - like 'Freeze?! Yesss, statue time!' or 'Energy?! Woo, big and fast!'. If they did not pick (yes, hmm, a question): "
+    "answer in four words and ask again, 'Freeze or Energy?'. No hi, no name, no rules yet.\n")
 LEAD_STEP_E7["READY"] = ("\nNOW: [stage note] you just asked the child if they are ready for the big fast dance - it starts right after "
     "your answer. When they answer: ONE or TWO tiny sentences, eight words at most: echo THEIR word with joy, then 'let's go!'. "
     "Examples: child: Yes, I am ready! -> Nova: You're ready?! Yesss, let's go! | child: Ready! -> Nova: Ready, ready! Woo, let's go! | "
@@ -875,7 +882,8 @@ LEAD_GEN_E7 = {
            "did (they went low, under the bar), with their name if you know it - like 'Whoooa, Mia, you went sooo low!'. One or two short "
            "sentences, no question. No hello. Never a pet name, no time or number.",
     "pass": "[stage note] The gold bar is going away now. Talk TO the child, happy, never say they missed it: a tiny 'okay!' and that the "
-            "big fast dance is coming - like 'Okay okay! Our big fast dance is coming!'. One or two short sentences, no question. No hello.",
+            "fun part is coming - like 'Okay okay! Now the fun part!'. One short sentence, no question. No hello. Do not name a game: the "
+            "child picks it next.",
     "back": "[stage note] Before the big fast dance you need to see ALL of the child on their camera, down to the knees. Ask them, happy, to "
             "step back so you can see their knees - like 'Step back, back, back - so I see your knees!'. One short sentence. No hello, "
             "never say anything is wrong.",
@@ -885,6 +893,11 @@ LEAD_GEN_E7 = {
     "readyclose": "[stage note] The child is close to their camera: you two will dance the big fast dance with your arms and your upper "
                   "body. Say it happily (never that something is wrong, never that you see their knees), then ask if they are ready - like "
                   "'Ooh, we'll dance with our arms! Ready for our big fast dance?'. One or two short sentences. No hello.",
+    "pick": "[stage note] The warm-up is done. Talk TO the child, happy and proud: welcome them to your magic dance room, then ask which "
+            "game they want - FREEZE (dance, then freeze like a statue when the music stops) or ENERGY (big fast moves together). Like "
+            "'Welcome to my magic dance room! Freeze or Energy - which game?'. Two short sentences, the name once if you know it. No hello.",
+    "pickauto": "[stage note] The child did not choose a game. Happily choose for them: ENERGY, big fast moves together - like "
+                "'Ooh, I pick Energy - big and fast!'. One short sentence, no question.",
     "go": "[stage note] The child is ready for the big fast dance (they said yes, or tapped READY). One or two tiny happy sentences, eight "
           "words at most: echo their own word with joy (if they said one), then 'let's go!' - like 'You're ready?! Yesss, let's go!' or "
           "'Woo! Here we go, let's go!'. No question, no name, no hello.",

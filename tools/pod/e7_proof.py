@@ -34,7 +34,9 @@ SCEN = {"1": dict(tag="normal", page="energy7", q=E7Q, say=["name", "chat", "rea
         # 2026-12-14 Refael live 082836: (6) a lowercase typed name must be caught, never "That's okay, let's play!" after she said it;
         # (7) a fully quiet child: she says at most her greeting + ONE re-ask, then listens - no talking to herself, no "step back".
         "6": dict(tag="rafy", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "ready": "yes"}, expect="rafy"),
-        "7": dict(tag="quiet", page="energy7", q=E7Q, say=[], quiet_s=45)}
+        "7": dict(tag="quiet", page="energy7", q=E7Q, say=[], quiet_s=45),
+        # 2026-12-14 SHARED INTRO: (8) the child types "freeze" at the game pick -> the Freeze page, no second greeting, the game starts
+        "8": dict(tag="pickfreeze", page="energy7", q=E7Q, say=[], type={"name": "im rafy", "pick": "freeze"}, expect="rafy", pickfreeze=True)}
 NET_BASE = dict(offline=False, latency=150, downloadThroughput=1.5e6 / 8, uploadThroughput=1.5e6 / 8, packetLoss=2, packetQueueLength=0, packetReordering=False)
 NET_DIP = dict(offline=False, latency=400, downloadThroughput=0.3e6 / 8, uploadThroughput=0.3e6 / 8, packetLoss=20, packetQueueLength=0, packetReordering=False)
 # 2026-12-13 (fix 6, pod 347hbacwsjde0j run 3 NOT RUN: the throttle hit the 17 MB preload, Play was clicked on a not-ready page). Two more
@@ -169,6 +171,11 @@ def run(p, n, sc, kid):
         if sc.get("stop_after_game_s") and has("music", "song started"):
             if "gs" not in done: done["gs"] = time.time()
             elif time.time() - done["gs"] > sc["stop_after_game_s"]: break
+        if "pick" in sc.get("type", {}) and "pick" not in said and has("screen", "5-pick") and her_quiet != -1 and now_t - max(her_quiet, last_t("screen", "5-pick") or 0) > 0.8:
+            said["pick"] = typek("pick")
+        if sc.get("pickfreeze") and has("lead", "from the shared intro") and has("music", "song started"):
+            if "fz" not in done: done["fz"] = time.time()
+            elif time.time() - done["fz"] > 12: break
         if sc.get("quiet_s") and has("lead", "greeting played"):
             if "q0" not in done: done["q0"] = time.time()
             elif time.time() - done["q0"] > sc["quiet_s"]: break
@@ -203,6 +210,11 @@ def run(p, n, sc, kid):
         noname = any("(noname)" in x for x in pushes)
         print(f"[{n} {sc['tag']}] name caught by the page {caught} | no-name line played {noname}", flush=True)
         ok = ok and caught and not noname
+    if sc.get("pickfreeze"):                                               # the Freeze page took over: no greeting there, the rule line, the song
+        fz_rule = any("from the shared intro" in str(e["detail"]) for e in kk("lead")); fz_song = any("song started" in str(e["detail"]) for e in kk("music"))
+        fz_greet = any("(greet)" in str(e["detail"]) for e in kk("lead"))
+        print(f"[{n} {sc['tag']}] freeze page: rule line {fz_rule} | song {fz_song} | greeted again {fz_greet}", flush=True)
+        ok = not kk("refused") and not errs and fz_rule and fz_song and not fz_greet
     if sc.get("quiet_s"):                                                  # quiet child: greeting + at most one re-ask, nothing else
         heard_name = True
         talk_to_self = [x for x in pushes if not ("(greet)" in x or "(reask)" in x)]
