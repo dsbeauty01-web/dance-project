@@ -26,8 +26,8 @@ def main(out_dir, specs):
             f.write("file '%s'\n" % os.path.abspath(clip))
             segs.append({"name": name, "kind": kind, "start": pos, "end": pos + n - TAIL, "raw": [pos, pos + n]}); pos += n
     video = "nova_bank_square.mp4"
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-an", "-r", "25", "-c:v", "libx264", "-crf", "12",
-                    "-preset", "slow", "-pix_fmt", "yuv420p", "-g", "1", os.path.join(out_dir, video)], check=True)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-an", "-r", "25", "-c:v", "libx264", "-crf", "14",
+                    "-preset", "slow", "-pix_fmt", "yuv420p", "-g", "25", os.path.join(out_dir, video)], check=True)
     os.remove(lst)
     total = nframes(os.path.join(out_dir, video)); assert total == pos, (total, pos)
     bank = {"video": video, "fps": 25, "frames": total, "segments": segs,
