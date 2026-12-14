@@ -284,6 +284,13 @@ MIC_ENV_DECAY = float(os.environ.get("MIC_ENV_DECAY", "0.999" if os.environ.get(
 # NOISE REDUCTION: OpenAI's far_field setting is the one for laptop and room microphones (near_field = headset / close mic).
 # Children stand one to two metres from a laptop: far_field. NOVA_NR=near_field restores the old value.
 NOVA_NR = os.environ.get("NOVA_NR", "far_field")
+# 2026-12-14 REAL-LIFE (docs/RESEARCH-real-life-network-noise-2026-12-14.md #1): kids pause mid-sentence; a model that hears
+# "is the sentence finished" cuts them off far less than a silence timer (independent: 43 vs 513 mid-line cut-offs, LiveKit
+# turn detector vs 0.2 s silence). NOVA_SEMVAD=1 = OpenAI semantic_vad, eagerness NOVA_SEMVAD_EAGER (default "low" = patient).
+# Default 0 = server_vad exactly as before. INPUT-LOCK unchanged: create_response / interrupt_response stay False.
+SEMVAD = os.environ.get("NOVA_SEMVAD", "0") == "1"
+SEMVAD_TD = {"type": "semantic_vad", "eagerness": os.environ.get("NOVA_SEMVAD_EAGER", "low"),
+             "create_response": False, "interrupt_response": False}
 def _wset(t):
     import re as _r2
     return set(w for w in _r2.findall(r"[a-zא-ת']+", (t or "").lower()) if len(w) > 1)
@@ -1196,7 +1203,7 @@ def session_update(freeze=False, voice=None, lang="en", gender="", page=False, v
                       # speech_started): 0.55 never triggered over background noise. 0.35 =
                       # sensitive enough for a noisy room; INPUT-LOCK word-validation still
                       # discards anything that transcribes to garbage, so noise cannot speak.
-                      "turn_detection": {"type": "server_vad", "threshold": VAD_THR,
+                      "turn_detection": SEMVAD_TD if SEMVAD else {"type": "server_vad", "threshold": VAD_THR,
                                          # 600ms: 500 (cert value) split "Hi Nova! … my name is Shuki"
                                          # at the pause; 800 delayed turn-end enough to gate the name
                                          # behind Nova's re-invite (he-17). 600 threads both.
@@ -2083,6 +2090,7 @@ async def relay(request):
                       ("LOUD: VAD threshold %.2f, a piece under %.1f s of voice needs both ears" % (ROOM_VAD_LOUD, ROOM_SHORT_S)) if room["loud"] else "quiet"), flush=True)
                 if room["loud"]:
                     try:
+                        if SEMVAD: raise RuntimeError("semantic_vad on: the loud-room VAD threshold does not apply")
                         await oai.send_json({"type": "session.update", "session": {"type": "realtime", "audio": {"input": {"turn_detection": {
                             "type": "server_vad", "threshold": ROOM_VAD_LOUD, "prefix_padding_ms": 300, "silence_duration_ms": turn_silence_ms(lead.get("variant", "")),
                             "create_response": False, "interrupt_response": False}}}}})

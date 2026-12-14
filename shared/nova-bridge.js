@@ -282,7 +282,10 @@ async function joinLiveKit(onVideo, onFace, onWide, onIntro) {
     const LK = window.LivekitClient || window.LiveKitClient;
     if (!LK) { console.warn('[BRIDGE] LiveKit client not loaded'); return; }
     const r = await (await fetch(BASE + 'token')).json();
-    room = new LK.Room({ adaptiveStream: false, dynacast: false });
+    /* 2026-12-14 REAL-LIFE (docs/RESEARCH-real-life-network-noise-2026-12-14.md #6): ?adapt=1 = LiveKit adaptiveStream + dynacast
+       (the browser asks only for the video size it shows; the pod stops sending what nobody shows). Default off = as before. */
+    const _adapt = new URLSearchParams(location.search).get('adapt') === '1';
+    room = new LK.Room({ adaptiveStream: _adapt, dynacast: _adapt });
     room.on(LK.RoomEvent.TrackSubscribed, (track, pub, p) => {
       if (p.identity === FACE_ID) {                  // the live face (SoulX): its video is her face, its audio is her voice —
         // NOVA-LIVE2 SPEED (Zara review 2026-11-26, maya-lt web/join.html attach()): ask the browser for NO extra playout delay
@@ -434,7 +437,7 @@ function connectWS(intro) {
 
 async function startMic(given) {
   const live = given && given.getAudioTracks().some(t => t.readyState === 'live');
-  const stream = live ? given : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const stream = live ? given : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: new URLSearchParams(location.search).get('bnr') !== '0', autoGainControl: true } });
   const mctx = mctxPrimed || new (window.AudioContext || window.webkitAudioContext)();
   // a resume() outside a user gesture can stay pending for ever on some browsers; with a primed context never wait on it
   if (mctx.state === 'suspended') { if (mctxPrimed) mctx.resume().catch(() => {}); else await mctx.resume(); }

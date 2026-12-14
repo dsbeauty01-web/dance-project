@@ -1428,13 +1428,23 @@ function roomExtDraw(){
   if (c.width !== W || c.height !== H){ c.width = W; c.height = H; }
   const g = c.getContext('2d'); if (x0 < 2){ g.clearRect(0, 0, W, H); return; }
   const sw = v.videoWidth * ROOM_EXT.strip;                                   // the outer strip of her picture: wall and floor only
-  try { g.save(); g.translate(x0 + 1, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, sw, v.videoHeight, 0, y0, x0 + 1, dh); g.restore();               // left margin = left strip, mirrored
-        g.save(); g.translate(W - x0 - 1, 0); g.scale(-1, 1); g.drawImage(v, v.videoWidth - sw, 0, sw, v.videoHeight, -(x0 + 1), y0, x0 + 1, dh); g.restore();
+  try { if (ROOM_FLAT){
+          /* ENERGY v8c (2026-12-14, thighs-up / chest-up bodies: her sleeves and hands fill the outer strip -> "ghost arms" in the
+             margins). FLAT margins: each side's outer 3 % is squeezed to ONE pixel column (the browser averages each row) and
+             stretched over the margin = the wall's colour row by row, no shape of her can ever appear there. ?roomflat=1. */
+          const fs = Math.max(2, Math.round(v.videoWidth * 0.03)), col = roomExtDraw.col ||= document.createElement('canvas');
+          col.width = 2; col.height = v.videoHeight; const cg = col.getContext('2d'); cg.imageSmoothingQuality = 'high';
+          cg.drawImage(v, 0, 0, fs, v.videoHeight, 0, 0, 1, v.videoHeight); cg.drawImage(v, v.videoWidth - fs, 0, fs, v.videoHeight, 1, 0, 1, v.videoHeight);
+          g.drawImage(col, 0, 0, 1, v.videoHeight, 0, y0, x0 + 1, dh); g.drawImage(col, 1, 0, 1, v.videoHeight, W - x0 - 1, y0, x0 + 1, dh);
+        } else {
+        g.save(); g.translate(x0 + 1, 0); g.scale(-1, 1); g.drawImage(v, 0, 0, sw, v.videoHeight, 0, y0, x0 + 1, dh); g.restore();               // left margin = left strip, mirrored
+        g.save(); g.translate(W - x0 - 1, 0); g.scale(-1, 1); g.drawImage(v, v.videoWidth - sw, 0, sw, v.videoHeight, -(x0 + 1), y0, x0 + 1, dh); g.restore(); }
         roomSnap ||= document.createElement('canvas'); if (roomSnap.width !== W || roomSnap.height !== H){ roomSnap.width = W; roomSnap.height = H; }
         const sg = roomSnap.getContext('2d'); sg.clearRect(0, 0, W, H); sg.drawImage(c, 0, 0);          // the still copy the game shows
   } catch (e) {}
 }
 let roomSnap = null;
+const ROOM_FLAT = Q.get('roomflat') === '1';
 const ROOM_EXT = { strip: 0.16, everyMs: 250 };   // [CLI-FILL] 16 % = the widest strip with no part of her in it on the talk body (her arm starts at ~22 % of the frame, measured on Refael's screenshot 2026-11-28)
 if (Q.get('roomext') !== '0'){ setInterval(roomExtDraw, ROOM_EXT.everyMs); addEventListener('resize', roomExtDraw); }
 /* ENERGY v8b WEAK START: [CLI-FILL] 8 s - the v8 normal runs showed her picture flowing in < 2 s after the voice; 8 s leaves room
