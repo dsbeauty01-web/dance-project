@@ -1,442 +1,168 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Nova game</title>
-<!-- NOVA GAME on the VOICE-FIRST core (skill voice-first-avatar, 2026-12-15). ONE flow, Refael's order:
-       hi + name -> "Freeze, or more Energy?" -> the warm-up of that pick (Energy: the gold bar GO LOW on the real camera; Freeze: a
-       3 s statue on the real camera) -> the game (Energy: the song dance of beta/energy7.html with the energy meter and move cards;
-       Freeze: the music-stops rounds of beta/freeze4.html) -> a 1-minute dance break (no score) -> "Wanna play the other one?" ->
-       the other game or bye. Hard cap 5 min of play. A quiet child: 20 s of silence at a question = one line of hers and on (buttons stay).
-     THE THREE LAWS, in code: 1. VOICE = ONE BOSS (shared/voice-first.js; nothing here cancels or remakes her answer; no second brain).
-       2. SCRIPT = PROMPT STATES (STEPS below, swapped with vf.setStep); game events are FACTS (vf.fact + one steered line through the one
-       mouth); the name, the pick and the yes/no are learned by HER through tools - the page never judges words with a list; buttons are
-       the backup. 3. LIPS = A SINK (beta/lib/light-mouth.js on vf.voiceNode; a lips failure = red [LIPS] banner, the voice goes on).
-     Modes: ?mode=voice (voice + the child's camera, her still picture) · ?mode=script (+ phases, tools, facts, the real camera checks)
-       · ?mode=lips (+ the light mouth on her body clip). Every log line carries its layer [VOICE] [SCRIPT] [LIPS]; the red banner names it.
-     Test switches: ?fake=1 (= ?live=0: a fake voice service passed as `transport` to voiceFirst: window.novaFake; with it only: ?cap=<s> ?quiet=<ms>) · ?replay=<clip>&sync=1 (a recorded child, beta/lib/energy2-source.js)
-       · ?backend=wasm · ?fast=1 (short song windows for the headless run). Key server: ?api= (default novapython.onrender.com). No pod, no GPU. -->
+<!-- NOVA GAME on the VOICE-FIRST core (skill voice-first-avatar, 2026-12-15). The founder's script:
+       hi + name -> "What do you feel like - Freeze, or more Energy?" -> Freeze: music stops, a 3 s statue on the real camera
+       / Energy: the gold GO-LOW bar on the real camera ("You got it" only on a camera win) -> a short dance break -> a warm goodbye
+       that names ONE real thing. 5 min hard cap; idle nudge after 15 s of silence at a question, max 3, then goodbye.
+     The flow lives in shared/nova-game-flow.js (pure, tested in node: test/nova_game_flow_test.mjs). This page only wires it:
+       1. VOICE = ONE BOSS: shared/voice-first.js (OpenAI Realtime, WebRTC). The page never sends its own response.create / cancel.
+       2. SCRIPT = PROMPT STATES (vf.setStep), game events = FACTS (vf.fact), lines through ONE queue (vf.say / vf.ask).
+       3. LIPS = A SINK: beta/lib/light-mouth.js on vf.voiceNode, on her calm body clip. A lips failure = red [LIPS] banner, the voice goes on.
+     Modes (tested in this order): ?mode=voice (voice only: personality, no steps, no camera) · ?mode=script (+ the game, the camera,
+       the music) · ?mode=lips (+ the light mouth). Every log line carries [VOICE] / [SCRIPT] / [LIPS]; the red banner names the layer.
+     Test switches: ?fake=1 = a fake voice service (window.novaFake: .tool(name, args), .kid()) - for the headless run only, never live;
+       with it only: ?fast=1 (short windows) ?cap=<s>.
+       ?api= the key server (default novapython.onrender.com). No pod, no GPU. -->
 <style>
   :root { --bg: #1d1240; --ink: #fff; --gold: #ffc83d; --ice: #9fe3ff; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: 'Baloo 2', Nunito, system-ui, sans-serif; overflow: hidden }
-  #stage { position: fixed; inset: 0; display: flex; }
-  #her, #kid { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; background: #2a1a5a }
-  #her canvas#nova, #her video#dance, #her video#clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-  #her video#dance, #her video#clip { display: none; object-fit: cover }
-  #kid video#me { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #000 }
-  #kid canvas#fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+  #stage { position: fixed; inset: 0; display: flex; gap: 12px; padding: 56px 16px 16px; box-sizing: border-box }
   @media (max-aspect-ratio: 1/1) { #stage { flex-direction: column } }
-  #badge { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9; font: 700 16px/1 inherit; background: #0007; padding: 8px 16px; border-radius: 20px; }
-  #mode { position: fixed; top: 12px; left: 12px; z-index: 9; font: 700 13px/1 inherit; background: #0007; padding: 6px 10px; border-radius: 12px; opacity: .85 }
-  #clock { position: fixed; top: 12px; right: 12px; z-index: 9; font: 700 13px/1 inherit; background: #0007; padding: 6px 10px; border-radius: 12px; opacity: .85 }
-  #cap { position: fixed; left: 50%; bottom: 15%; transform: translateX(-50%); z-index: 9; max-width: 86vw; font: 700 18px/1.3 inherit; background: #000a; padding: 8px 14px; border-radius: 14px; display: none }
-  #err { position: fixed; inset: auto 0 0 0; z-index: 99; background: #c0182b; color: #fff; font: 700 16px/1.3 system-ui; padding: 12px 16px; display: none; }
+  .pane { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; border-radius: 22px; overflow: hidden; background: #2a1a5a; box-shadow: 0 10px 40px #0008 }
+  #nova { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+  #kidv { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); background: #000 }
+  #kido { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); pointer-events: none }
+  #kid.off::after { content: 'camera off'; position: absolute; inset: 0; display: grid; place-items: center; font: 700 18px/1 inherit; opacity: .6 }
+  #kid.ice { box-shadow: inset 0 0 0 6px var(--ice), 0 0 40px var(--ice) }
+  #card { position: absolute; left: 50%; top: 8%; transform: translateX(-50%); z-index: 3; font: 900 clamp(26px, 6vh, 56px)/1 inherit; color: #3a1d7a;
+          background: var(--gold); padding: .3em .8em; border-radius: 18px; display: none; white-space: nowrap; box-shadow: 0 6px 0 #b8640c }
+  #badge { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 9; font: 700 16px/1 inherit; background: #0007; padding: 8px 16px; border-radius: 20px }
+  #mode, #clock { position: fixed; top: 12px; z-index: 9; font: 700 13px/1 inherit; background: #0007; padding: 6px 10px; border-radius: 12px; opacity: .85 }
+  #mode { left: 12px } #clock { right: 12px }
+  #cap { position: fixed; left: 50%; bottom: 16%; transform: translateX(-50%); z-index: 9; max-width: 86vw; font: 700 18px/1.3 inherit; background: #000a; padding: 8px 14px; border-radius: 14px; display: none }
   #go { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 9; font: 800 28px/1 inherit; padding: 18px 34px; border: 0; border-radius: 40px;
-        background: linear-gradient(#ffd45e, #ff9d1f); color: #3a1d7a; box-shadow: 0 6px 0 #b8640c; cursor: pointer; }
-  #go:disabled { opacity: .6; }
-  .btns { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 9; display: none; gap: 3vw }
-  .btns button { font: 800 24px/1 inherit; padding: .5em 1em; border: 0; border-radius: 999px; color: #fff; cursor: pointer }
-  #pick button[data-g=freeze] { background: linear-gradient(#5cc8ff, #2a7fe0) } #pick button[data-g=energy] { background: linear-gradient(#ffb347, #ff5e62) }
-  #other button[data-a=yes] { background: linear-gradient(#7ee081, #2aa65a) } #other button[data-a=no] { background: linear-gradient(#b8a9d6, #6c5a9a) }
-  #meter { position: absolute; left: 6%; right: 6%; bottom: 5%; height: 22px; border-radius: 12px; background: #0008; display: none; overflow: hidden; z-index: 5 }
-  #meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffb400, #ffe38a); transition: width .15s linear }
-  #meter.fire { box-shadow: 0 0 30px #ff6a00 }
-  #card { position: absolute; left: 50%; top: 6%; transform: translateX(-50%) translateY(-20px); z-index: 6; font: 800 clamp(22px, 4vh, 40px)/1 inherit; color: #fff; background: #0009; padding: .4em .8em; border-radius: 16px; opacity: 0; transition: .25s; white-space: nowrap }
-  #card.in { opacity: 1; transform: translateX(-50%) } #card.now { background: #ffb400; color: #3a1d7a }
-  #card small { display: block; font-size: .45em; letter-spacing: .1em; color: #ffe38a } #card.now small { color: #3a1d7a }
-  #word { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 6; font: 900 clamp(40px, 9vh, 90px)/1 inherit; color: var(--gold); text-shadow: 0 0 30px #ffb400; opacity: 0; pointer-events: none }
-  #word.pop { animation: pop .9s ease-out } @keyframes pop { 0% { opacity: 0; scale: .6 } 20% { opacity: 1; scale: 1.1 } 100% { opacity: 0; scale: 1 } }
-  #kid.ice::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 80px var(--ice); pointer-events: none }
-  #bye { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: var(--bg); font: 800 40px/1.3 inherit; text-align: center }
+        background: linear-gradient(#ffd45e, #ff9d1f); color: #3a1d7a; box-shadow: 0 6px 0 #b8640c; cursor: pointer }
+  #go:disabled { opacity: .6 }
+  #pick { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 9; display: none; gap: 16px }
+  #pick button { font: 800 24px/1 inherit; padding: .5em 1em; border: 0; border-radius: 999px; color: #fff; cursor: pointer }
+  #pick [data-g=freeze] { background: linear-gradient(#5cc8ff, #2a7fe0) } #pick [data-g=energy] { background: linear-gradient(#ffb347, #ff5e62) }
+  #modes { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 40; display: grid; gap: 14px; background: #2a1a5ae6; padding: 22px 26px; border-radius: 22px; text-align: center }
+  #modes button { font: 800 22px/1 inherit; padding: 14px 22px; border: 0; border-radius: 30px; cursor: pointer }
+  #bye { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: var(--bg); font: 800 40px/1.3 inherit; text-align: center }
+  #err { position: fixed; inset: auto 0 0 0; z-index: 99; background: #c0182b; color: #fff; font: 700 16px/1.3 system-ui; padding: 12px 16px; display: none }
 </style></head><body>
 <div id="stage">
-  <div id="her"><canvas id="nova"></canvas><video id="clip" muted playsinline loop preload="auto"></video><video id="dance" playsinline preload="auto"></video><div id="card"></div></div>
-  <div id="kid"><video id="me" autoplay muted playsinline></video><canvas id="fx"></canvas><div id="word"></div><div id="meter"><i></i></div></div>
+  <div class="pane" id="her"><canvas id="nova"></canvas></div>
+  <div class="pane off" id="kid"><video id="kidv" autoplay muted playsinline></video><canvas id="kido"></canvas><div id="card"></div></div>
 </div>
-<img id="still" src="../tools/pod/assets/nova_face_ref.png" alt="" style="display:none"><video id="body" muted playsinline preload="auto" src="../tools/pod/assets/nova_bank_v2/nova_bank_v2.mp4" style="display:none"></video>
+<img id="still" src="../tools/pod/assets/nova_face_ref.png" alt="" style="display:none">
+<video id="body" muted playsinline preload="auto" src="../tools/pod/assets/nova_bank_v2/nova_bank_v2.mp4" style="display:none"></video>
+<audio id="song" preload="auto" loop src="../freezegame/animal-freeze-song.mp3"></audio>
+<div id="modes">
+  <div style="font:800 22px/1.2 inherit">Pick the test</div>
+  <button data-m="voice" style="background:#7fd4ff;color:#14234a">1 · Voice only</button>
+  <button data-m="script" style="background:#ffd27f;color:#3a2a08">2 · Voice + game</button>
+  <button data-m="lips" style="background:#c79bff;color:#2a124a">3 · Voice + game + lips</button>
+</div>
 <div id="mode"></div><div id="badge">⏳ loading</div><div id="clock"></div><div id="cap"></div>
-<div id="pick" class="btns"><button data-g="freeze">❄️ Freeze</button><button data-g="energy">⚡ Energy</button></div>
-<div id="other" class="btns"><button data-a="yes">✅ Yes!</button><button data-a="no">👋 Bye</button></div>
+<div id="pick"><button data-g="freeze">❄️ Freeze</button><button data-g="energy">⚡ Energy</button></div>
 <button id="go" disabled>⏳</button>
 <div id="bye"><div>👋<br><span id="byeTxt">Bye!</span><br><button id="again" style="font:800 22px/1 inherit;margin-top:.6em;padding:.5em 1em;border:0;border-radius:999px;background:var(--gold);color:#3a1d7a;cursor:pointer">▶ Play again</button></div></div>
 <div id="err"></div>
 <script type="module">
 import { voiceFirst } from '../shared/voice-first.js';
 import { lightMouth } from './lib/light-mouth.js';
-import { createPose } from './lib/energy2-source.js';
-import { createBodyCheck, createScore, createMoves, cueSchedule, novaFires, createEnergy, createArmEnergy, bodyOf, SONG, SC, CUE, beatS } from './lib/energy2-game.js';
-import { standingBar, closeBar, createLowBeat, LOW } from './lib/low-beat.js';
-import { createFreezeGame } from './lib/freeze-game.js';
-import { createJudges } from './freeze2/judges.js';
-import { Hold } from './freeze2/hold.js';
-import { toJudge } from './lib/kp.js';
-import { createMusic, FREEZE_TIMELINE, songEndS } from '../shared/music-engine.js';
+import { liveLog } from '../shared/live-log.js';
+import { startCamera } from '../shared/camera-checks.js';
+import { createNovaGame, CORE } from '../shared/nova-game-flow.js';
 
-const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id), sleep = ms => new Promise(r => setTimeout(r, ms));
-const MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : 'voice';
-const API = Q.get('api') || 'https://novapython.onrender.com', LIVE = Q.get('live') !== '0' && Q.get('fake') !== '1', FAST = Q.get('fast') === '1';
-const LOG = window.novaLog = []; const T0 = performance.now(); let posted = 0;
-const ROOM = 'nova-game-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '') + '-' + Math.random().toString(36).slice(2, 6);
-const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail == null ? '' : typeof detail === 'string' ? detail : JSON.stringify(detail)); };
+const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+const FAKE = Q.get('fake') === '1';
+/* ?fast=1 works ONLY with ?fake=1 (headless test): short windows so the whole walk fits a test run. Live always uses the real numbers. */
+const FAST = FAKE && Q.get('fast') === '1' ? { idleMs: 3000, freezeDanceMs: [800, 1200], statueMaxMs: 2500, breakMs: 2000, capMs: +(Q.get('cap') || 120) * 1000 } : {};
+let MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : null;
+if (!MODE) MODE = await new Promise(ok => $('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) ok(m); }));
+$('modes').remove(); { const u = new URLSearchParams(location.search); u.set('mode', MODE); history.replaceState(null, '', location.pathname + '?' + u); }
+const API = Q.get('api') || 'https://novapython.onrender.com';
+const LOG = window.novaLog = []; const T0 = performance.now();
+const LL = liveLog({ api: API, page: 'nova-game-' + MODE });
+const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail ?? ''); LL.add(layer, kind, detail); };
 const fail = (layer, msg) => { $('err').textContent = '⚠ [' + layer + '] ' + msg; $('err').style.display = 'block'; log(layer, 'refused', msg); };
 const badge = t => { $('badge').textContent = t; }; const cap = t => { $('cap').style.display = t ? 'block' : 'none'; $('cap').textContent = t || ''; };
-$('mode').textContent = 'mode: ' + MODE + (LIVE ? '' : ' · live=0') + (FAST ? ' · fast' : '');
-/* the page's state: window.novaState for the tests and the log */
-const S = window.novaState = { mode: MODE, screen: 'load', step: null, steps: [], name: null, pick: null, played: [], facts: [], warm: {}, game: null, playT0: null, capped: false, ended: false };
-const screen = id => { S.screen = id; log('SCRIPT', 'screen', id); };
+$('mode').textContent = 'mode: ' + MODE + (FAKE ? ' · FAKE voice (test)' : '');
+const P = window.novaPage = { mode: MODE, screen: 'load', fake: FAKE };
 
-/* ───────── the log goes to the key server (/v2/log, novapython/server.py) every 10 s and at the end ───────── */
-async function postLog(final = false){
-  if (!LIVE || posted >= LOG.length) return;
-  const lines = LOG.slice(posted); posted = LOG.length;
-  try { await fetch(API + '/v2/log', { method: 'POST', keepalive: final, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ room: ROOM, lines }) }); }
-  catch (e) { posted -= lines.length; console.log('[SCRIPT] log-post failed', e.message); }
-}
-setInterval(() => postLog(false), 10000); addEventListener('pagehide', () => postLog(true));
-log('SCRIPT', 'room', ROOM);
-
-/* ───────── SCRIPT: the phases as PROMPT STATES (goal / how to answer / exit when). The order is the law of this page. ───────── */
-const STEP_ORDER = ['NAME', 'PICK', 'WARM', 'GAME', 'BREAK', 'OTHER', 'BYE'];   // test/nova_game_test.mjs reads this line
-const CORE = `You are Nova, a warm magical big-sister dance friend for a child of 6-10. English only. Warm, playful, 1-2 short sentences,
-specific not generic. NEVER say: great job, amazing, awesome, perfect. NEVER greet twice: you say "Hi, I'm Nova" exactly once. Say the
-child's name as they said it. Only respond to clear audio; if unclear, ask again in a friendly way ("Say that again?"). Never read stage
-notes aloud. Vary your words, never sound like a script. TRUTH: you only claim what a stage note says the camera saw - never invent a move,
-a star or a result. Never a negative word about the child.`;
-const STEPS = {
-  NAME: `PHASE NAME. Goal: learn the child's name. Say hi once ("Hi! I'm Nova! What's your name?"), then listen. When they tell you their name,
-         call the tool child_name with it. Exit when the name is known (the next phase says the name with joy).`,
-  PICK: `PHASE PICK. Goal: the child picks what they feel like. Say the name once with joy, then ask: "What do you feel like - Freeze, or more
-         Energy?". When they pick, call the tool game_pick with "freeze" or "energy", then echo their pick in under 8 words. If what they say is
-         not a game, ask again once and tell them they can tap a button. Exit when game_pick was called.`,
-  WARM_E: `PHASE WARM-UP ENERGY. First the camera needs their whole body: if a stage note says so, ask them to step back so you can see from head
-         to knees (one line). Then a gold bar shines on their screen: invite them to go LOW, under it (one line), and wait. A stage note tells you
-         what happened - cheer ONLY what the note says (never claim "so low" unless the note says the bar caught them). Exit on the note.`,
-  WARM_F: `PHASE WARM-UP FREEZE. Invite them: "Show me your best statue - freeze and hold it!" (one line). Then wait. A stage note tells you what
-         the camera saw. If they held it: cheer only what the note says. If they moved: no "oops", no "wrong", no "almost" - say one warm thing to
-         try next time ("freeze the second I say so and hold like ice"). Exit on the note that says the warm-up is over.`,
-  GAME_E: `PHASE ENERGY DANCE. The song plays, the child dances, you dance in your video. Stay quiet unless a stage note comes or the child talks.
-         On a stage note: react in 4-7 words with only what the note says (their name is welcome). Never claim a move or a star the notes did not report.`,
-  GAME_F: `PHASE FREEZE. Music plays, the child dances; when the music stops they hold a statue. Stay quiet unless a stage note comes or the child
-         talks. On a note react in 4-7 words with only what it says. If a note says they moved during a freeze: no "oops", no "wrong", no "almost"
-         - one warm thing to try next time ("freeze the second the music stops"). Never say a result the notes did not give.`,
-  BREAK: `PHASE DANCE BREAK. One minute of free dancing, no score, no moves to do. At most two short lines in the whole break, only when a stage
-         note comes, only what it says. Otherwise stay silent and let them dance.`,
-  OTHER: `PHASE OTHER. Ask once: "Wanna play the other one too?" (name it). When they answer, call the tool play_other with "yes" or "no". If
-         what they say is not an answer, ask again once and tell them they can tap a button. Exit when play_other was called.`,
-  BYE:  `PHASE BYE. Say goodbye in two short sentences: name ONE true thing from today's stage notes (their name, the bar, a statue, the dance -
-         nothing the notes did not say), then "come back whenever - I'll be here". Then stay silent.`,
-};
-const stepText = st => CORE + '\n' + (MODE === 'voice' ? 'Chat warmly with the child about dancing; learn their name (call child_name) and keep the talk going.' : STEPS[st]);
-const other = g => g === 'freeze' ? 'energy' : 'freeze';
-const CAP_S = (!LIVE && +Q.get('cap')) || 300;                       // the brief: hard cap 5 min of play (counted from the pick [CLI-FILL]: the intro talk is not play)
-const QUIET_MS = (!LIVE && +Q.get('quiet')) || 20000;                  // the brief: a quiet child = 20 s of silence at a question
-
-/* ───────── PRELOAD: her picture / body clip, the assets of both games. Missing = red banner (CLAUDE.md law 4), never a silent fallback. ───────── */
-const body = $('body'), clip = $('clip'), dance = $('dance');
-const ASSETS = { song: '../media/nova-dance-along-lite.mp4', ref: '../media/nova-dance-ref.json', tune: 'freeze2/script.json',
-  fzDance: ['../freezegame/dance-active.mp4', '../freezegame/dance-hype.mp4', '../freezegame/dance-sub.mp4'],
-  fzPose: { star: '../freezegame/freeze-star.mp4', bear: '../freezegame/freezebear.mp4', frog: '../freezegame/freezefrog.mp4', flamingo: '../freezegame/flamingo_freeze.mp4', statue: '../freezegame/idle_sway.mp4' } };
-let REF = null, CARDS = [], NOVAF = null, TUNE = null;
-async function must(url){ const r = await fetch(url, { method: 'HEAD' }); if (!r.ok) throw new Error('missing ' + url + ' (HTTP ' + r.status + ')'); }
+/* ---------- PRELOAD: a missing asset = red banner (CLAUDE.md law 4), never a silent fallback ---------- */
+const body = $('body'), song = $('song');
+body.addEventListener('timeupdate', () => { if (body.currentTime >= 5.9) body.currentTime = 0; });   // the bank's idle segment (nova_bank_v2.json)
 try {
-  body.addEventListener('timeupdate', () => { if (body.currentTime >= 5.9) body.currentTime = 0; });   // the bank's idle segment (nova_bank_v2.json)
   await Promise.all([
-    new Promise((ok, no) => { if (body.readyState >= 2) return ok(); body.addEventListener('loadeddata', ok, { once: true }); body.addEventListener('error', () => no(new Error('her body clip did not load: ' + body.currentSrc)), { once: true }); }),
+    new Promise((ok, no) => { if (body.readyState >= 2) return ok(); body.addEventListener('loadeddata', ok, { once: true }); body.addEventListener('error', () => no(new Error('her body clip did not load')), { once: true }); }),
     ...(MODE === 'voice' ? [] : [
-      must(ASSETS.song), ...ASSETS.fzDance.map(must), ...Object.values(ASSETS.fzPose).map(must), must('../freezegame/animal-freeze-song.mp3'), must('../freezegame/sting_freeze.mp3'),
-      (async () => { REF = await (await fetch(ASSETS.ref)).json(); CARDS = cueSchedule(REF); NOVAF = novaFires(REF); })(),
-      (async () => { TUNE = (await (await fetch(ASSETS.tune)).json()).tune; })(),
-    ]),
+      new Promise((ok, no) => { if (song.readyState >= 2) return ok(); song.addEventListener('canplay', ok, { once: true }); song.addEventListener('error', () => no(new Error('the game music did not load: ' + song.src)), { once: true }); }) ]),
   ]);
-  log('SCRIPT', 'assets', { cards: CARDS.length, tune: !!TUNE });
 } catch (e) { fail('SCRIPT', 'an asset is missing, the game refuses to start: ' + (e.message || e)); throw e; }
-dance.src = ASSETS.song;
-/* the child's camera + the body tracker (beta/lib/energy2-source.js: MoveNet in the browser; ?replay = a recorded child) */
-const pose = createPose({ base: '../', q: Q, songClock: () => S.testClock ? S.testClock.from + (performance.now() - S.testClock.at) / 1000 : (S.songT ?? null) });
-const A = () => (pose.S.h || 480) / (pose.S.w || 640);
-let lastFrame = null, frameT = 0; const frameHooks = new Set();
-if (MODE !== 'voice'){ try { await pose.load((st, p) => { $('go').textContent = '⏳ ' + st + ' ' + Math.round(p * 100) + '%'; }, { warm: true }); log('SCRIPT', 'tracker', { backend: pose.S.backend, kind: pose.S.kind, warmMs: pose.S.warmMs ?? null }); }
-  catch (e) { fail('SCRIPT', 'the body tracker did not load: ' + (e.message || e)); throw e; } }
-$('go').disabled = false; $('go').textContent = '▶ Play'; badge('ready'); screen('ready'); log('VOICE', 'ready', { ms: Math.round(performance.now() - T0) });
+song.volume = 0.35;                                                  // [CLI-FILL] under her voice; QUESTION: duck while she talks?
+$('go').disabled = false; $('go').textContent = '▶ Play'; badge('ready'); P.screen = 'ready'; log('VOICE', 'ready', { ms: Math.round(performance.now() - T0) });
 
-/* ───────── the fake voice service for ?live=0 (the same surface as a WebRTC data channel; test/nova_game_test.mjs drives it) ───────── */
+/* ---------- the fake voice service for ?fake=1 (headless tests only; the same surface as the WebRTC data channel) ---------- */
 function fakeTransport(){
-  const sent = []; let onmessage = null, speaking = 0; const DUR = FAST ? 150 : 600;
-  const T = { sent, get onmessage(){ return onmessage; }, set onmessage(f){ onmessage = f; },
-    send(o){ sent.push(o); log('VOICE', 'fake-sent', o.type);
+  const sent = []; let busy = 0;
+  const T = { sent, onmessage: null,
+    send(o){ sent.push(o);
       if (o.type === 'response.cancel') log('VOICE', 'refused', 'response.cancel was sent (law 1)');
-      if (o.type === 'response.create'){ speaking++; if (speaking > 1) log('VOICE', 'refused', 'two lines at once (one mouth)');
-        const text = String(o.response?.instructions || '').slice(0, 60);
-        setTimeout(() => onmessage({ type: 'response.created' }), 5);
-        setTimeout(() => onmessage({ type: 'output_audio_buffer.started' }), 40);
-        setTimeout(() => onmessage({ type: 'response.output_audio_transcript.done', transcript: '(fake) ' + text }), DUR - 10);
-        setTimeout(() => { speaking--; onmessage({ type: 'output_audio_buffer.stopped' }); onmessage({ type: 'response.done', response: { status: 'completed' } }); }, DUR); } } };
+      if (o.type === 'response.create'){ if (++busy > 1) log('VOICE', 'refused', 'two lines at once (one mouth)');
+        const text = String(o.response?.instructions || '(after a tool)').slice(0, 70);
+        setTimeout(() => T.onmessage({ type: 'response.created' }), 5);
+        setTimeout(() => T.onmessage({ type: 'output_audio_buffer.started' }), 30);
+        setTimeout(() => T.onmessage({ type: 'response.output_audio_transcript.done', transcript: '(fake) ' + text }), 280);
+        setTimeout(() => { busy--; T.onmessage({ type: 'output_audio_buffer.stopped' }); T.onmessage({ type: 'response.done', response: { status: 'completed', output: [{ type: 'message' }] } }); }, 300); } } };
   window.novaFake = { T,
-    kid(text){ onmessage({ type: 'input_audio_buffer.speech_started' }); setTimeout(() => { onmessage({ type: 'input_audio_buffer.speech_stopped' }); onmessage({ type: 'conversation.item.input_audio_transcription.completed', transcript: text }); }, 300); },
-    tool(name, args){ onmessage({ type: 'response.function_call_arguments.done', name, call_id: 'c' + Date.now(), arguments: JSON.stringify(args || {}) }); } };
-  setTimeout(() => onmessage({ type: 'session.created' }), 10);
+    kid(){ T.onmessage({ type: 'input_audio_buffer.speech_started' }); setTimeout(() => T.onmessage({ type: 'input_audio_buffer.speech_stopped' }), 200); },
+    tool(name, args){ T.onmessage({ type: 'response.created' }); T.onmessage({ type: 'response.function_call_arguments.done', name, call_id: 'c' + sent.length, arguments: JSON.stringify(args || {}) });
+      T.onmessage({ type: 'response.done', response: { status: 'completed', output: [{ type: 'function_call' }] } }); } };
+  setTimeout(() => T.onmessage({ type: 'session.created' }), 10);
   return T;
 }
 
-/* ───────── PLAY ───────── */
-let vf = null, ac = null, mouth = null, songSrc = null, songGain = null, Music = null, G = null;
+/* ---------- PLAY ---------- */
 $('go').onclick = async () => {
-  $('go').style.display = 'none'; badge('⏳ Nova is coming'); screen('connecting');
-  ac = new AudioContext(); await ac.resume(); body.play().catch(() => {});
+  $('go').style.display = 'none'; badge('⏳ Nova is coming'); P.screen = 'connecting';
+  const ac = new AudioContext(); await ac.resume(); body.play().catch(() => {});
+  /* the camera first (script / lips): the game needs it; a failure = red [SCRIPT] banner, the flow claims nothing without it */
+  let cam = null;
+  if (MODE !== 'voice'){ try { $('kid').classList.remove('off'); cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
+    catch (e) { $('kid').classList.add('off'); fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (the game goes on and claims nothing)'); } }
+  const music = { play(){ song.play().catch(e => fail('SCRIPT', 'music could not play: ' + e.message)); }, pause(){ song.pause(); }, stop(){ song.pause(); song.currentTime = 0; } };
+  const flow = MODE === 'voice' ? null : createNovaGame({ log, cam, music, mode: MODE, opts: FAST, ui: {
+    step: st => { P.screen = st; if (st === 'ENDED') return byeScreen(); },
+    pickButtons: on => { $('pick').style.display = on ? 'flex' : 'none'; },
+    card: t => { $('card').style.display = t ? 'block' : 'none'; $('card').textContent = t || ''; $('kid').classList.toggle('ice', t === 'FREEZE!'); },
+    clock: ms => { $('clock').textContent = '⏱ ' + Math.floor(ms / 60000) + ':' + String(Math.floor(ms / 1000) % 60).padStart(2, '0'); } } });
+  window.novaState = flow ? flow.S : null; window.novaFlow = flow;
+  $('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (g && flow) log('SCRIPT', 'pick-button', { g, took: flow.button('pick', g) }); };
+  let vf;
   try {
-    vf = await voiceFirst({ keyUrl: API + '/v2/realtime-key', scene: 'intro', audioCtx: ac, onEvent: ev, transport: LIVE ? null : fakeTransport(),
-      tools: [
-        { name: 'child_name', description: 'The child told you their name. Call this once with the name as they said it.',
-          parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-          handler: a => { if (S.name) return 'already noted: ' + S.name; S.name = String(a.name || '').slice(0, 24); log('SCRIPT', 'name', S.name); if (MODE !== 'voice') go('PICK'); return 'noted: ' + S.name; } },
-        ...(MODE === 'voice' ? [] : [
-          { name: 'game_pick', description: 'The child picked a game: freeze or energy.',
-            parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
-            handler: a => { if (S.step !== 'PICK' || S.pick) return 'already noted: ' + S.pick; picked(a.game === 'freeze' ? 'freeze' : 'energy', 'tool'); return 'noted: ' + S.pick; } },
-          { name: 'play_other', description: 'The child answered whether they want to play the other game: yes or no.',
-            parameters: { type: 'object', properties: { answer: { type: 'string', enum: ['yes', 'no'] } }, required: ['answer'] },
-            handler: a => { if (S.step !== 'OTHER' || S.other) return 'already noted'; answered(a.answer === 'yes' ? 'yes' : 'no', 'tool'); return 'noted: ' + S.other; } },
-        ]),
-      ] });
-  } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); return; }
-  window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0), live: LIVE });
+    vf = await voiceFirst({ keyUrl: API + '/v2/realtime-key', scene: 'intro', audioCtx: ac, onEvent: ev, transport: FAKE ? fakeTransport() : null,
+      tools: flow ? flow.tools : [] });
+  } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); P.screen = 'no-voice'; return; }
+  window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0), fake: FAKE });
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
-  if (MODE === 'lips'){ try { mouth = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = mouth.state; log('LIPS', 'light mouth on'); }
+  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
-  /* the child's camera (+ the tracker in script/lips) */
-  try { if (MODE === 'voice'){ $('me').srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } }); }
-    else { await pose.open($('me')); pose.start((f, t) => { lastFrame = f; frameT = t; for (const h of frameHooks) h(f, t); }); }
-    log('VOICE', 'camera', 'on'); }
-  catch (e) { if (MODE === 'voice'){ log('VOICE', 'camera', 'off: ' + (e.message || e)); } else { fail('SCRIPT', 'the camera is needed for the games: ' + (e.name || e.message || e)); return; } }
-  go('NAME');
-  vf.ask(MODE === 'voice' ? "Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm." : 'Begin PHASE NAME now.');
-  if (MODE !== 'voice') setInterval(heartbeat, 250);
+  P.screen = 'playing';
+  if (!flow){   // VOICE ONLY: her personality, no steps, no tools, no camera
+    vf.setStep(CORE + '\nTalk freely and warmly with the child. No plan, no steps.');
+    vf.ask("Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm."); return; }
+  flow.attach(vf);
+  await flow.run();
+  function ev(kind, d){
+    if (flow) flow.onEvent(kind, d);
+    if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
+    if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text') log('VOICE', 'you', d);
+    if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
+    if (['her-start', 'her-stop', 'kid-start', 'kid-stop', 'her-track', 'connected'].includes(kind)) log('VOICE', kind);
+    if (kind === 'api' || kind === 'in' || kind === 'out') log('VOICE', kind, d);
+  }
+  function byeScreen(){ const S = flow.S; $('byeTxt').textContent = 'Bye' + (S.name ? ', ' + S.name : '') + '!'; $('bye').style.display = 'grid'; $('pick').style.display = 'none';
+    setTimeout(() => { try { vf.close(); } catch (_) {} }, 6000); }   // [CLI-FILL] let her goodbye finish playing out before closing
 };
-function ev(kind, d){
-  if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
-  if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text'){ log('VOICE', 'you', d); S.lastKidAt = performance.now(); }
-  if (kind === 'kid-start') S.lastKidAt = performance.now();
-  if (kind === 'her-start' && songGain) duck(0.3); if (kind === 'her-stop' && songGain) duck(1);
-  if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
-}
-/* a FACT for her + one steered line through the one mouth (LAW-INPUT-LOCK: a detection fact unlocks one generation) */
-function fact(text, steer = 'React to the latest stage note in one short line.'){ S.facts.push(text); log('SCRIPT', 'fact', text); vf.fact(text); return vf.ask(steer); }
-function go(st){ if (S.ended || (S.capped && st !== 'BYE')) return log('SCRIPT', 'step-refused', { st, why: S.ended ? 'ended' : 'capped' }); S.step = st; S.steps.push(st); S.stepAt = performance.now(); S.lastKidAt = S.stepAt; vf.setStep(stepText(st)); log('SCRIPT', 'step', st); screen(st.toLowerCase());
-  $('pick').style.display = st === 'PICK' ? 'flex' : 'none'; $('other').style.display = st === 'OTHER' ? 'flex' : 'none';
-  if (st === 'PICK') cap(null);
-  if (st === 'WARM_E') warmEnergy(); if (st === 'WARM_F') warmFreeze();
-  if (st === 'GAME_E') gameEnergy(); if (st === 'GAME_F') gameFreeze();
-  if (st === 'BREAK') danceBreak(); if (st === 'OTHER') fact('Both games done? ' + (S.played.length === 2 ? 'yes' : 'no, the other one (' + other(S.pick) + ') is still waiting') + '. Ask now whether they want to play the other one: ' + other(S.pick) + '.', 'Begin PHASE OTHER now.');
-  if (st === 'BYE') bye(); }
-function picked(g, how){ S.pick = g; S.played.push(g); log('SCRIPT', 'pick', { game: g, how }); if (!S.playT0) S.playT0 = performance.now(); setTimeout(() => { if (S.step === 'PICK') go(g === 'freeze' ? 'WARM_F' : 'WARM_E'); }, how === 'tool' ? 3000 : 0); }   // [CLI-FILL] 3 s: her echo of the pick plays first
-function answered(a, how){ S.other = a; log('SCRIPT', 'other', { answer: a, how }); setTimeout(() => { if (S.step !== 'OTHER') return; if (a === 'yes' && S.played.length < 2){ S.pick = other(S.pick); S.played.push(S.pick); go(S.pick === 'freeze' ? 'WARM_F' : 'WARM_E'); } else go('BYE'); }, how === 'tool' ? 2500 : 0); }
-$('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (!g || S.step !== 'PICK' || S.pick) return; log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '.'); picked(g, 'button'); };
-$('other').onclick = e => { const a = e.target.closest('button')?.dataset.a; if (!a || S.step !== 'OTHER' || S.other) return; log('SCRIPT', 'other-button', a); vf.fact('The child tapped ' + (a === 'yes' ? 'Yes' : 'Bye') + '.'); answered(a, 'button'); };
 $('again').onclick = () => location.reload();
-/* the heartbeat: the quiet child (20 s at a question), the 5-min cap, the clock */
-function heartbeat(){
-  const now = performance.now();
-  if (S.playT0){ const left = Math.max(0, CAP_S - (now - S.playT0) / 1000); $('clock').textContent = '⏱ ' + Math.floor(left / 60) + ':' + String(Math.floor(left % 60)).padStart(2, '0');
-    if (!S.capped && left <= 0 && S.step !== 'BYE'){ S.capped = true; log('SCRIPT', 'cap', '5 min of play are over'); stopGame('cap'); fact('Time is up for today (5 minutes of play). Say one warm line that it is time to finish, then say goodbye.', 'React to the latest stage note in one short line.'); go('BYE'); return; } }
-  const quiet = now - Math.max(S.stepAt || 0, S.lastKidAt || 0) > QUIET_MS && !vf.state.speaking && !vf.state.kidTalking;
-  if (!quiet) return;
-  if (S.step === 'NAME' && !S.name){ S.lastKidAt = now; log('SCRIPT', 'quiet', 'NAME'); fact('20 seconds passed and the child said no name. Say one short line that it is fine, you will just call them "dancer", and move on.'); go('PICK'); }
-  else if (S.step === 'PICK' && !S.pick){ log('SCRIPT', 'quiet', 'PICK'); fact('20 seconds passed and the child did not pick. Say one short line that you will start with Freeze (they can tap Energy any time).'); picked('freeze', 'quiet'); }   // QUESTION: the default pick
-  else if (S.step === 'OTHER' && !S.other){ log('SCRIPT', 'quiet', 'OTHER'); fact('20 seconds passed with no answer. Say one short line that it is fine, and say goodbye.'); answered('no', 'quiet'); }
-}
-
-/* ───────── HER PANEL ───────── */
 function drawStill(){ const c = $('nova'), ctx = c.getContext('2d'), im = $('still'); c.width = 1080; c.height = 1080;
   const draw = () => { const r = Math.max(1080 / im.naturalWidth, 1080 / im.naturalHeight), w = im.naturalWidth * r, h = im.naturalHeight * r; ctx.drawImage(im, (1080 - w) / 2, (1080 - h) / 2, w, h); };
   if (im.complete && im.naturalWidth) draw(); else im.onload = draw; }
 function drawBodyOnly(){ const c = $('nova'), ctx = c.getContext('2d'); c.width = 1080; c.height = 1080; (function f(){ ctx.drawImage(body, 0, 0, 1080, 1080); requestAnimationFrame(f); })(); }
-/* the body map: she talks on the calm body (canvas: still / body clip / light mouth); in a game her panel shows the game clip (voice in the air, no lips) */
-function herPanel(which, src){ dance.style.display = which === 'dance' ? 'block' : 'none'; clip.style.display = which === 'clip' ? 'block' : 'none'; $('nova').style.display = which === 'body' ? 'block' : 'none';
-  if (which === 'clip' && src && !clip.src.endsWith(src.replace('../', ''))){ clip.src = src; clip.play().catch(() => {}); } if (which === 'clip' && src) clip.loop = !src.includes('freeze'); log('SCRIPT', 'her-panel', { which, src: src || null }); }
-function duck(v){ const g = songGain.gain, now = ac.currentTime; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(v, now + 0.15); }
-
-/* ───────── THE CHILD'S PANEL: the gold bar / the ice glow (lean drawing; the engines decide, this only shows) ───────── */
-const fx = $('fx'), fctx = fx.getContext('2d'); let barY = null, barP = 0;
-function drawFx(){ const W = fx.clientWidth, H = fx.clientHeight; if (fx.width !== W || fx.height !== H){ fx.width = W; fx.height = H; } fctx.clearRect(0, 0, W, H);
-  if (barY != null){ const y = barY * H; fctx.shadowColor = '#ffb400'; fctx.shadowBlur = 18 + 30 * barP; fctx.fillStyle = '#ffd45e'; fctx.fillRect(W * 0.06, y - 6, W * 0.88, 12); fctx.shadowBlur = 0; }
-  requestAnimationFrame(drawFx); }
-requestAnimationFrame(drawFx);
-
-/* ───────── WARM-UP ENERGY: the gold bar GO LOW (beta/lib/low-beat.js + the energy2 body check), the real camera ───────── */
-const WARM = { bodyMaxS: 15, lowerAt: LOW.lowerMs, passAt: LOW.passMs };   // energy2 BC.closeAfterS 15; low-beat LOW 8 s / 16 s
-async function warmEnergy(){
-  const B = { bck: createBodyCheck(), frames: [], calmE: createEnergy(), calm: [], upper: [] }; S.warm.energy = { body: null, bar: null };
-  let hinted = false, done = false; const t0 = performance.now();
-  const onBody = (f, t) => { const r = B.bck.feed(f, t, A()); if (r.seen.upper && !r.done){ B.upper.push(f); } if (r.hint === 'hold' && !r.pass){ B.frames.push(f); const e = B.calmE.feed(f, t, A()); if (e != null) B.calm.push(e); }
-    if (!hinted && !r.done && performance.now() - t0 > 6000 && (r.hint === 'back' || r.hint === 'none')){ hinted = true; log('SCRIPT', 'body-hint', r.hint);   // [CLI-FILL] one hint after 6 s, never a loop
-      fact(r.hint === 'none' ? 'The camera sees nobody yet. One line asking them to stand in front of the camera.' : 'The camera sees only their upper body. One line asking them to step back so you see them from head to knees.'); }
-    if (r.done && !done){ done = true; S.warm.energy.body = r.pass ? 'full' : 'close'; } };
-  frameHooks.add(onBody);
-  await vf.ask('Begin PHASE WARM-UP ENERGY: one line asking them to stand where you can see them from head to knees.');
-  while (!done && performance.now() - t0 < WARM.bodyMaxS * 1000 + 3000) await sleep(100);
-  frameHooks.delete(onBody);
-  const close = S.warm.energy.body !== 'full'; log('SCRIPT', 'body-check', { pass: !close, frames: B.frames.length, upper: B.upper.length, hints: B.bck.S.hints });
-  const bar = close ? closeBar(B.upper, A()) : standingBar(B.frames, A());
-  if (!bar){ S.warm.energy.bar = 'nobody'; await fact('The camera saw nobody standing in the picture, so there is no gold bar today. Say one line: no worries, we dance anyway. Claim nothing.'); S.warm.energy.frames = B; return go('GAME_E'); }
-  const beat = createLowBeat({ bar }); barY = bar.barY; barP = 0; S.warm.energy.frames = B;
-  if (Q.get('replay') && Q.get('sync') === '1'){ S.testClock = { from: +(Q.get('dropat') || 32), at: performance.now() }; log('SCRIPT', 'test', 'replay clock moved to the recorded GO LOW (' + (Q.get('dropat') || 32) + ' s)'); }
-  await vf.ask('The gold bar is on their screen now: one line inviting them to go LOW, under it.');
-  beat.start(performance.now()); log('SCRIPT', 'bar', { armed: true, barY: bar.barY, from: bar.from });
-  const onBar = (f, t) => { const r = beat.feed(f, t * 1000); barP = beat.progress(); if (r === 'win'){ S.warm.energy.bar = 'win'; } };
-  frameHooks.add(onBar);
-  while (!beat.done){ const k = beat.tick(performance.now()); if (k === 'lower'){ barY = beat.raise(); log('SCRIPT', 'bar', { lower: true, barY }); fact('8 seconds passed, the child is not under the bar yet; the bar moved up a little (easier). One short cheer-on ("Lower, lower!"), claim nothing.'); } await sleep(50); }
-  frameHooks.delete(onBar); barY = null; S.testClock = null; S.warm.energy.bar = beat.done; log('SCRIPT', 'bar', { done: beat.done, ...beat.state() });
-  if (beat.done === 'win') await fact('The gold bar just caught the child: they went LOW, under it. Cheer that in a few happy words with their name.');
-  else await fact('16 seconds passed; the bar did not catch them. Say one warm line that we go dance anyway ("Woo! Let\'s dance!"). Claim nothing.');
-  go('GAME_E');
-}
-/* ───────── WARM-UP FREEZE: a 3 s statue judged by the freeze2 Hold (beta/freeze2/hold.js), the real camera ───────── */
-const STATUE = { holdS: 3.0, calibS: 2.0, tries: 2 };   // the brief: 3 s; calibS = FREEZE_PACE.calibS; tries [CLI-FILL] a second chance, then on
-async function warmFreeze(){
-  const J = createJudges({ ...TUNE, seenMin: 0.8 }); S.warm.freeze = { tries: [] }; $('kid').classList.remove('ice');
-  const onF = (f, t) => { const k = toJudge(f); if (k) J.update(k, t); if (H) H.feed(k && J.sw(k) ? k : null, t); }; let H = null;
-  frameHooks.add(onF);
-  J.startSample('still'); await sleep(STATUE.calibS * 1000); J.stopSample(); const cal = J.finishCalibration(); log('SCRIPT', 'statue', { calibrated: true, thrMove: cal.thr.move });
-  for (let i = 0; i < STATUE.tries; i++){
-    await vf.ask(i === 0 ? 'Begin PHASE WARM-UP FREEZE: the one line inviting their best statue.' : 'One short line: once more, freeze now and hold it like ice.');
-    const t0 = performance.now() / 1000; H = new Hold(J, t0, STATUE.holdS, { ...TUNE, seenMin: 0.8 }); $('kid').classList.add('ice'); log('SCRIPT', 'statue', { hold: i + 1, t0: +t0.toFixed(2) });
-    while (!H.result && performance.now() / 1000 < t0 + STATUE.holdS + 1){ await sleep(50); if (performance.now() / 1000 >= t0 + STATUE.holdS) H.finish(); }
-    const r = H.result || H.finish(); $('kid').classList.remove('ice'); S.warm.freeze.tries.push(r); log('SCRIPT', 'statue', { result: r, seen: H.frames ? +(H.seen / H.frames).toFixed(2) : 0, maxE: +H.maxE.toFixed(2), brokeS: H.brokeAt != null ? +(H.brokeAt - t0).toFixed(2) : null });
-    H = null;
-    if (r === 'held' || r === 'almost'){ await fact('The child held the statue for 3 seconds' + (r === 'almost' ? ' (a tiny wobble, still a statue)' : '') + '. Cheer that in a few happy words with their name. The warm-up is over.'); break; }
-    if (r === 'noshow'){ await fact('The camera could not see the child during the statue. One line: step back so I can see you' + (i + 1 < STATUE.tries ? ', and we try once more' : '') + '. Claim nothing.'); }
-    else await fact('The child moved during the freeze. Never negative: say what to try next time (freeze the second you say so, hold like ice)' + (i + 1 < STATUE.tries ? ', one line, we try once more.' : '. The warm-up is over, we go play.'));
-  }
-  frameHooks.delete(onF); go('GAME_F');
-}
-
-/* ───────── THE ENERGY DANCE (beta/energy7.html / beta/lib/energy2-game.js: the meter, FIRE, move cards; her reactions are FACTS) ───────── */
-const LEAD_IN = { from: 19.1, count: [19.49, 20.29, 21.08], go: 21.87 };   // beta/energy-own.html LEAD (measured on the song)
-const MOMENT = { max: 5, gapS: 20, fastAskAt: 70.25, fastAskTo: 71.6, lastAskAt: 145.1, lastAskTo: 145.9 };   // energy6 (cited there); the lines are now hers
-const LABEL = { swing: 'SWING', low: 'GO LOW', sky: 'SKY', jump: 'JUMP' };
-function cardShow(small, big, now){ const c = $('card'); c.innerHTML = '<small>' + small + '</small>' + big; c.classList.add('in'); c.classList.toggle('now', !!now); }
-function showCard(move, now){ cardShow(now ? 'NOW!' : 'NEXT', LABEL[move] + '!', now); }
-function hideCard(){ $('card').classList.remove('in', 'now'); }
-function popWord(w){ const el = $('word'); el.textContent = w; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
-function songGraph(){ if (songSrc) return; songSrc = ac.createMediaElementSource(dance); songGain = ac.createGain(); songGain.gain.value = 1; songSrc.connect(songGain); songGain.connect(ac.destination); }
-async function gameEnergy(){
-  const B = S.warm.energy?.frames, closeMode = !B || S.warm.energy.body !== 'full';
-  G = S.game = { kind: 'energy', closeMode, E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode, effortBy: 'seen' }), moves: createMoves(closeMode), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {},
-    card: 0, cardShown: -1, cardNow: false, lastSongT: null, wasPaused: false, ended: false, moments: [], want: {}, firstMove: null };
-  if (B){ G.score.setCalm(B.calm.length >= 3 ? B.calm : []); G.moves.setBase(B.frames.length ? B.frames : B.upper, A()); }
-  log('SCRIPT', 'dance-start', { closeMode, full: G.score.S.full, fast: FAST });
-  songGraph(); herPanel('dance'); $('meter').style.display = 'block'; document.querySelector('#meter i').style.width = '0%';
-  await vf.ask('One short line: the dance starts now, 3-2-1!');
-  dance.currentTime = FAST ? 118 : LEAD_IN.from;
-  try { await dance.play(); } catch (e) { fail('SCRIPT', 'the dance film did not play: ' + (e.message || e)); return go('BREAK'); }
-  G.card = CARDS.findIndex(c => c.showAt >= dance.currentTime); if (G.card < 0) G.card = CARDS.length;
-  log('SCRIPT', 'song-start', { from: dance.currentTime, cardsLeft: CARDS.length - G.card });
-  const onD = (f) => danceFrame(f); frameHooks.add(onD);
-  await new Promise(done => { G.done = done; requestAnimationFrame(danceLoop); });
-  frameHooks.delete(onD); dance.pause(); $('meter').style.display = 'none'; hideCard(); S.songT = null;
-  const sum = danceSummary(); log('SCRIPT', 'dance-end', sum);
-  if (!S.capped){ await fact('Song ended. The camera counted: ' + sum.counts.swing + ' swings, ' + sum.counts.low + ' go-lows, ' + sum.counts.sky + ' skies, ' + sum.counts.jump + ' jumps; FIRE ' + sum.fires + ' times; ' + sum.stars + ' of 3 stars; the child was seen ' + sum.seenS + ' s. Say two warm sentences with only these facts (say the stars).', 'React to the latest stage note in two short sentences.'); herPanel('body'); go('BREAK'); }
-}
-function danceFrame(f){
-  if (!G || G.ended || G.kind !== 'energy') return;
-  const songT = dance.currentTime, aspect = A();
-  if (G.lastSongT == null){ G.lastSongT = songT; return; }
-  const dt = Math.max(0, Math.min(0.5, songT - G.lastSongT)); G.lastSongT = songT;       // clock law: the song video is the clock
-  const b = f ? bodyOf(f, aspect) : null, seen = !!b && (G.closeMode || !!b.hc), e = b ? G.E.feed(f, songT, aspect) : null, evs = G.moves.feed(f, songT, aspect);
-  if (songT >= SONG.meterFrom && songT <= SONG.meterTo){
-    const k = G.score.tick(seen ? e : null, seen, dt, songT);
-    if (G.wasPaused && !k.paused && songT - SONG.meterFrom > SC.lostS){ log('SCRIPT', 'back-in-frame', { songT: +songT.toFixed(1) }); moment('back', songT, 'The child is back in the picture after being lost.'); } G.wasPaused = k.paused;
-    if (k.fire){ $('meter').classList.add('fire'); popWord('FIRE!'); log('SCRIPT', 'FIRE', { n: G.score.S.fires, songT: +songT.toFixed(1) }); setTimeout(() => $('meter').classList.remove('fire'), 2600); if (!G.moments.some(m => m.kind === 'fire')) moment('fire', songT, 'FIRE: the energy meter is full, the child is dancing at full energy.'); } }
-  for (const ev of evs){
-    if (songT < SONG.meterFrom - 2 || songT > SONG.meterTo) continue;
-    if (G.lastBonus[ev.move] != null && songT - G.lastBonus[ev.move] < 4) continue;
-    G.lastBonus[ev.move] = songT; G.counts[ev.move]++; const withNova = (NOVAF?.[ev.move] || []).some(x => Math.abs(x - songT) <= 1.5); if (withNova) G.withNova++;
-    popWord(LABEL[ev.move] + '!'); log('SCRIPT', 'bonus', { move: ev.move, n: G.counts[ev.move], withNova, songT: +songT.toFixed(2) });
-    if (!G.firstMove){ G.firstMove = ev.move; G.firstMoveAt = songT; moment('first', songT, 'The camera saw the child do a ' + LABEL[ev.move] + ' (their first move of the song).'); } }
-}
-/* a moment = a FACT to her at most 5 per song, 20 s apart, never while she talks (energy6 numbers); her words are her own */
-function moment(kind, songT, text){
-  if (!G || G.ended) return false; const why = [];
-  if (G.moments.length >= MOMENT.max) why.push('5 used'); const lastAt = G.moments.length ? G.moments[G.moments.length - 1].songT : -1e9; if (songT - lastAt < MOMENT.gapS) why.push('< 20 s since the last');
-  if (vf.state.speaking || vf.state.queue) why.push('she is talking'); if (G.moments.some(m => m.kind === kind)) why.push('already said');
-  if (why.length){ if (!G.want[kind]){ G.want[kind] = { songT, text }; log('SCRIPT', 'moment-wait', { kind, songT: +songT.toFixed(1), why }); } return false; }
-  G.moments.push({ kind, songT: +songT.toFixed(1) }); delete G.want[kind]; log('SCRIPT', 'moment', { kind, songT: +songT.toFixed(1), n: G.moments.length });
-  fact(text, 'React to the latest stage note in 4-7 words.'); return true; }
-function danceLoop(){
-  if (!G || G.ended) return;
-  const songT = dance.currentTime; S.songT = songT;
-  document.querySelector('#meter i').style.width = (G.score.S.level * 100) + '%';
-  const c = CARDS[G.card];
-  if (c){ if (songT >= c.showAt && G.cardShown !== G.card){ G.cardShown = G.card; showCard(c.move, false); log('SCRIPT', 'card', { move: c.move, at: c.at, songT: +songT.toFixed(2) }); }
-    if (G.cardShown === G.card && !G.cardNow && songT >= c.at){ G.cardNow = true; showCard(c.move, true); }
-    if (songT >= c.at + 1.5){ hideCard(); G.card++; G.cardNow = false; } }
-  for (const k of Object.keys(G.want)){ const w = G.want[k]; if (songT - w.songT < 10) moment(k, songT, w.text); else delete G.want[k]; }
-  if (songT >= MOMENT.fastAskAt && songT < MOMENT.fastAskTo) moment('fast', songT, 'The fast part of the song starts now.');
-  if (songT >= MOMENT.lastAskAt && songT < MOMENT.lastAskTo) moment('last', songT, 'The last move of the song is coming: a GO LOW like the gold bar.');
-  if (dance.ended || songT >= SONG.end - 0.1 || S.capped){ G.ended = true; return G.done(); }
-  requestAnimationFrame(danceLoop);
-}
-function danceSummary(){ return { stars: G.score.stars(), effort: +G.score.effort().toFixed(3), fires: G.score.S.fires, counts: G.counts, withNova: G.withNova, closeMode: G.closeMode, moments: G.moments, seenS: +G.score.seenS().toFixed(1) }; }
-
-/* ───────── FREEZE (beta/freeze4.html / beta/lib/freeze-game.js on the approved timeline, shared/music-engine.js; results are FACTS) ───────── */
-const FZ = { talkGapS: 12 };   // [CLI-FILL] a result fact to her at most every 12 s (freeze4's director talks on some rounds, not all)
-async function gameFreeze(){
-  const timeline = FAST ? FREEZE_TIMELINE.slice(0, 2) : FREEZE_TIMELINE;
-  Music = createMusic({ ctx: ac, base: '../', timeline, log: (k, d) => log('SCRIPT', 'music', d) }).init();
-  const r = await Music.ready(); if (!r.ok){ fail('SCRIPT', 'the Freeze music is missing: ' + r.missing.join(', ')); return go('BREAK'); }
-  const game = createFreezeGame({ tune: TUNE, pace: { timeline, cueS: 3.0, endS: songEndS(timeline) }, on: onFreeze });
-  G = S.game = { kind: 'freeze', game, stars: 0, silvers: 0, notyet: 0, skips: 0, rounds: timeline.length, lastTalk: -1e9, ended: false, animal: null, results: [] };
-  herPanel('clip', ASSETS.fzDance[0]); log('SCRIPT', 'freeze-start', { rounds: timeline.length, fast: FAST });
-  await vf.ask('One short line: the music starts, dance, and freeze like a statue when it stops!');
-  const onF = (f, t) => game.feed(f, t); frameHooks.add(onF);
-  game.start(performance.now() / 1000);
-  const iv = setInterval(() => { if (G.ended || S.capped){ clearInterval(iv); if (S.capped && !G.ended){ G.ended = true; G.done(); } return; } game.tick(performance.now() / 1000, Music.started ? Music.t() : null); }, 100);
-  await new Promise(done => { G.done = done; });
-  frameHooks.delete(onF); clearInterval(iv); $('kid').classList.remove('ice'); hideCard(); musicStop();
-  const sum = { stars: G.stars, silvers: G.silvers, notyet: G.notyet, skips: G.skips, rounds: G.rounds }; log('SCRIPT', 'freeze-end', sum);
-  if (!S.capped){ await fact('Freeze ended. Of ' + sum.rounds + ' freezes the camera saw ' + sum.stars + ' gold statues, ' + sum.silvers + ' silver (a small wobble), ' + sum.notyet + ' where they moved, ' + sum.skips + ' where it could not see them. Say two warm sentences with only these facts.', 'React to the latest stage note in two short sentences.'); herPanel('body'); go('BREAK'); }
-}
-function onFreeze(type, d){
-  if (!G || G.kind !== 'freeze' || G.ended) return;
-  if (type === 'calibrated'){ log('SCRIPT', 'freeze', { calibrated: true, thrMove: d.thrMove }); return; }
-  if (type === 'musicstart'){ Music.start(); log('SCRIPT', 'freeze', 'song started'); return; }
-  if (type === 'phase' && d.phase === 'dance'){ $('kid').classList.remove('ice'); hideCard(); herPanel('clip', ASSETS.fzDance[(d.round - 1) % ASSETS.fzDance.length]); return; }
-  if (type === 'card'){ cardShow('GET READY', d.animal.toUpperCase(), false); log('SCRIPT', 'freeze', { card: d.animal, inS: d.inS }); return; }
-  if (type === 'freeze'){ G.animal = d.animal; $('kid').classList.add('ice'); cardShow('FREEZE!', d.animal.toUpperCase(), true); herPanel('clip', ASSETS.fzPose[d.animal] || ASSETS.fzPose.star); log('SCRIPT', 'freeze', { cut: d.i + 1, at: d.at, lateMs: d.lateMs, trick: d.trick }); return; }
-  if (type === 'star' || type === 'notyet' || type === 'skip'){
-    $('kid').classList.remove('ice'); const silver = type === 'notyet' && d.almost; if (type === 'star') G.stars++; else if (silver) G.silvers++; else if (type === 'skip') G.skips++; else G.notyet++;
-    G.results.push({ round: d.round, outcome: type, almost: !!d.almost }); log('SCRIPT', 'freeze', { round: d.round, animal: G.animal, outcome: d.outcome, almost: d.almost, maxE: d.maxE, thrMove: d.thrMove, seen: d.seen });
-    if (type === 'star') popWord('⭐'); else if (silver) popWord('✨');
-    const mt = Music.t(); if (mt - G.lastTalk >= FZ.talkGapS && !vf.state.speaking && !vf.state.queue){ G.lastTalk = mt;
-      const text = type === 'star' ? 'Freeze ' + d.round + ': the child held a gold statue (' + G.animal + ').' : silver ? 'Freeze ' + d.round + ': the child held the statue with a small wobble (silver).'
-        : type === 'skip' ? 'Freeze ' + d.round + ': the camera could not see the child.' : 'Freeze ' + d.round + ': the child moved during the freeze. Never negative: one thing to try next time.';
-      fact(text, 'React to the latest stage note in 4-7 words.'); } return; }
-  if (type === 'end'){ G.ended = true; G.done(); }
-}
-
-/* ───────── DANCE BREAK: one minute, no score, two true lines at most ───────── */
-const BREAK = { s: FAST ? 12 : 60, from: 22, lineAt: 25, movingE: 0.45 };   // the brief: 1 min; from = the song's meter start; movingE 0.45 sw/s = energy2 SC.effFloor (standing sway)
-async function danceBreak(){
-  stopGame('break'); G = S.game = { kind: 'break', E: createEnergy(), e: [], seen: 0, n: 0, ended: false };
-  songGraph(); herPanel('dance'); dance.currentTime = BREAK.from; try { await dance.play(); } catch (e) { fail('SCRIPT', 'the dance film did not play: ' + (e.message || e)); return go('OTHER'); }
-  await vf.ask('One short line: a free dance break now, no score, just dance with me!');
-  const t0 = performance.now(); let said = 0;
-  const onB = (f, t) => { G.n++; const b = f ? bodyOf(f, A()) : null; if (b){ G.seen++; const e = G.E.feed(f, t, A()); if (e != null) G.e.push(e); } }; frameHooks.add(onB);
-  while (performance.now() - t0 < BREAK.s * 1000 && !S.capped){ await sleep(100);
-    if (!said && performance.now() - t0 >= Math.min(BREAK.lineAt, BREAK.s / 2) * 1000){ said = 1; const e = G.e.length ? G.e[G.e.length - 1] : null;
-      fact(e == null ? 'Dance break: the camera does not see the child right now. One line, claim nothing.' : e >= BREAK.movingE ? 'Dance break: the camera sees the child moving (energy ' + e.toFixed(1) + '). One warm line about seeing them dance.' : 'Dance break: the child is standing quietly. One warm line inviting them to move with you, claim nothing.'); } }
-  frameHooks.delete(onB); dance.pause(); herPanel('body');
-  log('SCRIPT', 'break-end', { seen: G.seen, frames: G.n, eMax: G.e.length ? +Math.max(...G.e).toFixed(2) : null });
-  G.ended = true; if (!S.capped) go(S.played.length >= 2 ? 'BYE' : 'OTHER');   // both games played: nothing to offer, straight to bye
-}
-function stopGame(why){ if (G && !G.ended){ G.ended = true; log('SCRIPT', 'game-stop', { kind: G.kind, why }); if (G.done) G.done(); } try { dance.pause(); } catch (_) {} musicStop(); $('meter').style.display = 'none'; hideCard(); $('kid').classList.remove('ice'); }
-/* the Freeze song is scheduled ahead (shared/music-engine.js has no stop): a cap, a break or bye stops every source now */
-function musicStop(){ if (!Music) return; try { for (const s of Music.srcs || []) { try { s.stop(); } catch (_) {} } } catch (_) {} Music = null; }
-async function bye(){
-  stopGame('bye'); herPanel('body');
-  await vf.ask('Begin PHASE BYE now.');
-  S.ended = true; log('SCRIPT', 'bye', { name: S.name, played: S.played, facts: S.facts.length }); screen('bye');
-  $('byeTxt').textContent = 'Bye' + (S.name ? ', ' + S.name : '') + '!'; $('bye').style.display = 'grid';
-  await postLog(true); try { vf.close(); } catch (_) {} try { pose.close(); } catch (_) {}
-}
 </script>
 </body></html>
