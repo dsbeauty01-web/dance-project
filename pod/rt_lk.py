@@ -852,6 +852,11 @@ LEAD_STEP_E7["CHAT"] = LEAD_STEP_E4["CHAT"].replace(
     "and then: you two are going to dance a big, FAST dance together - and first, a gold bar is shining on their screen: can they "
     "go low, under it?")
 assert "FAST dance" in LEAD_STEP_E7["CHAT"], "energy7 prompt: the CHAT text of energy4 changed"
+# 2026-12-15 Refael's play: "I do like to dance." -> "Dancing is awesome; let's have fun together!" (a banned word + a filler line
+# before the bar line). Their answer gets THEIR word + a feeling, in under 6 words, and nothing else (the bar line follows).
+LEAD_E7_CHAT_NOW = (" WHEN THEY ANSWER: echo THEIR word with a feeling in under 6 words - 'You love dancing? Yesss!' - nothing more "
+    "(the bar line comes next). NEVER 'awesome', 'amazing', 'great', 'let's have fun together'.")
+LEAD_STEP_E7["CHAT"] = LEAD_STEP_E7["CHAT"] + LEAD_E7_CHAT_NOW
 # 2026-12-14 (pod dtoqiy003z4m63, after the NAME LAW was in her core: "Hi Shooky! I'm glad you're here."): the ban goes in the turn's
 # own NOW note too - the per-turn note outweighs the core text. Test: energy7_brain_test.py
 LEAD_E7_NAME_NOW = (" WHEN THEY SAY THEIR NAME: say the name ONCE with joy + ONE short question, like 'Shuki! Ooh, cool name! Do you like to "

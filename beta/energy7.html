@@ -187,7 +187,7 @@ body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-p
 body.fire #e7flame{display:block}
 body.fire #e7meter{box-shadow:inset 0 0 0 4px #fff1b8,0 0 40px #ff8a1f,0 0 90px rgba(255,138,31,.7)}
 @keyframes e7flick{50%{scale:1.12}}
-#pickBox{position:fixed;z-index:30;left:50%;bottom:12%;translate:-50% 0;display:flex;gap:4vw}
+#pickBox{position:fixed;z-index:30;left:25%;bottom:10%;translate:-50% 0;display:flex;gap:2.4vw}   /* on HER side: across the middle they covered the child's face (Refael's play 2026-12-15) */
 #pickBox button{font:800 clamp(22px,4.2vh,46px)/1 'Baloo 2',Nunito,system-ui;padding:.55em 1.1em;border:0;border-radius:999px;color:#fff;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
 #pickBox button[data-g=freeze]{background:linear-gradient(#5cc8ff,#2a7fe0)}#pickBox button[data-g=energy]{background:linear-gradient(#ffb347,#ff5e62)}
 #e7card{position:absolute;z-index:7;left:50%;top:3.5%;translate:-50% 0;display:flex;align-items:center;gap:.4em;font:800 clamp(18px,3.4vh,40px)/1 'Baloo 2',Nunito,system-ui;color:#fff;
@@ -1723,20 +1723,23 @@ const READY_WAIT_S = 5, READY_MAX_S = 9, NOTREADY_WAIT_S = 12;
    ENERGY herself (LEAD_GEN_E7 pickauto) - it plays on this page, no switch. FREEZE hands over to beta/freeze4.html with the name
    (?e7from=1): her greeting is skipped there, one rule line, the game. ?pick=0 = the old flow (straight to Energy). */
 const PICK_ON = Q.get('pick') !== '0', PICK_WAIT_MS = 6000;   // [CLI-FILL] 6 s = one child reaction + a thought; QUESTION (kid test)
-const PICK_FREEZE_RE = /\b(freeze|frozen|freezy|statue|stop)\b/i, PICK_ENERGY_RE = /\b(energy|energetic|fast|big|dance|dancing)\b/i;
+/* 2026-12-15 Refael's play: he said "Freeze" and the realtime ear wrote "Breathe" (-0.02, sure of the wrong word): the sound-alikes count */
+const PICK_FREEZE_RE = /\b(freeze|frozen|freezy|freezing|frees|freese|frieze|fries|breeze|breathe|breathes|free|statue|stop)\b/i, PICK_ENERGY_RE = /\b(energy|energetic|fast|big|dance|dancing)\b/i;
 async function gamePick(){
   screen('5-pick'); leadStep('PICK');
   const t0 = performance.now(), key = leadMake('pick', { step: 'PICK' });
-  let pick = null, how = '', said = '';
+  let pick = null, how = '', said = '', reask = 0, outAt = 0;
   const box = document.createElement('div'); box.id = 'pickBox';
   box.innerHTML = '<button type="button" data-g="freeze">\u2744\ufe0f Freeze</button><button type="button" data-g="energy">\u26a1 Energy</button>';
   document.body.appendChild(box);
   box.addEventListener('click', e => { const g = e.target.closest('button')?.dataset.g; if (g && !pick){ pick = g; how = 'button'; } });
   const onKid = e => { if (pick) return; const t = String(e.detail || ''); said = t;
     if (PICK_FREEZE_RE.test(t)){ pick = 'freeze'; how = 'voice'; } else if (PICK_ENERGY_RE.test(t)){ pick = 'energy'; how = 'voice'; }
-    else log('pick', 'not a game word: "' + t.slice(0, 40) + '" - her own answer asks again'); };
+    else if (reask < 2){                                    // the PAGE answers a non-game turn (her free answer said "Holding still like a statue!"
+      reask++; const q = reask === 1 ? 'Freeze or Energy? Say it again, or tap one!' : 'Tap Freeze or Energy!';   //  and then picked Energy - Refael's play)
+      leadSay(q, { step: 'PICK' }); leadPlayedAt.delete(q); outAt = 0; log('pick', 'not a game word: "' + t.slice(0, 40) + '" - she asks again (' + reask + ')'); }
+    else log('pick', 'not a game word: "' + t.slice(0, 40) + '" - the buttons wait'); };
   addEventListener('nova:kid', onKid);
-  let outAt = 0;
   while (!pick){ const now = performance.now();
     if (!outAt && leadPlayedAt.has(key) && !herV.on) outAt = now;
     if (!outAt && now - t0 > 12000){ outAt = now; leadBackup('no played-out for the pick question in 12 s'); }
