@@ -24,8 +24,11 @@
   #pick { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); display: none; gap: 3vw }
   #pick button { font: 800 26px/1 inherit; padding: .5em 1em; border: 0; border-radius: 999px; color: #fff; cursor: pointer }
   video#body { display: none; }
+  #me { position: fixed; right: 14px; bottom: 14px; width: 26vw; max-width: 300px; aspect-ratio: 3/4; object-fit: cover; border-radius: 16px; box-shadow: 0 6px 24px #0008; transform: scaleX(-1); background: #000 }
+  img#still { display: none }
 </style></head><body>
 <div id="stage"><canvas id="nova"></canvas></div>
+<img id="still" src="../tools/pod/assets/nova_face_ref.png" alt=""><video id="me" autoplay muted playsinline></video>
 <video id="body" muted playsinline preload="auto" src="../tools/pod/assets/nova_bank_v2/nova_bank_v2.mp4"></video>
 <div id="mode"></div><div id="badge">⏳ loading</div><div id="cap"></div>
 <div id="bar" title="tap = the child went under the bar (camera comes later)"></div>
@@ -90,7 +93,9 @@ $('go').onclick = async () => {
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
   if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
-  else drawBodyOnly();
+  else if (MODE === 'voice') drawStill(); else drawBodyOnly();
+  try { const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } }); $('me').srcObject = cam; log('VOICE', 'camera', 'on'); }
+  catch (e) { log('VOICE', 'camera', 'off: ' + (e.message || e)); $('me').style.display = 'none'; }
   function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
     if (st === 'BAR'){ $('bar').style.display = 'block'; const t = setTimeout(() => { if (S.step === 'BAR' && !S.bar) vf.fact('8 seconds passed, the child is not under the bar yet - one short cheer-on, no claim.'); }, 8000);
       $('bar').onclick = () => { if (S.bar) return; S.bar = 'win'; clearTimeout(t); $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'bar caught the child');
@@ -109,6 +114,9 @@ $('go').onclick = async () => {
     if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
   }
 };
+function drawStill(){ const c = $('nova'), ctx = c.getContext('2d'), im = $('still'); c.width = 1080; c.height = 1080;
+  const draw = () => { const r = Math.max(1080 / im.naturalWidth, 1080 / im.naturalHeight), w = im.naturalWidth * r, h = im.naturalHeight * r; ctx.drawImage(im, (1080 - w) / 2, (1080 - h) / 2, w, h); };
+  if (im.complete && im.naturalWidth) draw(); else im.onload = draw; }
 function drawBodyOnly(){ const c = $('nova'), ctx = c.getContext('2d'); c.width = 1080; c.height = 1080; (function f(){ ctx.drawImage(body, 0, 0, 1080, 1080); requestAnimationFrame(f); })(); }
 </script>
 </body></html>
