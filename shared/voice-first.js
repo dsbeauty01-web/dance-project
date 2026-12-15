@@ -55,10 +55,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   }
 
   // ---- ONE MOUTH: the queue ----
-  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false;
+  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false;
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
-    if (cur || !Q.length || state.speaking || state.responding || state.kidTalking) return;
+    if (cur || state.speaking || state.responding || state.kidTalking) return;
+    /* her answer after a tool call goes through the SAME mouth (found by test/nova_game_test.mjs 2026-12-15: it went out on top of her
+       line, and beside a queued line before response.created arrived). It goes first: it is her answer to the child. */
+    if (followUp) { followUp = false; state.responding = true; T.send({ type: 'response.create' }); return; }
+    if (!Q.length) return;
     if (performance.now() - silentSince < QUIET_MS) { setTimeout(pump, QUIET_MS); return; }
     cur = Q.shift(); state.queue = Q.length; state.responding = true;
     const instructions = cur.exact
@@ -86,7 +90,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
       case 'response.done': state.responding = false;
         if (toolPending) { toolPending = false;                                     // the tool answer needs her voice only if she said nothing yet
           const spoke = (m.response && m.response.output || []).some(o => o.type === 'message');
-          if (!spoke) T.send({ type: 'response.create' }); }
+          if (!spoke) followUp = true; }
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
