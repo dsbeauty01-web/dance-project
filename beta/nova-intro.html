@@ -60,13 +60,14 @@ const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) 
 const fail = (layer, msg) => { $('err').textContent = '⚠ [' + layer + '] ' + msg; $('err').style.display = 'block'; log(layer, 'refused', msg); };
 const badge = t => { $('badge').textContent = t; }; const cap = t => { $('cap').style.display = t ? 'block' : 'none'; $('cap').textContent = t || ''; };
 $('mode').textContent = 'mode: ' + MODE;
-const S = window.novaState = { mode: MODE, step: 'NAME', name: null, bar: null, pick: null };
+const S = window.novaState = { mode: MODE, step: 'NAME', name: null, bar: null, pick: null, heard: '' };
 
 /* ---------- SCRIPT: the intro as prompt states (goal / how to answer / exit when). OpenAI realtime guide shape. ---------- */
 const CORE = `You are Nova, a warm magical big-sister dance friend for a child of 6-10. English only. Warm, playful, 1-2 short sentences,
 specific not generic. NEVER say: great job, amazing, awesome, perfect. NEVER greet twice: you say "Hi, I'm Nova" exactly once. Say the
 child's name as they said it. Only respond to clear audio; if unclear, ask again in a friendly way ("Say that again?"). Never read stage
-notes aloud. Vary your words, never sound like a script.`;
+notes aloud. Vary your words, never sound like a script. You can NOT see the child: never say what they look like or do ("I see you
+standing", "you stretched") unless a stage note tells you exactly that (truth gate, Refael test 2026-12-15).`;
 const STEPS = {
   NAME: `PHASE NAME. Goal: learn the child's name. Say hi once ("Hi! I'm Nova! What's your name?"), then listen. When they tell you their name,
          call the tool child_name with it. Exit when the name is known (the next phase says the name with joy).`,
@@ -97,23 +98,36 @@ $('go').onclick = async () => {
       tools: MODE === 'voice' ? [] : [
         { name: 'child_name', description: 'The child told you their name. Call this once with the name as they said it.',
           parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
-          handler: a => { S.name = String(a.name || '').slice(0, 24); log('SCRIPT', 'name', S.name); if (MODE !== 'voice') setStep('PICK'); return 'noted: ' + S.name; } },
+          handler: a => { const nm = String(a.name || '').trim().slice(0, 24);
+            /* truth gate (Refael test 2026-12-15: she invented "Jackson" from room noise and picked Energy herself) */
+            if (S.step !== 'NAME' || S.name) { log('SCRIPT', 'blocked', 'child_name outside its step: ' + nm); return 'Not now - do not mention a name.'; }
+            if (!nm || !S.heard.toLowerCase().includes(nm.toLowerCase())) { log('SCRIPT', 'blocked', 'name not heard from the child: ' + nm + ' | heard: ' + S.heard.slice(-80));
+              return 'The child did NOT say that. You do not know their name. Ask again, friendly: "What is your name?"'; }
+            S.name = nm; log('SCRIPT', 'name', S.name); if (MODE !== 'voice') setStep('PICK'); return 'noted: ' + S.name; } },
         ...([{ name: 'game_pick', description: 'The child picked a game: freeze or energy.',
           parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
-          handler: a => { S.pick = a.game; log('SCRIPT', 'pick', S.pick); $('pick').style.display = 'none'; setTimeout(() => setStep(S.pick === 'freeze' ? 'FRZ' : 'BAR'), 3500); return 'noted: ' + S.pick; } }]),
+          handler: a => { const said = S.heard.toLowerCase(), tapped = S.tapped;
+            if (S.step !== 'PICK' || S.pick) { log('SCRIPT', 'blocked', 'game_pick outside its step: ' + a.game); return 'Not now - do not pick a game.'; }
+            if (tapped !== a.game && !said.includes(a.game) && !(a.game === 'freeze' && /free[sz]/.test(said))) { log('SCRIPT', 'blocked', 'pick not heard: ' + a.game + ' | heard: ' + said.slice(-80));
+              return 'The child did NOT pick yet. Ask again: "Freeze, or more Energy?"'; }
+            S.pick = a.game; log('SCRIPT', 'pick', S.pick); $('pick').style.display = 'none'; setTimeout(() => setStep(S.pick === 'freeze' ? 'FRZ' : 'BAR'), 3500); return 'noted: ' + S.pick; } }]),
       ] });
   } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); return; }
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0) });
+  setStep('NAME');   // the plan is in her head before anything else loads
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
   if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
+  /* the camera starts in the background: its ~10 s pose-model load must never hold back the script (2026-12-15: step NAME came 11 s late
+     and she improvised a greeting with no plan). The camera is needed only at the warm-up. */
   let cam = null;
-  if (MODE !== 'voice'){ try { $('kid').style.display = 'block'; cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
-    catch (e) { $('kid').style.display = 'none'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (tap the bar instead)'); } }
-  function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
+  const camReady = MODE === 'voice' ? Promise.resolve(null) : (async () => { try { $('kid').style.display = 'block'; cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
+    catch (e) { $('kid').style.display = 'none'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (tap the bar instead)'); } return cam; })();
+  function setStep(st){ S.step = st; S.heard = ''; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
     if (st === 'BAR' || st === 'FRZ') (async () => {             // the REAL camera gives the fact; a tap on the bar stays as a backup
       await new Promise(r => setTimeout(r, 3500));                 // her invitation first [CLI-FILL ~3 s]
+      await camReady;
       const won = how => { if (S.bar) return; S.bar = st === 'BAR' ? 'win' : 'statue'; $('bar').style.display = 'none'; log('SCRIPT', 'fact', (st === 'BAR' ? 'bar caught the child' : 'statue held') + ' (' + how + ')');
         vf.fact(st === 'BAR' ? 'The gold bar just caught the child - they went under it. Cheer that in two to five happy words with their name, then move on.'
                              : 'The child held a perfect statue for 3 seconds. Cheer that in two to five happy words with their name, then move on.');
@@ -127,13 +141,12 @@ $('go').onclick = async () => {
       else if (!S.bar){ S.bar = 'pass'; vf.fact('Time is up for the warm-up. Say "Let\'s dance!" happily - claim NOTHING about what they did.'); setTimeout(() => setStep('GO'), 3500); }
     })();
     if (st === 'PICK'){ $('pick').style.display = 'flex'; $('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (!g || S.pick) return;
-        log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '. Call game_pick with it.'); }; }
+        S.tapped = g; log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '. Call game_pick with it.'); }; }
     if (st === 'GO') cap('🎮 ' + S.pick + ' starts here (the game pages plug in next)'); }
-  setStep('NAME');
   vf.ask(MODE === 'voice' ? "Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm." : 'Begin PHASE NAME now.');
   function ev(kind, d){
     if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
-    if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text') log('VOICE', 'you', d);
+    if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text'){ log('VOICE', 'you', d); S.heard = (S.heard + ' ' + String(d || '')).slice(-300); }
     if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
     if (['her-start', 'her-stop', 'kid-start', 'kid-stop', 'her-track', 'connected'].includes(kind)) log('VOICE', kind);
     if (kind === 'api') log('VOICE', 'api', d); if (kind === 'in') log('VOICE', 'in', d); if (kind === 'out') log('VOICE', 'out', d);

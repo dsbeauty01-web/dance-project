@@ -3,11 +3,14 @@
      const cam = await startCamera({ video, overlay, log });     // the child's camera + a drawing layer on top
      const r = await cam.goLow({ onLower })   -> { res: 'win' | 'pass', state }   (the bar: standing nose + 0.25 torso; a real dip)
      const r = await cam.statue({ holdMs })   -> { res: 'win' | 'pass', still }   (all upper-body joints still for holdMs)
-   Nothing seen = 'pass' (claims nothing: truth gate). */
+   Nothing seen = 'pass' (claims nothing: truth gate). signal (AbortSignal, optional) ends a check early = 'stopped' (the 5-min cap). */
 import { startPose } from './pose-engine.js';
 import { standingBar, closeBar, createLowBeat } from '../beta/lib/low-beat.js';
 
-const conv = f => { const o = {}; for (const k in f) { const p = f[k]; if (p && typeof p.x === 'number') o[k] = [p.x, p.y, p.vis ?? 0]; } return o; };
+/* MoveNet gives PIXELS, MediaPipe gives 0..1; low-beat needs 0..1. Mixed units = instant false 'win' (Refael test 2026-12-15: bar armed
+   noseY 239.75 vs barY 0.94, "win" 0.2 s later while he sat still). Normalize by the video size whenever a value is above 1.5. */
+const conv = (f, W = 640, H = 480) => { const o = {}; for (const k in f) { const p = f[k]; if (p && typeof p.x === 'number') {
+  const px = p.x > 1.5 || p.y > 1.5; o[k] = [px ? p.x / W : p.x, px ? p.y / H : p.y, p.vis ?? 0]; } } return o; };
 const UPPER = ['nose', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist'];
 
 export async function startCamera({ video, overlay, log = () => {} }) {
@@ -16,7 +19,7 @@ export async function startCamera({ video, overlay, log = () => {} }) {
   const A = (video.videoHeight || 480) / (video.videoWidth || 640);
   const ctx = overlay.getContext('2d'); overlay.width = video.videoWidth || 640; overlay.height = video.videoHeight || 480;
   let last = null, frames = 0; const subs = new Set();
-  await startPose(video, f => { last = conv(f); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); });
+  await startPose(video, f => { last = conv(f, video.videoWidth || 640, video.videoHeight || 480); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); });
   log('SCRIPT', 'camera', { on: true, w: video.videoWidth, h: video.videoHeight });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const collect = async ms => { const out = []; const fn = f => out.push(f); subs.add(fn); await sleep(ms); subs.delete(fn); return out; };
@@ -26,8 +29,9 @@ export async function startCamera({ video, overlay, log = () => {} }) {
 
   return {
     get frames() { return frames; },
-    async goLow({ onLower = () => {}, onWin = () => {} } = {}) {
+    async goLow({ onLower = () => {}, onWin = () => {}, signal = null } = {}) {
       const stand = await collect(1500);
+      if (signal && signal.aborted) return { res: 'stopped', state: null };
       let bar = standingBar(stand, A) || closeBar(stand, A);
       if (!bar) { log('SCRIPT', 'bar', 'no body seen in 1.5 s - pass (claims nothing)'); return { res: 'pass', state: null }; }
       const beat = createLowBeat({ bar }); beat.start(performance.now()); drawBar(bar.barY, 0);
@@ -36,12 +40,13 @@ export async function startCamera({ video, overlay, log = () => {} }) {
         const fn = (f, t) => { const r = beat.feed(f, t); drawBar(beat.barNow.barY, beat.progress());
           if (r === 'win') { subs.delete(fn); clearInterval(tk); clear(); onWin(); done({ res: 'win', state: beat.state() }); } };
         subs.add(fn);
+        if (signal) signal.addEventListener('abort', () => { subs.delete(fn); clearInterval(tk); clear(); done({ res: 'stopped', state: beat.state() }); }, { once: true });
         const tk = setInterval(() => { const r = beat.tick(performance.now());
           if (r === 'lower') { beat.raise(); onLower(); log('SCRIPT', 'bar', 'lower: the bar slides up a little'); }
           if (r === 'pass') { subs.delete(fn); clearInterval(tk); clear(); done({ res: 'pass', state: beat.state() }); } }, 200);
       });
     },
-    async statue({ holdMs = 3000, maxMs = 20000, still = 0.012 } = {}) {   // [CLI-FILL] 1.2 % of the picture per frame = still (QUESTION: kid test)
+    async statue({ holdMs = 3000, maxMs = 20000, still = 0.012, signal = null } = {}) {   // [CLI-FILL] 1.2 % of the picture per frame = still (QUESTION: kid test)
       const t0 = performance.now(); let prev = null, from = null;
       return await new Promise(done => {
         const fn = (f, t) => {
@@ -50,6 +55,9 @@ export async function startCamera({ video, overlay, log = () => {} }) {
           const m = d / n; if (m < still) { if (from == null) from = t; if (t - from >= holdMs) { subs.delete(fn); done({ res: 'win', still: holdMs }); } } else from = null;
           if (t - t0 > maxMs) { subs.delete(fn); done({ res: 'pass', still: from ? t - from : 0 }); } };
         subs.add(fn);
+        /* no frames at all (camera froze, tracker died) must still end the check: a timer, not only the frame callback */
+        const to = setTimeout(() => { if (subs.has(fn)) { subs.delete(fn); done({ res: 'pass', still: 0, why: 'no frames' }); } }, maxMs + 500);
+        if (signal) signal.addEventListener('abort', () => { clearTimeout(to); subs.delete(fn); done({ res: 'stopped', still: 0 }); }, { once: true });
       });
     },
   };
