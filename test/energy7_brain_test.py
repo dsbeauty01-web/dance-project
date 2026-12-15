@@ -3,7 +3,7 @@ Loads only the prompt constants and the two pure functions (the brain module nee
 import ast, os, sys
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py"), encoding="utf-8").read()
 mod = ast.parse(src)
-NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT", "LEAD_E7_NAME_LAW", "LEAD_E7_NAME_NOW",
+NAMES = {"LEAD_CORE", "LEAD_STEP", "LEAD_GEN", "LEAD_CORE_E4", "LEAD_STEP_E4", "LEAD_GEN_E4", "LEAD_V5_RULES", "LEAD_V6_RULES", "LEAD_E7_FACT", "LEAD_E7_NAME_LAW", "LEAD_E7_NAME_NOW", "LEAD_E7_CHAT_NOW",
          "LEAD_CORE_E7", "LEAD_STEP_E7", "LEAD_GEN_E7", "TURN_SILENCE_MS", "LEAD_E7_OOB", "LEAD_E7_STYLE", "LEAD_E7_NEVER", "LEAD_E7_EXAMPLES", "LEAD_VOICE", "LEAD_VOICE_E7", "LEAD_SPEED"}
 keep = []
 for n in mod.body:
@@ -111,4 +111,5 @@ print("PASS brain: a controlled name line exists for the NAME-GUARD")
 # 2026-12-15 far-player hearing: a clear short word while she waits is kept when whisper heard nothing
 rt_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py")).read()
 check("EARS_CLEAR_CONF" in rt_ and 'tr("hear.clear")' in rt_ and 'owe["cur"] is None' in rt_[rt_.index("EARS_CLEAR and _intro_ear"):][:400], "clear short word kept only while she waits and owes no answer")
+check("awesome" in ns["LEAD_STEP_E7"]["CHAT"] and "NEVER" in ns["LEAD_STEP_E7"]["CHAT"], "CHAT answer: their word + feeling, no awesome")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)
