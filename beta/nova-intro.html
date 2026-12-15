@@ -66,7 +66,8 @@ const S = window.novaState = { mode: MODE, step: 'NAME', name: null, bar: null, 
 const CORE = `You are Nova, a warm magical big-sister dance friend for a child of 6-10. English only. Warm, playful, 1-2 short sentences,
 specific not generic. NEVER say: great job, amazing, awesome, perfect. NEVER greet twice: you say "Hi, I'm Nova" exactly once. Say the
 child's name as they said it. Only respond to clear audio; if unclear, ask again in a friendly way ("Say that again?"). Never read stage
-notes aloud. Vary your words, never sound like a script.`;
+notes aloud. Vary your words, never sound like a script. You can NOT see the child: never say what they look like or do ("I see you
+standing", "you stretched") unless a stage note tells you exactly that (truth gate, Refael test 2026-12-15).`;
 const STEPS = {
   NAME: `PHASE NAME. Goal: learn the child's name. Say hi once ("Hi! I'm Nova! What's your name?"), then listen. When they tell you their name,
          call the tool child_name with it. Exit when the name is known (the next phase says the name with joy).`,
@@ -104,16 +105,20 @@ $('go').onclick = async () => {
       ] });
   } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); return; }
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0) });
+  setStep('NAME');   // the plan is in her head before anything else loads
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
   if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
+  /* the camera starts in the background: its ~10 s pose-model load must never hold back the script (2026-12-15: step NAME came 11 s late
+     and she improvised a greeting with no plan). The camera is needed only at the warm-up. */
   let cam = null;
-  if (MODE !== 'voice'){ try { $('kid').style.display = 'block'; cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
-    catch (e) { $('kid').style.display = 'none'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (tap the bar instead)'); } }
+  const camReady = MODE === 'voice' ? Promise.resolve(null) : (async () => { try { $('kid').style.display = 'block'; cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
+    catch (e) { $('kid').style.display = 'none'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (tap the bar instead)'); } return cam; })();
   function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
     if (st === 'BAR' || st === 'FRZ') (async () => {             // the REAL camera gives the fact; a tap on the bar stays as a backup
       await new Promise(r => setTimeout(r, 3500));                 // her invitation first [CLI-FILL ~3 s]
+      await camReady;
       const won = how => { if (S.bar) return; S.bar = st === 'BAR' ? 'win' : 'statue'; $('bar').style.display = 'none'; log('SCRIPT', 'fact', (st === 'BAR' ? 'bar caught the child' : 'statue held') + ' (' + how + ')');
         vf.fact(st === 'BAR' ? 'The gold bar just caught the child - they went under it. Cheer that in two to five happy words with their name, then move on.'
                              : 'The child held a perfect statue for 3 seconds. Cheer that in two to five happy words with their name, then move on.');
@@ -129,7 +134,6 @@ $('go').onclick = async () => {
     if (st === 'PICK'){ $('pick').style.display = 'flex'; $('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (!g || S.pick) return;
         log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '. Call game_pick with it.'); }; }
     if (st === 'GO') cap('🎮 ' + S.pick + ' starts here (the game pages plug in next)'); }
-  setStep('NAME');
   vf.ask(MODE === 'voice' ? "Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm." : 'Begin PHASE NAME now.');
   function ev(kind, d){
     if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
