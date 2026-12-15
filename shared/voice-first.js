@@ -65,6 +65,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   const realWords = t => /[A-Za-z\u0590-\u05FF]{2,}/.test(t) && !NOISE.test(t.replace(/[.!?,]+$/g, '').trim());
   // ---- ONE MOUTH: the queue ----
   const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false; let replyDue = false;
+  let stopAt = 0, replyFrom = 0, silentTool = false, thinkId = null, thinkText = '';   // reply clock (CLOCK LAW) + silent tools + think()
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
@@ -81,14 +82,15 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     cur = Q.shift(); state.queue = Q.length;
     if (cur.first && (state.lines.length || heardKid)) { const c = cur; cur = null; emit('api', { call: 'opener dropped - she already answered' }); c.done(); setTimeout(pump, 0); return; }
     state.responding = true;
+    if (cur.think) { T.send({ type: 'response.create', response: { conversation: 'none', output_modalities: ['text'], instructions: cur.text, metadata: { nova: 'think' } } }); cur.sentAt = performance.now(); return; }
     const instructions = cur.exact
       ? 'Say exactly these words, nothing before or after, in your warm voice: "' + cur.text.replace(/"/g, "'") + '"'
       : cur.text;
     T.send({ type: 'response.create', response: { instructions } });
     cur.sentAt = performance.now();
   }
-  function enqueue(text, exact, first = false) {
-    return new Promise(done => { Q.push({ text, exact, first, done }); state.queue = Q.length; pump(); });
+  function enqueue(text, exact, first = false, think = false) {
+    return new Promise(done => { Q.push({ text, exact, first, think, done }); state.queue = Q.length; pump(); });
   }
 
   // ---- events from the voice service ----
@@ -98,12 +100,16 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     if (/delta$/.test(m.type)) { deltas++; } else { emit('in', m.type + (m.type === 'response.done' && m.response ? ' | ' + m.response.status + (m.response.usage ? ' tokens ' + m.response.usage.total_tokens : '') : '') + (deltas ? ' (+' + deltas + ' deltas)' : '')); deltas = 0; }
     switch (m.type) {
       case 'session.created': case 'session.updated': if (!state.connected) { state.connected = true; emit('connected'); } break;
-      case 'response.created': state.responding = true; break;
-      case 'output_audio_buffer.started': state.speaking = true; emit('her-start'); break;
+      case 'response.created': state.responding = true; if (m.response && m.response.metadata && m.response.metadata.nova === 'think') { thinkId = m.response.id; thinkText = ''; } break;
+      case 'response.output_text.done': case 'response.text.done': if (thinkId && m.response_id === thinkId) thinkText = m.text || thinkText; break;
+      case 'output_audio_buffer.started': state.speaking = true; emit('her-start');
+        if (replyFrom) { emit('reply-time', { ms: Math.round(performance.now() - replyFrom) }); replyFrom = 0; } break;   // the child's last word -> her first sound
       case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared':
         state.speaking = false; silentSince = performance.now(); emit('her-stop');
         if (cur) { const c = cur; cur = null; c.done(); } setTimeout(pump, 0); break;
       case 'response.done': state.responding = false;
+        if (thinkId && m.response && m.response.id === thinkId) { thinkId = null; const c = cur; cur = null; if (c) c.done(thinkText); setTimeout(pump, 0); break; }   // think(): text only, never spoken
+        if (toolPending && silentTool) { toolPending = false; silentTool = false; }    // a silent tool: the page already answered out loud
         if (toolPending) { toolPending = false;                                     // the tool answer needs her voice only if she said nothing yet
           const spoke = (m.response && m.response.output || []).some(o => o.type === 'message');
           if (!spoke) followUp = true; }
@@ -111,9 +117,9 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
       case 'input_audio_buffer.speech_started': state.kidTalking = true; emit('kid-start'); break;
-      case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; emit('kid-stop'); setTimeout(pump, 0); break;
+      case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; stopAt = performance.now(); emit('kid-stop'); setTimeout(pump, 0); break;
       case 'conversation.item.input_audio_transcription.completed': { state.kidTextDue = false; const said = String(m.transcript || '').trim();
-        if (realWords(said)) { state.lastKid = said; heardKid = true; replyDue = true; emit('kid-text', said); }
+        if (realWords(said)) { state.lastKid = said; heardKid = true; replyDue = true; replyFrom = stopAt || performance.now(); emit('kid-text', said); }
         else emit('noise', said);                                                     // no words = no answer
         setTimeout(pump, 0); break; }
       case 'conversation.item.input_audio_transcription.failed': state.kidTextDue = false; emit('noise', '(transcription failed)'); break;
@@ -126,6 +132,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         const run = () => { if (state.kidTextDue && performance.now() - t0 < 1500) { setTimeout(run, 50); return; }
           let out = 'ok';
           try { out = String((tool && tool.handler ? tool.handler(JSON.parse(m.arguments || '{}')) : 'ok') ?? 'ok'); } catch (e) { out = 'error: ' + e.message; }
+          if (out.startsWith('\u00a7silent ')) { out = out.slice(8); silentTool = true; }   // the page spoke for her (instant echo): no follow-up line
           T.send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: out } });
           emit('tool', { name: m.name, args: m.arguments, out, waitedMs: Math.round(performance.now() - t0) });
           toolsOpen--; setTimeout(pump, 0); };
@@ -153,6 +160,9 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     /* opener(instruction): her FIRST line only. ONE TRIGGER rule (Refael test 2026-12-15, 20.0 s): if she already spoke or is answering
        the child, it is dropped - the page never pushes a second reply on top of hers. */
     opener(instruction) { return enqueue(instruction, false, true); },
+    /* think(instructions): a SILENT text answer from the same model (OpenAI out-of-band response, conversation 'none'): never spoken,
+       never added to the talk. Used by the planner (brain=2). Goes through the same line, so it never clashes with her voice. */
+    think(instructions) { return enqueue(instructions, false, false, true); },
     /* whenQuiet(): resolves when she is silent, not answering, nothing queued and the child is not talking (the page waits for this
        instead of guessing a time) */
     whenQuiet(minMs = 300) { return new Promise(ok => { let since = null; const tk = setInterval(() => {
