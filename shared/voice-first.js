@@ -55,12 +55,13 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   }
 
   // ---- ONE MOUTH: the queue ----
-  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false;
+  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0;
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
     /* her answer after a tool call goes through the SAME mouth (found by test/nova_game_test.mjs 2026-12-15: it went out on top of her
        line, and beside a queued line before response.created arrived). It goes first: it is her answer to the child. */
+    if (followUp && toolsOpen > 0) return;                                        // her follow-up waits for the tool answer
     if (followUp) { followUp = false; state.responding = true; T.send({ type: 'response.create' }); return; }
     if (!Q.length) return;
     if (performance.now() - silentSince < QUIET_MS) { setTimeout(pump, QUIET_MS); return; }
@@ -95,14 +96,21 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
       case 'input_audio_buffer.speech_started': state.kidTalking = true; emit('kid-start'); break;
-      case 'input_audio_buffer.speech_stopped': state.kidTalking = false; emit('kid-stop'); setTimeout(pump, 0); break;
-      case 'conversation.item.input_audio_transcription.completed': state.lastKid = m.transcript || ''; emit('kid-text', state.lastKid); break;
+      case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; emit('kid-stop'); setTimeout(pump, 0); break;
+      case 'conversation.item.input_audio_transcription.completed': state.kidTextDue = false; state.lastKid = m.transcript || ''; emit('kid-text', state.lastKid); break;
       case 'response.function_call_arguments.done': {
-        const tool = tools.find(t => t.name === m.name); let out = 'ok';
-        try { out = String((tool && tool.handler ? tool.handler(JSON.parse(m.arguments || '{}')) : 'ok') ?? 'ok'); } catch (e) { out = 'error: ' + e.message; }
-        T.send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: out } });
-        emit('tool', { name: m.name, args: m.arguments, out });
-        toolPending = true; break; }
+        /* Refael test 2026-12-15: the tool call arrives BEFORE the child's words are written out (22.8 s: name Rafi, then "you: My name
+           is Rafi"). A page check on what the child really said needs those words: wait for them (max 1.5 s), and hold her follow-up
+           until the tool answer is sent. */
+        toolPending = true; toolsOpen++;
+        const tool = tools.find(t => t.name === m.name), t0 = performance.now();
+        const run = () => { if (state.kidTextDue && performance.now() - t0 < 1500) { setTimeout(run, 50); return; }
+          let out = 'ok';
+          try { out = String((tool && tool.handler ? tool.handler(JSON.parse(m.arguments || '{}')) : 'ok') ?? 'ok'); } catch (e) { out = 'error: ' + e.message; }
+          T.send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: out } });
+          emit('tool', { name: m.name, args: m.arguments, out, waitedMs: Math.round(performance.now() - t0) });
+          toolsOpen--; setTimeout(pump, 0); };
+        run(); break; }
       case 'error': emit('error', m.error); break;
     }
   };
