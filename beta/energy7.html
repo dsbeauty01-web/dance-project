@@ -458,7 +458,10 @@ function ambFor(st){ if (!FLAG('ambstill')) return;
   if (st === 'wide'){ const hold = () => { novaAmb.pause(); }; if (novaAmb.readyState >= 2) hold(); else novaAmb.addEventListener('loadeddata', hold, { once: true }); }
   else novaAmb.play().catch(() => {}); }
 novaV.addEventListener('error', () => { if (novaCur) refuse([TXT.noBody + novaCur]); });      // a body clip that will not play is never silent
-novaPlay(NOVA.idle);
+/* 2026-12-15 FAR PLAYER: her stand-by clip no longer loads with the page (idle_sway.mp4, 6.5 MB, twice - it took the slow link
+   from the tracker and Play came late). It starts when Play is live, and on the square stage it is the square clip (2.6 MB),
+   the one that stage really shows. */
+const firstIdle = () => novaPlay(Q.get('square') === '1' ? '../media/energy7/nova_square_idle.mp4' : NOVA.idle);
 const sting = () => audio(`../audio/freeze2/${voiceDir}/sting.freeze.${1 + Math.floor(Math.random() * 3)}.mp3`);   // the ONE canned sound (law)
 const music = MUSIC2 ? null : new Audio('../freezegame/animal-freeze-song.mp3'); if (music){ music.loop = true; music.volume = 0.6; }
 /* MUSIC2: the one clock. Created in the Play tap (begin) so the AudioContext may start; crack = the ice crack on every cut (B) */
@@ -1520,24 +1523,44 @@ const TIMES = { play: null, ready: null };
 function screen(id){ E7.screen = id; log('screen', id); }
 /* PRELOAD (energy6 v3: progress, tracker prewarm, blob - no blurry frames): her dance video, her dance's pose track, the camera tracker */
 const AC = new (window.AudioContext || window.webkitAudioContext)();
-const ASSETS = { song: '../media/nova-dance-along.mp4', ref: '../media/nova-dance-ref.json' };
-const PRE = { ready: false, share: { file: 0, tracker: 0 } };
+/* 2026-12-15 FAR PLAYER (Refael's own play from Thailand, pod tnptggyoeh3kal: Play appeared after 45-108 s because the page
+   waited for the whole 17.6 MB dance film through the pod's proxy; the robot next to the pod got it in 1.2 s):
+   (1) the dance film is the LITE copy by default (960x540, same timing, same sound; ?hq=1 = the 1280x720 original, kept);
+   (2) Play no longer waits for the film - it loads in the background during her intro (a minute or more), and the dance / the
+       dance break wait for it with a visible "Loading the dance" count if it is still on its way (never a silent wait). */
+const ASSETS = { song: Q.get('hq') === '1' ? '../media/nova-dance-along.mp4' : '../media/nova-dance-along-lite.mp4', ref: '../media/nova-dance-ref.json' };
+const PRE = { ready: false, share: { file: 0, tracker: 0 }, film: false, filmErr: null, filmMs: null };
 let REF = null, CARDS = [], NOVAF = null;
 const PIC = { dance: $('dance') };
 const pose = createPose({ base: '../', q: Q, songClock: () => E7.testClock ? E7.testClock.from + (performance.now() - E7.testClock.at) / 1000 : (E7.songT ?? null) });
-function preProgress(){ const p = Math.round(100 * (0.7 * PRE.share.file + 0.3 * PRE.share.tracker)); if (!PRE.ready) $('go').textContent = '⏳ ' + p + '%'; }
+function preProgress(){ const p = Math.round(100 * PRE.share.tracker); if (!PRE.ready) $('go').textContent = '⏳ ' + p + '%'; }
+/* the dance film must be here before a dance or a dance break: a visible count while it is still coming, a red banner if it failed */
+async function filmReady(){
+  if (PRE.film) return true;
+  const t0 = performance.now(), el = document.createElement('div');
+  el.id = 'filmWait'; el.style.cssText = "position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);z-index:20;font:800 30px/1.2 'Baloo 2',Nunito,system-ui;color:#fff;background:rgba(40,20,90,.82);padding:18px 26px;border-radius:22px;text-align:center;pointer-events:none";
+  document.body.appendChild(el); log('film-wait', { start: true, got: Math.round(100 * PRE.share.file) });
+  while (!PRE.film && !PRE.filmErr){ el.textContent = '\ud83c\udfb5 Loading the dance\u2026 ' + Math.round(100 * PRE.share.file) + '%'; await sleep(200); }
+  el.remove(); log('film-wait', { end: true, ms: Math.round(performance.now() - t0), ok: PRE.film });
+  if (PRE.filmErr){ refuse(['Could not load the dance: ' + PRE.filmErr]); return false; }
+  return true;
+}
 async function preload(){
   $('go').disabled = true; preProgress();
   try {
-    const vid = (async () => { const r = await fetch(ASSETS.song); if (!r.ok) throw new Error('missing ' + ASSETS.song + ' (HTTP ' + r.status + ')');
+    let trkDone; const trkGate = new Promise(ok => { trkDone = ok; });           // the film waits its turn: Play first (the tracker), the film after
+    const vid = (async () => { await trkGate; const r = await fetch(ASSETS.song); if (!r.ok) throw new Error('missing ' + ASSETS.song + ' (HTTP ' + r.status + ')');
       const len = +r.headers.get('content-length') || 0, rd = r.body.getReader(), parts = []; let got = 0;
       for (;;){ const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; PRE.share.file = len ? got / len : 0.5; preProgress(); }
-      PIC.dance.src = URL.createObjectURL(new Blob(parts, { type: 'video/mp4' })); })();
+      PIC.dance.src = URL.createObjectURL(new Blob(parts, { type: 'video/mp4' }));
+      await new Promise(ok => { const v = PIC.dance; if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); v.load(); });
+      PRE.film = true; PRE.filmMs = Math.round(performance.now() - T0); log('film', { ready: true, ms: PRE.filmMs, bytes: got, src: ASSETS.song }); })();
+    vid.catch(e => { PRE.filmErr = String(e?.message || e); log('film', { error: PRE.filmErr }); });
     const json = (async () => { REF = await (await fetch(ASSETS.ref)).json(); })();
     const trk = pose.load((st, p) => { PRE.share.tracker = p; preProgress(); }, { warm: true });
-    await Promise.all([vid, json, trk]);
+    try { await Promise.all([json, trk]); } finally { trkDone(); }
     CARDS = cueSchedule(REF); NOVAF = novaFires(REF);
-    await new Promise(ok => { const v = PIC.dance; if (v.readyState >= 2) return ok(); v.addEventListener('loadeddata', ok, { once: true }); v.load(); });
+    firstIdle();
     PRE.ready = true; $('go').disabled = false; $('go').textContent = '▶ ' + L.start;
     log('preload', { cards: CARDS.map(c => c.move + '@' + c.at).join(' '), backend: pose.S.backend, warmMs: pose.S.warmMs ?? null, ms: Math.round(performance.now() - T0) });
   } catch (e){ refuse(['Could not load the game: ' + (e?.message || e)]); }
@@ -1822,6 +1845,7 @@ async function runDance(){
   G = { E: closeMode ? createArmEnergy() : createEnergy(), score: createScore({ closeMode, effortBy: 'seen' }), moves: createMoves(closeMode), counts: { swing: 0, low: 0, sky: 0, jump: 0 }, withNova: 0, lastBonus: {}, streak: 0,
     card: 0, cardShown: -1, lastSongT: null, wasPaused: false, fireUntil: 0, ended: false, moments: [], want: {} };
   game = G; ended = false;
+  if (!await filmReady()) return;
   const B = CHECK || PRE_BODY;                                                // 2026-12-13: the camera check's frames (the intro's only if the check never ran)
   const cal = G.score.setCalm(B.calm.length >= 3 ? B.calm : closeMode ? B.upper : []); G.moves.setBase(B.base, A());
   log('dance-start', { closeMode, calm: cal, full: G.score.S.full, reply: kin.turns });
@@ -1972,6 +1996,7 @@ const BREAK_ON = Q.get('break') !== '0', BREAK_S = Math.max(10, Math.min(120, +(
 const BREAK_FROM = 70;                     // [CLI-FILL] 70 s = inside the song body (SONG.meterFrom 22 .. meterTo 144): 60 s fits before the outro
 const BREAK = { on: false, moved: 0 };
 async function danceBreak(){
+  if (!await filmReady()) return;
   const v = PIC.dance; screen('10a-break'); BREAK.on = true; $('e7result').classList.remove('on');   // the stars card would cover the camera and the text box (pod run e0rbt51fqehvma) BREAK.moved = 0; document.body.classList.add('dancing'); kin.enable(false);
   const clk = document.createElement('div'); clk.id = 'brkClock'; clk.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9;font:800 34px/1 'Baloo 2',Nunito,system-ui;color:#ffc83d;text-shadow:0 0 18px #ff8a1f,0 3px 0 #3a1d7a;pointer-events:none";
   document.body.appendChild(clk);
