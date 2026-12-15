@@ -19,8 +19,9 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
      (the child's name, the game they picked): SHE understands the child and calls the tool; the page never judges words by a list. */
   const state = { connected: false, speaking: false, queue: 0, lastKid: '', lines: [], responding: false };
   const emit = (k, d) => { try { onEvent(k, d); } catch (_) {} };
-  const voiceNode = audioCtx ? audioCtx.createGain() : null;          // her voice, for the speakers AND any lips engine
-  if (voiceNode) voiceNode.connect(audioCtx.destination);
+  /* her voice plays through a plain <audio> element (the way Chrome plays a remote WebRTC track reliably); voiceNode is a TAP of the
+     same sound for any lips engine (analysis only, never the speakers - no double sound). Refael 2026-12-15: "voice not coming". */
+  const voiceNode = audioCtx ? audioCtx.createGain() : null;
 
   // ---- transport: real WebRTC, or a test double with the same surface (send(obj), onmessage(obj)) ----
   const T = transport || await webrtc();
@@ -29,8 +30,8 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     if (!r.ok) throw new Error('key server ' + r.status);
     const k = await r.json(); if (!k.client_secret) throw new Error('no one-time key');
     const pc = new RTCPeerConnection();
-    pc.ontrack = e => { const st = e.streams[0]; const el = new Audio(); el.srcObject = st; el.muted = true; el.play().catch(() => {});
-      if (audioCtx) audioCtx.createMediaStreamSource(st).connect(voiceNode); };
+    pc.ontrack = e => { const st = e.streams[0]; const el = new Audio(); el.srcObject = st; el.autoplay = true; el.play().catch(err => emit('error', { message: 'her voice could not play: ' + err.message }));
+      t.audioEl = el; if (audioCtx) { try { audioCtx.createMediaStreamSource(st).connect(voiceNode); } catch (_) {} } emit('her-track'); };
     const m = mic || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     m.getAudioTracks().forEach(t => pc.addTrack(t, m));
     const dc = pc.createDataChannel('oai-events'); const t = { send: o => dc.send(JSON.stringify(o)), onmessage: null, pc, mic: m };
