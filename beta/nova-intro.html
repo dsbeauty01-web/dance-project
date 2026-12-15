@@ -28,6 +28,8 @@
   img#still { display: none }
 </style></head><body>
 <div id="stage"><canvas id="nova"></canvas></div>
+<div id="kid" style="position:fixed;right:14px;bottom:14px;width:30vw;max-width:360px;aspect-ratio:4/3;border-radius:16px;overflow:hidden;box-shadow:0 6px 24px #0008;display:none;transform:scaleX(-1)">
+  <video id="kidv" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover"></video><canvas id="kido" style="position:absolute;inset:0;width:100%;height:100%"></canvas></div>
 <img id="still" src="../tools/pod/assets/nova_face_ref.png" alt="">
 <div id="modes" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;display:grid;gap:14px;background:#2a1a5ae6;padding:22px 26px;border-radius:22px;text-align:center">
   <div style="font:800 22px/1.2 inherit">Pick the test</div>
@@ -45,6 +47,7 @@
 import { voiceFirst } from '../shared/voice-first.js';
 import { lightMouth } from './lib/light-mouth.js';
 import { liveLog } from '../shared/live-log.js';
+import { startCamera } from '../shared/camera-checks.js';
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 let MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : null;
 if (!MODE) MODE = await new Promise(ok => document.getElementById('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) ok(m); }));
@@ -104,13 +107,24 @@ $('go').onclick = async () => {
   if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
+  let cam = null;
+  if (MODE !== 'voice'){ try { $('kid').style.display = 'block'; cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
+    catch (e) { $('kid').style.display = 'none'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (tap the bar instead)'); } }
   function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
-    if (st === 'BAR'){ $('bar').style.display = 'block'; const t = setTimeout(() => { if (S.step === 'BAR' && !S.bar) vf.fact('8 seconds passed, the child is not under the bar yet - one short cheer-on, no claim.'); }, 8000);
-      $('bar').onclick = () => { if (S.bar) return; S.bar = 'win'; clearTimeout(t); $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'bar caught the child');
-        vf.fact('The gold bar just caught the child - they went under it. Cheer that in two to five happy words with their name, then move on.'); setTimeout(() => setStep('GO'), 4500); }; }   // [CLI-FILL] cheer ~3 s
-    if (st === 'FRZ'){ $('bar').style.display = 'block'; $('bar').title = 'tap = the child held a statue 3 s (camera comes later)';
-      $('bar').onclick = () => { if (S.bar) return; S.bar = 'statue'; $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'statue held');
-        vf.fact('The child held a perfect statue for 3 seconds. Cheer that in two to five happy words with their name, then move on.'); setTimeout(() => setStep('GO'), 4500); }; }
+    if (st === 'BAR' || st === 'FRZ') (async () => {             // the REAL camera gives the fact; a tap on the bar stays as a backup
+      await new Promise(r => setTimeout(r, 3500));                 // her invitation first [CLI-FILL ~3 s]
+      const won = how => { if (S.bar) return; S.bar = st === 'BAR' ? 'win' : 'statue'; $('bar').style.display = 'none'; log('SCRIPT', 'fact', (st === 'BAR' ? 'bar caught the child' : 'statue held') + ' (' + how + ')');
+        vf.fact(st === 'BAR' ? 'The gold bar just caught the child - they went under it. Cheer that in two to five happy words with their name, then move on.'
+                             : 'The child held a perfect statue for 3 seconds. Cheer that in two to five happy words with their name, then move on.');
+        setTimeout(() => setStep('GO'), 4500); };
+      $('bar').style.display = cam ? 'none' : 'block'; $('bar').onclick = () => won('tap');
+      if (!cam){ log('SCRIPT', 'camera', 'no camera - the tap stands for the move'); return; }
+      const r = st === 'BAR' ? await cam.goLow({ onLower: () => vf.fact('8 seconds passed, the child is not under the bar yet - one short cheer-on ("Lower, lower!"), no claim.') })
+                             : await cam.statue({ holdMs: 3000 });
+      log('SCRIPT', st === 'BAR' ? 'bar-result' : 'statue-result', r);
+      if (r.res === 'win') won('camera');
+      else if (!S.bar){ S.bar = 'pass'; vf.fact('Time is up for the warm-up. Say "Let\'s dance!" happily - claim NOTHING about what they did.'); setTimeout(() => setStep('GO'), 3500); }
+    })();
     if (st === 'PICK'){ $('pick').style.display = 'flex'; $('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (!g || S.pick) return;
         log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '. Call game_pick with it.'); }; }
     if (st === 'GO') cap('🎮 ' + S.pick + ' starts here (the game pages plug in next)'); }
