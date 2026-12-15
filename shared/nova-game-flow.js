@@ -16,7 +16,9 @@
      voiceFirst({ ..., tools: flow.tools, onEvent: (k, d) => { flow.onEvent(k, d); ... } }) -> vf
      flow.attach(vf); await flow.run();      // resolves after the goodbye has played
      flow.button('pick', 'freeze')           // the backup buttons
-     flow.S                                  // the state (tests, the log) */
+     flow.S                                  // the state (tests, the log)
+   cam may be a PROMISE of the camera: the pose model loads for ~10 s and must never hold back the voice or the script (nova-intro lesson
+   2026-12-15); the game awaits it only when a camera check starts. A camera that failed = null = every check claims nothing. */
 
 export const STEP_ORDER = ['NAME', 'PICK', 'FREEZE', 'ENERGY', 'BREAK', 'BYE'];
 export const DEFAULTS = {
@@ -35,8 +37,9 @@ export const DEFAULTS = {
 export const CORE = `You are Nova, a warm magical big-sister dance friend for a child of 6-10. English only. Warm, playful, 1-2 short sentences,
 specific not generic. NEVER say: great job, amazing, awesome, perfect. NEVER greet twice: you say "Hi, I'm Nova" exactly once. Say the
 child's name as they said it. Only respond to clear audio; if unclear, ask again in a friendly way ("Say that again?"). Never read stage
-notes aloud. Vary your words, never sound like a script. TRUTH: you only claim what a stage note says the camera saw - never invent a move,
-a win or a result. Never a negative word about the child (no "oops", "wrong", "almost", "missed").`;
+notes aloud. Vary your words, never sound like a script. You can NOT see the child: never say what they look like or do ("I see you
+standing", "you stretched") unless a stage note tells you exactly that. TRUTH: you only claim what a stage note says the camera saw - never
+invent a move, a win or a result. Never a negative word about the child (no "oops", "wrong", "almost", "missed").`;
 
 export const STEPS = {
   NAME: `PHASE NAME. Goal: learn the child's name. Say hi once ("Hi! I'm Nova! What's your name?"), then listen. When they tell you their
@@ -60,6 +63,7 @@ export function createNovaGame({ log = () => {}, cam = null, music = null, ui = 
   const O = { ...DEFAULTS, ...opts };
   const U = { step() {}, pickButtons() {}, card() {}, clock() {}, ...ui };
   const music_ = music || { play() {}, pause() {}, stop() {} };
+  const camNow = async () => { try { return await cam; } catch (_) { return null; } };
   const S = { mode, step: null, steps: [], name: null, pick: null, pickHow: null, nudges: 0, facts: [], wins: [], results: [],
     lastKidAt: 0, stepAt: 0, startAt: 0, over: null, ended: false, byeThing: null };
   let vf = null, ac = null; const now = () => performance.now();
@@ -115,7 +119,8 @@ export function createNovaGame({ log = () => {}, cam = null, music = null, ui = 
       music_.play(); U.card('DANCE!'); log('SCRIPT', 'music', { round: i, play: true, ms: danceMs });
       await guard(sleep(danceMs));
       music_.pause(); U.card('FREEZE!'); log('SCRIPT', 'music', { round: i, play: false });   // the music stop IS the cue; holds are mute
-      const r = cam ? await guard(cam.statue({ holdMs: O.statueHoldMs, maxMs: O.statueMaxMs, signal: ac.signal })) : { res: 'pass', why: 'no camera' };
+      const c = await guard(camNow());
+      const r = c ? await guard(c.statue({ holdMs: O.statueHoldMs, maxMs: O.statueMaxMs, signal: ac.signal })) : { res: 'pass', why: 'no camera' };
       U.card(null); S.results.push({ game: 'freeze', round: i, res: r.res }); log('SCRIPT', 'statue-result', { round: i, ...r });
       if (r.res === 'win') {                                   // TRUTH GATE: only a camera win
         S.wins.push({ game: 'freeze', round: i }); fact(`Freeze ${i}: the camera saw the child hold a real statue for ${O.statueHoldMs / 1000} seconds.`);
@@ -133,7 +138,8 @@ export function createNovaGame({ log = () => {}, cam = null, music = null, ui = 
     for (let i = 1; i <= O.energyRounds; i++) {
       await guard(vf.ask(i === 1 ? 'Begin PHASE ENERGY: one short line - a gold bar is on your screen, go LOW, under it!' : 'One short line: here comes another gold bar - go low!'));
       U.card('GO LOW!'); music_.play();
-      const r = cam ? await guard(cam.goLow({ signal: ac.signal, onLower: () => { log('SCRIPT', 'bar', { round: i, lower: true });
+      const c = await guard(camNow());
+      const r = c ? await guard(c.goLow({ signal: ac.signal, onLower: () => { log('SCRIPT', 'bar', { round: i, lower: true });
           fact('8 seconds passed and the child is not under the bar yet; the bar slid up a little (easier). Claim nothing.');
           vf.ask('One short cheer-on, 2-4 words, like "Lower, lower!" - claim nothing.'); } })) : { res: 'pass', why: 'no camera' };
       U.card(null); music_.pause(); S.results.push({ game: 'energy', round: i, res: r.res }); log('SCRIPT', 'bar-result', { round: i, res: r.res });

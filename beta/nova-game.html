@@ -121,10 +121,10 @@ function fakeTransport(){
 $('go').onclick = async () => {
   $('go').style.display = 'none'; badge('⏳ Nova is coming'); P.screen = 'connecting';
   const ac = new AudioContext(); await ac.resume(); body.play().catch(() => {});
-  /* the camera first (script / lips): the game needs it; a failure = red [SCRIPT] banner, the flow claims nothing without it */
-  let cam = null;
-  if (MODE !== 'voice'){ try { $('kid').classList.remove('off'); cam = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); }
-    catch (e) { $('kid').classList.add('off'); fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (the game goes on and claims nothing)'); } }
+  /* the camera starts in the BACKGROUND (script / lips): its ~10 s pose-model load must never hold back her voice or the script. The game
+     awaits it only at its first camera check. A failure = red [SCRIPT] banner; the game goes on and every check claims nothing. */
+  const cam = MODE === 'voice' ? null : (async () => { try { $('kid').classList.remove('off'); const c = await startCamera({ video: $('kidv'), overlay: $('kido'), log }); P.cam = 'on'; return c; }
+    catch (e) { $('kid').classList.add('off'); P.cam = 'failed'; fail('SCRIPT', 'camera failed: ' + (e.message || e) + ' (the game goes on and claims nothing)'); return null; } })();
   const music = { play(){ song.play().catch(e => fail('SCRIPT', 'music could not play: ' + e.message)); }, pause(){ song.pause(); }, stop(){ song.pause(); song.currentTime = 0; } };
   const flow = MODE === 'voice' ? null : createNovaGame({ log, cam, music, mode: MODE, opts: FAST, ui: {
     step: st => { P.screen = st; if (st === 'ENDED') return byeScreen(); },
