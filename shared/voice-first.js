@@ -14,7 +14,10 @@
    events (onEvent(kind, detail)): 'connected', 'her-start', 'her-stop', 'her-text', 'kid-start', 'kid-stop', 'kid-text', 'error'
    ?vfmock=1 in tests: no network, a fake transport (test/voice_first_test.mjs). */
 
-export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [], lang = 'en' } = {}) {
+export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [], lang = 'en', key = null, bargeIn = false } = {}) {
+  /* key: an already-fetched one-time key (promise) - the page fetches it while the child is still on the first screen (2 s faster start).
+     bargeIn: false (default) = a sound never cuts her mid-sentence (Refael test 2026-12-15: noise cut her at 51.4 s and 62.8 s); she says
+     her short line to the end, then answers. true = the old behaviour (any sound stops her). */
   /* tools: [{ name, description, parameters, handler(args) -> string }] - the ONE-BOSS way for the page to learn things from the talk
      (the child's name, the game they picked): SHE understands the child and calls the tool; the page never judges words by a list. */
   const state = { connected: false, speaking: false, queue: 0, lastKid: '', lines: [], responding: false };
@@ -26,11 +29,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   // ---- transport: real WebRTC, or a test double with the same surface (send(obj), onmessage(obj)) ----
   const T = transport || await webrtc();
   async function webrtc() {
-    let tk = performance.now(); emit('api', { call: 'POST key server', url: keyUrl });
-    const r = await fetch(keyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene, voice }) });
-    emit('api', { call: 'key server answered', status: r.status, ms: Math.round(performance.now() - tk) });
-    if (!r.ok) throw new Error('key server ' + r.status);
-    const k = await r.json(); if (!k.client_secret) throw new Error('no one-time key');
+    let tk = performance.now(); let k;
+    if (key) { k = await key; emit('api', { call: 'one-time key (fetched early)', ms: Math.round(performance.now() - tk) }); }
+    else { emit('api', { call: 'POST key server', url: keyUrl });
+      const r = await fetch(keyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene, voice }) });
+      emit('api', { call: 'key server answered', status: r.status, ms: Math.round(performance.now() - tk) });
+      if (!r.ok) throw new Error('key server ' + r.status);
+      k = await r.json(); }
+    if (!k || !k.client_secret) throw new Error('no one-time key');
     const pc = new RTCPeerConnection();
     pc.ontrack = e => { const st = e.streams[0];
       /* sound flicker on good wifi (Refael 2026-12-15, no interruptions in the log): a 150 ms cushion before her sound plays, so a late
@@ -54,15 +60,22 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     return t;
   }
 
+  /* real words: at least one word of 2+ letters, and not a known noise phrase of the speech model */
+  const NOISE = /^(you|thank you\.?|thanks for watching!?|bye\.?|uh+|um+|hmm+|mm+|ah+|oh)$/i;
+  const realWords = t => /[A-Za-z\u0590-\u05FF]{2,}/.test(t) && !NOISE.test(t.replace(/[.!?,]+$/g, '').trim());
   // ---- ONE MOUTH: the queue ----
-  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false;
+  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false; let replyDue = false;
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
     /* her answer after a tool call goes through the SAME mouth (found by test/nova_game_test.mjs 2026-12-15: it went out on top of her
        line, and beside a queued line before response.created arrived). It goes first: it is her answer to the child. */
     if (followUp && toolsOpen > 0) return;                                        // her follow-up waits for the tool answer
-    if (followUp) { followUp = false; state.responding = true; T.send({ type: 'response.create' }); return; }
+    if (followUp) { followUp = false; replyDue = false; state.responding = true; T.send({ type: 'response.create' }); return; }
+    /* ONE TRIGGER (skill voice-first-avatar): the service never answers by itself (create_response false). The page answers the child
+       ONLY when real words arrived - empty noise gets no reply (Refael test 2026-12-15: 52.5 s and 64.0 s, noise made her repeat and
+       go off script; 49.6 s, her auto answer and a page push collided). Her answer to the child goes before any queued line. */
+    if (replyDue) { replyDue = false; state.responding = true; T.send({ type: 'response.create' }); return; }
     if (!Q.length) return;
     if (performance.now() - silentSince < QUIET_MS) { setTimeout(pump, QUIET_MS); return; }
     cur = Q.shift(); state.queue = Q.length;
@@ -97,9 +110,13 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
-      case 'input_audio_buffer.speech_started': state.kidTalking = true; heardKid = true; emit('kid-start'); break;
+      case 'input_audio_buffer.speech_started': state.kidTalking = true; emit('kid-start'); break;
       case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; emit('kid-stop'); setTimeout(pump, 0); break;
-      case 'conversation.item.input_audio_transcription.completed': state.kidTextDue = false; state.lastKid = m.transcript || ''; emit('kid-text', state.lastKid); break;
+      case 'conversation.item.input_audio_transcription.completed': { state.kidTextDue = false; const said = String(m.transcript || '').trim();
+        if (realWords(said)) { state.lastKid = said; heardKid = true; replyDue = true; emit('kid-text', said); }
+        else emit('noise', said);                                                     // no words = no answer
+        setTimeout(pump, 0); break; }
+      case 'conversation.item.input_audio_transcription.failed': state.kidTextDue = false; emit('noise', '(transcription failed)'); break;
       case 'response.function_call_arguments.done': {
         /* Refael test 2026-12-15: the tool call arrives BEFORE the child's words are written out (22.8 s: name Rafi, then "you: My name
            is Rafi"). A page check on what the child really said needs those words: wait for them (max 1.5 s), and hold her follow-up
@@ -119,7 +136,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   T.send({ type: 'session.update', session: { type: 'realtime', audio: { input: {
     transcription: { model: 'gpt-4o-mini-transcribe', language: lang },          // Refael 2026-12-15: room noise came back as Chinese / Italian
     noise_reduction: { type: 'near_field' },                                        // a laptop / phone mic close to the child
-    turn_detection: { type: 'semantic_vad', eagerness: 'high' } } } } });         // "slow": answer as soon as the child is clearly done
+    turn_detection: { type: 'semantic_vad', eagerness: 'high', create_response: false, interrupt_response: !!bargeIn } } } } });   // OpenAI realtime guide: "Keep VAD, but disable automatic responses"
   const toolSpec = t => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } });
   if (tools.length) T.send({ type: 'session.update', session: { type: 'realtime', tools: tools.map(toolSpec), tool_choice: 'auto' } });
 
@@ -136,6 +153,11 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     /* opener(instruction): her FIRST line only. ONE TRIGGER rule (Refael test 2026-12-15, 20.0 s): if she already spoke or is answering
        the child, it is dropped - the page never pushes a second reply on top of hers. */
     opener(instruction) { return enqueue(instruction, false, true); },
+    /* whenQuiet(): resolves when she is silent, not answering, nothing queued and the child is not talking (the page waits for this
+       instead of guessing a time) */
+    whenQuiet(minMs = 300) { return new Promise(ok => { let since = null; const tk = setInterval(() => {
+      const q = !state.speaking && !state.responding && !state.kidTalking && !cur && !Q.length && !replyDue && !followUp && !toolsOpen;
+      if (!q) since = null; else if (since == null) since = performance.now(); else if (performance.now() - since >= minMs) { clearInterval(tk); ok(); } }, 50); }); },
     close() { try { T.pc && T.pc.close(); T.mic && T.mic.getTracks().forEach(t => t.stop()); } catch (_) {} },
   };
 }

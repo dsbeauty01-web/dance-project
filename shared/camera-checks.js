@@ -4,7 +4,7 @@
      const r = await cam.goLow({ onLower })   -> { res: 'win' | 'pass', state }   (the bar: standing nose + 0.25 torso; a real dip)
      const r = await cam.statue({ holdMs })   -> { res: 'win' | 'pass', still }   (all upper-body joints still for holdMs)
    Nothing seen = 'pass' (claims nothing: truth gate). signal (AbortSignal, optional) ends a check early = 'stopped' (the 5-min cap). */
-import { startPose } from './pose-engine.js';
+import { startPose, PoseEngine } from './pose-engine.js';
 import { standingBar, closeBar, createLowBeat } from '../beta/lib/low-beat.js';
 
 /* MoveNet gives PIXELS, MediaPipe gives 0..1; low-beat needs 0..1. Mixed units = instant false 'win' (Refael test 2026-12-15: bar armed
@@ -13,13 +13,15 @@ const conv = (f, W = 640, H = 480) => { const o = {}; for (const k in f) { const
   const px = p.x > 1.5 || p.y > 1.5; o[k] = [px ? p.x / W : p.x, px ? p.y / H : p.y, p.vis ?? 0]; } } return o; };
 const UPPER = ['nose', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist'];
 
-export async function startCamera({ video, overlay, log = () => {} }) {
-  const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
-  video.srcObject = stream; video.muted = true; video.playsInline = true; await video.play();
+export async function startCamera({ video, overlay, log = () => {}, fake = false }) {
+  /* fake (QA only, page flag ?camfake=1): no camera, no model; the test pushes body frames with cam.feed(frame) */
+  if (!fake) { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 }, audio: false });
+    video.srcObject = stream; video.muted = true; video.playsInline = true; await video.play(); }
   const A = (video.videoHeight || 480) / (video.videoWidth || 640);
   const ctx = overlay.getContext('2d'); overlay.width = video.videoWidth || 640; overlay.height = video.videoHeight || 480;
   let last = null, frames = 0; const subs = new Set();
-  await startPose(video, f => { last = conv(f, video.videoWidth || 640, video.videoHeight || 480); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); });
+  const onFrame = f => { last = conv(f, video.videoWidth || 640, video.videoHeight || 480); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); };
+  if (!fake) await startPose(video, onFrame);
   log('SCRIPT', 'camera', { on: true, w: video.videoWidth, h: video.videoHeight });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const collect = async ms => { const out = []; const fn = f => out.push(f); subs.add(fn); await sleep(ms); subs.delete(fn); return out; };
@@ -27,8 +29,26 @@ export async function startCamera({ video, overlay, log = () => {} }) {
   function drawBar(y, glow) { clear(); const Y = y * overlay.height; ctx.save(); ctx.shadowColor = '#ffb400'; ctx.shadowBlur = 18 + 30 * glow;
     ctx.fillStyle = `rgba(255,${200 - 60 * glow},40,0.95)`; ctx.fillRect(overlay.width * 0.12, Y - 7, overlay.width * 0.76, 14); ctx.restore(); }
 
+  /* mean motion of the upper body between two frames (0..1 picture units); null when fewer than 3 joints are clearly seen */
+  const motion = (a, b) => { let n = 0, d = 0; for (const k of UPPER) { const p = a[k], q = b && b[k]; if (p && q && p[2] > 0.3 && q[2] > 0.3) { d += Math.hypot(p[0] - q[0], p[1] - q[1]); n++; } } return n >= 3 ? d / n : null; };
   return {
     get frames() { return frames; },
+    feed(f) { onFrame(f); },                                   // QA: push one body frame (fake mode)
+    /* pause / resume / stop (2026-12-15): the model runs only during a check, so it never blocks her voice */
+    pause() { if (!fake) PoseEngine.pause(); clear(); }, resume() { if (!fake) PoseEngine.resume(); },
+    stop() { if (!fake) PoseEngine.stop(); clear(); try { video.srcObject && video.srcObject.getTracks().forEach(t => t.stop()); } catch (_) {} },
+    /* warm(): the first frames compile the model (the 25 s freeze of Refael's test) - run them BEFORE Play */
+    async warm(minFrames = 3, maxMs = 30000) { const t0 = performance.now(); while (frames < minFrames && performance.now() - t0 < maxMs) await sleep(100); return frames >= minFrames; },
+    /* moving({ minMs, maxMs, move }): did the child really MOVE (dance / wiggle) for minMs within maxMs? A child sitting still = 'pass'.
+       [CLI-FILL] move 0.02 = 2 % of the picture per frame, mean over shoulders/elbows/wrists/nose (QUESTION: tune on a kid test) */
+    /* TOTAL moving time, not non-stop: a dancing child stops for an instant at every turn (QA 2026-12-15: a sine dance never reached
+       1 s non-stop). Frame gaps are capped at 250 ms so one long gap can't count as movement. */
+    async moving({ minMs = 1000, maxMs = 8000, move = 0.02 } = {}) { const t0 = performance.now(); let prev = null, pt = null, total = 0;
+      return await new Promise(done => { const fn = (f, t) => { const m = motion(f, prev); prev = f; const dt = pt == null ? 0 : Math.min(250, t - pt); pt = t;
+          if (m != null && m >= move) { total += dt; if (total >= minMs) { subs.delete(fn); done({ res: 'win', movedMs: Math.round(total) }); return; } }
+          if (t - t0 > maxMs) { subs.delete(fn); done({ res: 'pass', movedMs: Math.round(total) }); } };
+        subs.add(fn);
+        setTimeout(() => { if (subs.has(fn)) { subs.delete(fn); done({ res: 'pass', movedMs: Math.round(total), why: 'no frames' }); } }, maxMs + 500); }); },
     async goLow({ onLower = () => {}, onWin = () => {}, signal = null } = {}) {
       const stand = await collect(1500);
       if (signal && signal.aborted) return { res: 'stopped', state: null };
