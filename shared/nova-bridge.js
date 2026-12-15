@@ -140,7 +140,8 @@ const state = { room: false, ws: false, face: false, voice: false, wide: false }
 export function bridgeState() { return { ...state }; }
 
 // ── public API ──────────────────────────────────────────────────────────────
-export async function attachNova({ onVideo, onFace, onWide, onIntro, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false, fastMic: fm = false } = {}) {
+export async function attachNova({ onVideo, onFace, onWide, onIntro, intro = '', echoGuard: eg = false, micStream = null, micMeter: mm = false, fastMic: fm = false, faceVideo = true } = {}) {
+  state.faceVideoWanted = faceVideo;
   echoGuard = !!eg; micMeter = !!mm; fastMic = !!fm;
   await joinLiveKit(onVideo, onFace, onWide, onIntro);
   connectWS(intro);
@@ -310,6 +311,10 @@ async function joinLiveKit(onVideo, onFace, onWide, onIntro) {
         // published only while a page that asked for the intro face is on). Only a page that passes onIntro takes it; for
         // every other page it is not a face at all (it must never replace the game's tile stream).
         if (track.kind === 'video' && pub && pub.trackName === 'nova-intro-video') { if (onIntro) { state.intro = true; onIntro(new MediaStream([track.mediaStreamTrack])); } return; }
+        /* 2026-12-15 FAR PLAYER: a page that never shows her small SoulX face tile (energy7 square, no intro face) does not take its
+           video at all - it was a second 3 Mbit stream on the child's wifi beside her body (pod dq6h0tyudndjzv: weak link, her
+           body fell to 3-6 pictures a second). Her VOICE (the audio of the same participant) is still taken below. */
+        if (track.kind === 'video' && onFace && state.faceVideoWanted === false) { state.face = true; state.faceVideoOff = true; try { pub.setSubscribed(false); } catch (_) {} return; }
         if (track.kind === 'video' && onFace) { state.face = true; onFace(new MediaStream([track.mediaStreamTrack])); }
         if (track.kind === 'audio' && onFace) { state.voice = true; routeHerAudio(track); }
         return;
@@ -322,7 +327,7 @@ async function joinLiveKit(onVideo, onFace, onWide, onIntro) {
       if (p.identity === FACE_ID && track.kind === 'video') {
         if (pub && pub.trackName === 'nova-wide-video') { state.wide = false; if (onWide) onWide(null); }
         else if (pub && pub.trackName === 'nova-intro-video') { state.intro = false; if (onIntro) onIntro(null); }
-        else { state.face = false; if (onFace) onFace(null); }
+        else if (!state.faceVideoOff) { state.face = false; if (onFace) onFace(null); }   // our own unsubscribe (FAR PLAYER) is not a lost face
       }
     });
     let rc = 2000;
