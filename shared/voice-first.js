@@ -55,7 +55,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   }
 
   // ---- ONE MOUTH: the queue ----
-  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0;
+  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false;
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
@@ -65,15 +65,17 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     if (followUp) { followUp = false; state.responding = true; T.send({ type: 'response.create' }); return; }
     if (!Q.length) return;
     if (performance.now() - silentSince < QUIET_MS) { setTimeout(pump, QUIET_MS); return; }
-    cur = Q.shift(); state.queue = Q.length; state.responding = true;
+    cur = Q.shift(); state.queue = Q.length;
+    if (cur.first && (state.lines.length || heardKid)) { const c = cur; cur = null; emit('api', { call: 'opener dropped - she already answered' }); c.done(); setTimeout(pump, 0); return; }
+    state.responding = true;
     const instructions = cur.exact
       ? 'Say exactly these words, nothing before or after, in your warm voice: "' + cur.text.replace(/"/g, "'") + '"'
       : cur.text;
     T.send({ type: 'response.create', response: { instructions } });
     cur.sentAt = performance.now();
   }
-  function enqueue(text, exact) {
-    return new Promise(done => { Q.push({ text, exact, done }); state.queue = Q.length; pump(); });
+  function enqueue(text, exact, first = false) {
+    return new Promise(done => { Q.push({ text, exact, first, done }); state.queue = Q.length; pump(); });
   }
 
   // ---- events from the voice service ----
@@ -95,7 +97,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
-      case 'input_audio_buffer.speech_started': state.kidTalking = true; emit('kid-start'); break;
+      case 'input_audio_buffer.speech_started': state.kidTalking = true; heardKid = true; emit('kid-start'); break;
       case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; emit('kid-stop'); setTimeout(pump, 0); break;
       case 'conversation.item.input_audio_transcription.completed': state.kidTextDue = false; state.lastKid = m.transcript || ''; emit('kid-text', state.lastKid); break;
       case 'response.function_call_arguments.done': {
@@ -118,14 +120,22 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     transcription: { model: 'gpt-4o-mini-transcribe', language: lang },          // Refael 2026-12-15: room noise came back as Chinese / Italian
     noise_reduction: { type: 'near_field' },                                        // a laptop / phone mic close to the child
     turn_detection: { type: 'semantic_vad', eagerness: 'high' } } } } });         // "slow": answer as soon as the child is clearly done
-  if (tools.length) T.send({ type: 'session.update', session: { type: 'realtime', tools: tools.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } })), tool_choice: 'auto' } });
+  const toolSpec = t => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } });
+  if (tools.length) T.send({ type: 'session.update', session: { type: 'realtime', tools: tools.map(toolSpec), tool_choice: 'auto' } });
 
   return {
     state, voiceNode,
-    setStep(instructions) { T.send({ type: 'session.update', session: { type: 'realtime', instructions } }); },
+    /* setStep(instructions, toolNames): the step's instructions AND only the step's tools (OpenAI realtime prompting guide: "only
+       the active phase's tools are exposed"; Pipecat Flows: functions per node). toolNames undefined = keep the tools as they are. */
+    setStep(instructions, toolNames) { const session = { type: 'realtime', instructions };
+      if (Array.isArray(toolNames)) { session.tools = tools.filter(t => toolNames.includes(t.name)).map(toolSpec); session.tool_choice = session.tools.length ? 'auto' : 'none'; }
+      T.send({ type: 'session.update', session }); },
     fact(text) { T.send({ type: 'conversation.item.create', item: { type: 'message', role: 'system', content: [{ type: 'input_text', text: '[stage note] ' + text }] } }); },
     say(text) { return enqueue(text, true); },
     ask(instruction) { return enqueue(instruction, false); },
+    /* opener(instruction): her FIRST line only. ONE TRIGGER rule (Refael test 2026-12-15, 20.0 s): if she already spoke or is answering
+       the child, it is dropped - the page never pushes a second reply on top of hers. */
+    opener(instruction) { return enqueue(instruction, false, true); },
     close() { try { T.pc && T.pc.close(); T.mic && T.mic.getTracks().forEach(t => t.stop()); } catch (_) {} },
   };
 }
