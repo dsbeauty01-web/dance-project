@@ -14,7 +14,7 @@
    events (onEvent(kind, detail)): 'connected', 'her-start', 'her-stop', 'her-text', 'kid-start', 'kid-stop', 'kid-text', 'error'
    ?vfmock=1 in tests: no network, a fake transport (test/voice_first_test.mjs). */
 
-export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [] } = {}) {
+export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [], lang = 'en' } = {}) {
   /* tools: [{ name, description, parameters, handler(args) -> string }] - the ONE-BOSS way for the page to learn things from the talk
      (the child's name, the game they picked): SHE understands the child and calls the tool; the page never judges words by a list. */
   const state = { connected: false, speaking: false, queue: 0, lastKid: '', lines: [], responding: false };
@@ -26,7 +26,9 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   // ---- transport: real WebRTC, or a test double with the same surface (send(obj), onmessage(obj)) ----
   const T = transport || await webrtc();
   async function webrtc() {
+    let tk = performance.now(); emit('api', { call: 'POST key server', url: keyUrl });
     const r = await fetch(keyUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene, voice }) });
+    emit('api', { call: 'key server answered', status: r.status, ms: Math.round(performance.now() - tk) });
     if (!r.ok) throw new Error('key server ' + r.status);
     const k = await r.json(); if (!k.client_secret) throw new Error('no one-time key');
     const pc = new RTCPeerConnection();
@@ -37,17 +39,20 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     const dc = pc.createDataChannel('oai-events'); const t = { send: o => dc.send(JSON.stringify(o)), onmessage: null, pc, mic: m };
     dc.onmessage = ev => { let o; try { o = JSON.parse(ev.data); } catch (_) { return; } t.onmessage && t.onmessage(o); };
     let opened;  // armed after the answer is set (a cold key server or a slow SDP exchange must not eat the budget)
-    const offer = await pc.createOffer(); await pc.setLocalDescription(offer);
+    pc.oniceconnectionstatechange = () => emit('api', { call: 'ice', state: pc.iceConnectionState });
+    pc.onconnectionstatechange = () => emit('api', { call: 'connection', state: pc.connectionState });
+    const offer = await pc.createOffer(); await pc.setLocalDescription(offer); tk = performance.now(); emit('api', { call: 'POST OpenAI call (SDP)', model: k.model });
     const a = await fetch('https://api.openai.com/v1/realtime/calls?model=' + encodeURIComponent(k.model), { method: 'POST', body: offer.sdp,
       headers: { Authorization: 'Bearer ' + k.client_secret, 'Content-Type': 'application/sdp' } });
     if (!a.ok) throw new Error('voice connect ' + a.status);
     const t0 = performance.now(); opened = new Promise((ok, no) => { if (dc.readyState === 'open') return ok(); dc.onopen = ok; setTimeout(() => no(new Error('voice channel did not open in 15 s (state ' + dc.readyState + ', ice ' + pc.iceConnectionState + ')')), 15000); });
-    await pc.setRemoteDescription({ type: 'answer', sdp: await a.text() }); await opened; t.openMs = Math.round(performance.now() - t0);
+    emit('api', { call: 'OpenAI call answered', status: a.status, ms: Math.round(performance.now() - tk) });
+    await pc.setRemoteDescription({ type: 'answer', sdp: await a.text() }); await opened; emit('api', { call: 'voice channel open', ms: Math.round(performance.now() - t0) }); t.openMs = Math.round(performance.now() - t0);
     return t;
   }
 
   // ---- ONE MOUTH: the queue ----
-  const Q = []; let cur = null; let silentSince = performance.now();
+  const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false;
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || !Q.length || state.speaking || state.responding || state.kidTalking) return;
@@ -64,7 +69,10 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   }
 
   // ---- events from the voice service ----
+  const sendRaw = T.send.bind(T); let deltas = 0;
+  T.send = o => { emit('out', o.type + (o.response && o.response.instructions ? ' | ' + o.response.instructions.slice(0, 140) : '') + (o.session && o.session.instructions ? ' | instructions ' + o.session.instructions.length + ' chars' : '') + (o.item && o.item.content ? ' | ' + JSON.stringify(o.item.content).slice(0, 140) : '')); sendRaw(o); };
   T.onmessage = m => {
+    if (/delta$/.test(m.type)) { deltas++; } else { emit('in', m.type + (m.type === 'response.done' && m.response ? ' | ' + m.response.status + (m.response.usage ? ' tokens ' + m.response.usage.total_tokens : '') : '') + (deltas ? ' (+' + deltas + ' deltas)' : '')); deltas = 0; }
     switch (m.type) {
       case 'session.created': case 'session.updated': if (!state.connected) { state.connected = true; emit('connected'); } break;
       case 'response.created': state.responding = true; break;
@@ -73,6 +81,9 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         state.speaking = false; silentSince = performance.now(); emit('her-stop');
         if (cur) { const c = cur; cur = null; c.done(); } setTimeout(pump, 0); break;
       case 'response.done': state.responding = false;
+        if (toolPending) { toolPending = false;                                     // the tool answer needs her voice only if she said nothing yet
+          const spoke = (m.response && m.response.output || []).some(o => o.type === 'message');
+          if (!spoke) T.send({ type: 'response.create' }); }
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
@@ -84,10 +95,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         try { out = String((tool && tool.handler ? tool.handler(JSON.parse(m.arguments || '{}')) : 'ok') ?? 'ok'); } catch (e) { out = 'error: ' + e.message; }
         T.send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: m.call_id, output: out } });
         emit('tool', { name: m.name, args: m.arguments, out });
-        enqueue('Continue naturally from what you just learned, in one short line.', false); break; }
+        toolPending = true; break; }
       case 'error': emit('error', m.error); break;
     }
   };
+  T.send({ type: 'session.update', session: { type: 'realtime', audio: { input: {
+    transcription: { model: 'gpt-4o-mini-transcribe', language: lang },          // Refael 2026-12-15: room noise came back as Chinese / Italian
+    noise_reduction: { type: 'near_field' },                                        // a laptop / phone mic close to the child
+    turn_detection: { type: 'semantic_vad', eagerness: 'high' } } } } });         // "slow": answer as soon as the child is clearly done
   if (tools.length) T.send({ type: 'session.update', session: { type: 'realtime', tools: tools.map(t => ({ type: 'function', name: t.name, description: t.description, parameters: t.parameters || { type: 'object', properties: {} } })), tool_choice: 'auto' } });
 
   return {
