@@ -296,10 +296,14 @@ async function joinLiveKit(onVideo, onFace, onWide, onIntro) {
         try {
           const _q = new URLSearchParams(location.search), _f = window.__F4_FLAGS || {};
           if ((_f.live2 || _q.get('pd') === 'on') && _q.get('pd') !== 'off') {
-            if (track.setPlayoutDelay) track.setPlayoutDelay(0);
+            /* 2026-12-15 Refael's play on cafe wifi (25 packets lost, jitter buffer pushed to 294 ms): ZERO delay made her words flicker -
+               the first word of "Hi, I'm Nova", "DDance", whole sentences. A small cushion (default 0.12 s, ?pdms=<ms>, 0 = the old
+               zero) holds the sound steady; audio and video get the same value so the lips stay in sync. */
+            const _pd = Math.max(0, +(_q.get('pdms') ?? 120)) / 1000;
+            if (track.setPlayoutDelay) track.setPlayoutDelay(_pd);
             const rcv = track.receiver;
-            if (rcv && 'playoutDelayHint' in rcv) rcv.playoutDelayHint = 0;
-            if (rcv && 'jitterBufferTarget' in rcv) rcv.jitterBufferTarget = 0;
+            if (rcv && 'playoutDelayHint' in rcv) rcv.playoutDelayHint = _pd;
+            if (rcv && 'jitterBufferTarget' in rcv) rcv.jitterBufferTarget = _pd * 1000;
             state.pd0 = (state.pd0 || 0) + 1;
           }
         } catch (_) {}

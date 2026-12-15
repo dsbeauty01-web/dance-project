@@ -1151,7 +1151,14 @@ async function leadIntro(tAsk){
         log('lead-kid', JSON.stringify({ step: 'NAME', text: kid.text, name, turns: leadS.turns, voiceS: +leadS.stopS.toFixed(1) }));
         if (LEAD_REFUSE_RE.test(kid.text)){ to = 'REFUSE'; break; }
         if (mono()){ leadS.name = name; leadBackup('over-talk in NAME (' + leadS.stopS.toFixed(1) + ' s of talk): steered to the light'); ledInvite('steer', true); break; }
-        if (name){ leadS.name = name; tV = now; leadAnswer(); to = 'CHAT'; break; }      // her own answer: the name back + ONE light question
+        if (name){ leadS.name = name; tV = now;
+          /* 2026-12-15 Refael's play: 4 s from his "Hi, I'm Rafi" to her answer - her own answer began "Hi Rafi!", the no-second-hi guard
+             killed it and a new line was made (two makes). Now the page says the name line itself, word for word: one make, no kill.
+             ?namegen=1 = the old way (her own words). */
+          if (Q.get('namegen') === '1') leadAnswer();
+          else { const NL = [`Ooh, ${name}! Cool name! Do you like to dance?`, `${name}! Yesss! Do you like to dance?`, `Ooh, ${name}! Love it! Do you like to dance?`];
+            leadLine('name', NL[Math.floor(Math.random() * NL.length)], { step: 'CHAT' }); }
+          to = 'CHAT'; break; }
         if (leadS.turns > LEAD_T.turnsMax){ leadBackup('over-talk in NAME (' + leadS.turns + ' turns, no name): steered to the light'); ledInvite('steer', true); break; }
         leadAnswer(); pendHer = tV = now;                                         // her own short answer; it ends by asking the name again
         quietFrom = now + LEAD_T.answerGraceMs; continue; }
@@ -1726,6 +1733,14 @@ const PICK_ON = Q.get('pick') !== '0', PICK_WAIT_MS = 6000;   // [CLI-FILL] 6 s 
 /* 2026-12-15 Refael's play: he said "Freeze" and the realtime ear wrote "Breathe" (-0.02, sure of the wrong word): the sound-alikes count */
 const PICK_FREEZE_RE = /\b(freeze|frozen|freezy|freezing|frees|freese|frieze|fries|breeze|breathe|breathes|free|statue|stop)\b/i, PICK_ENERGY_RE = /\b(energy|energetic|fast|big|dance|dancing)\b/i;
 async function gamePick(){
+  /* 2026-12-15 Refael's play: the cheer after the bar ("you went sooo low") and this question were made 1 s apart and played ON TOP of
+     each other ("two voices"). The question waits until she is quiet (500 ms of silence, max 9 s). */
+  { const tq = performance.now(), ck = E7.cheer && E7.cheer.key; let quietFrom = 0;
+    while (performance.now() - tq < 9000){                       // her cheer played out (its own clock), then 400 ms of quiet
+      const played = !ck || leadPlayedAt.has(ck);
+      if (herV.on || !played) quietFrom = 0; else if (!quietFrom) quietFrom = performance.now();
+      if (quietFrom && performance.now() - quietFrom > 400) break; await sleep(60); }
+    log('pick', 'question after her silence, waited ' + Math.round(performance.now() - tq) + ' ms'); }
   screen('5-pick'); leadStep('PICK');
   const t0 = performance.now(), key = leadMake('pick', { step: 'PICK' });
   let pick = null, how = '', said = '', reask = 0, outAt = 0;
