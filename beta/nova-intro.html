@@ -52,14 +52,14 @@ const startCamera = async (o) => (await import('../shared/camera-checks.js')).st
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 let MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : null;
 if (!MODE) MODE = await new Promise(ok => document.getElementById('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) ok(m); }));
-document.getElementById('modes').remove(); history.replaceState(null, '', location.pathname + '?mode=' + MODE);
+document.getElementById('modes').remove(); history.replaceState(null, '', location.pathname + '?mode=' + MODE + (Q.get('brain') ? '&brain=' + Q.get('brain') : ''));
 const API = Q.get('api') || 'https://novapython.onrender.com';
 const LOG = window.novaLog = []; const T0 = performance.now();
 const LL = liveLog({ api: API, page: 'nova-intro-' + MODE });
 const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail ?? ''); LL.add(layer, kind, detail); };
 const fail = (layer, msg) => { $('err').textContent = '⚠ [' + layer + '] ' + msg; $('err').style.display = 'block'; log(layer, 'refused', msg); };
 const badge = t => { $('badge').textContent = t; }; const cap = t => { $('cap').style.display = t ? 'block' : 'none'; $('cap').textContent = t || ''; };
-$('mode').textContent = 'mode: ' + MODE;
+$('mode').textContent = 'mode: ' + MODE + (Q.get('brain') === '2' ? ' · brain 2' : '');
 const S = window.novaState = { mode: MODE, step: 'NAME', name: null, bar: null, pick: null, heard: '' };
 
 /* ---------- SCRIPT: the intro as prompt states (goal / how to answer / exit when). OpenAI realtime guide shape. ---------- */
@@ -88,6 +88,29 @@ const STEP_TOOLS = { NAME: ['child_name'], PICK: ['child_name', 'game_pick'] }; 
 /* a game event she must react to: one queued line (waits for silence), with her full persona + step kept */
 const note = t => window.vf ? window.vf.ask(stepText(window.novaState.step) + '\n\nRIGHT NOW (stage note, never read aloud): ' + t) : Promise.resolve();
 const BANNED = /\b(great|amazing|awesome|perfect)\b/i;   // CORE ban list, checked on every line she says (point 9)
+/* sound-alike name match (both versions): kids' speech is often written down a little wrong ("Raffi" for "Rafi") - a real name must not
+   be blocked. Same word, or 1 letter off for names of 4+ letters, or same first 3 letters and length within 1. */
+const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; };
+const heardName = (nm, heard) => { const n = nm.toLowerCase().replace(/[^a-z֐-׿]/g, ''); if (!n) return false;
+  return heard.toLowerCase().split(/[^a-z֐-׿]+/).some(w => w && (w === n || (n.length >= 4 && lev(w, n) <= 1) || (n.length >= 3 && w.slice(0, 3) === n.slice(0, 3) && Math.abs(w.length - n.length) <= 1))); };
+/* ---------- BRAIN 2 (test version, ?brain=2): the Ello pattern (ello.com "Teaching a child in 1000 ms") - a quick first reaction about
+   1 in 2 turns, instant pick echo from pre-made lines, and a silent planner that checks each turn against the step goal. ---------- */
+const BRAIN2 = Q.get('brain') === '2';
+const CLIP = n => '../media/voice-clips/' + n + '.mp3';
+const REACT = ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r10'];     // CANNED-SOUND LAW: >= 8 variants, rotated
+const ECHO = { freeze: ['pf1', 'pf2', 'pf3'], energy: ['pe1', 'pe2', 'pe3'] };
+if (BRAIN2) [...REACT, ...ECHO.freeze, ...ECHO.energy].forEach(n => { const a = new Audio(CLIP(n)); a.preload = 'auto'; });   // warm the cache
+let clipEl = null, lastClip = '', lastReactAt = -1e9;
+const playClip = (list, why) => new Promise(ok => { const pick = list.filter(n => n !== lastClip); const n = pick[Math.floor(Math.random() * pick.length)]; lastClip = n;
+  const a = new Audio(CLIP(n)); a.preservesPitch = false; a.playbackRate = 0.97 + Math.random() * 0.06;   // +-3 % jitter (CANNED-SOUND LAW)
+  clipEl = a; a.onended = a.onerror = a.onpause = () => { if (clipEl === a) clipEl = null; ok(n); }; a.play().catch(() => ok(null)); log('SCRIPT', why, n); });
+const clipDone = () => new Promise(ok => { const tk = setInterval(() => { if (!clipEl) { clearInterval(tk); ok(); } }, 30); });
+/* smart quick reaction: about 1 in 2, never on a question (a question gets a direct answer), never on 1-2 word answers, never twice
+   within 12 s, never in the last step. */
+function quickReact(said){ if (!BRAIN2 || S.step === 'GO') return; const w = said.trim().split(/\s+/).length;
+  if (w < 3 || /\?\s*$|^(what|why|how|where|who|when|can|could|do|does|is|are|will)\b/i.test(said.trim())) return;
+  if (performance.now() - lastReactAt < 12000 || Math.random() >= 0.5) return; lastReactAt = performance.now(); playClip(REACT, 'quick-react'); }
 const stepText = st => CORE + '\n' + (MODE === 'voice' ? 'Talk freely and warmly with the child. No plan, no steps.' : STEPS[st]);
 
 /* ---------- BEFORE PLAY (Refael 2026-12-15, points 1 + 10): the one-time key and the camera model load NOW, while the child is still on
@@ -96,7 +119,7 @@ let keyAt = 0, keyP = null;
 const fetchKey = () => { keyAt = performance.now(); keyP = fetch(API + '/v2/realtime-key', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scene: 'intro' }) })
   .then(r => { if (!r.ok) throw new Error('key server ' + r.status); return r.json(); }); keyP.catch(() => {}); return keyP; };
 fetchKey();
-let cam = null;
+let cam = null, kidSincePlan = false; const RT = [];   // RT: reply times (ms) of this run
 const camReady = MODE === 'voice' ? Promise.resolve(null) : (async () => {
   try { badge('📷 camera warming up'); $('kid').style.display = 'block';
     cam = window.novaCam = await startCamera({ video: $('kidv'), overlay: $('kido'), log, fake: Q.get('camfake') === '1' });
@@ -125,18 +148,18 @@ $('go').onclick = async () => {
           handler: a => { const nm = String(a.name || '').trim().slice(0, 24);
             /* truth gate (Refael test 2026-12-15: she invented "Jackson" from room noise and picked Energy herself) */
             if (!['NAME', 'PICK'].includes(S.step)) { log('SCRIPT', 'blocked', 'child_name outside its step: ' + nm); return 'Not now - do not mention a name.'; }
-            if (!nm || /^nova$/i.test(nm) || !S.heard.toLowerCase().includes(nm.toLowerCase())) { log('SCRIPT', 'blocked', 'name not heard from the child: ' + nm + ' | heard: ' + S.heard.slice(-80));
+            if (!nm || /^nova$/i.test(nm) || !heardName(nm, S.heard)) { log('SCRIPT', 'blocked', 'name not heard from the child: ' + nm + ' | heard: ' + S.heard.slice(-80));
               return S.name ? 'The child did NOT say a new name. Keep ' + S.name + '.' : 'The child did NOT say that. You do not know their name. Ask again, friendly: "What is your name?"'; }
             if (S.step === 'PICK') { if (!S.name || nm.toLowerCase() === S.name.toLowerCase()) return 'noted';      // point 7: a correction
               const old = S.name; S.name = nm; log('SCRIPT', 'name-corrected', { from: old, to: nm }); return 'Name corrected to ' + nm + '. Say sorry in 3 words, use ' + nm + ' from now on, and ask the pick again.'; }
             S.name = nm; log('SCRIPT', 'name', S.name); setStep('PICK'); return 'noted: ' + S.name; } },
-        ...([{ name: 'game_pick', description: 'Save the child\'s game pick. Use when: the child just said Freeze or Energy (or tapped a button). Do NOT use when: they said anything else - then ask again "Freeze, or more Energy?". Never pick for them.',
+        ...([{ name: 'game_pick', description: 'Save the child\'s game pick. Use when: the child just said Freeze or Energy (or tapped a button). Do NOT use when: they said anything else - then ask again "Freeze, or more Energy?". Never pick for them.' + (BRAIN2 ? ' Call it WITHOUT saying anything: the app says the pick out loud for you.' : ''),
           parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
           handler: a => { const said = S.heard.toLowerCase(), tapped = S.tapped;
             if (S.step !== 'PICK' || S.pick) { log('SCRIPT', 'blocked', 'game_pick outside its step: ' + a.game); return 'Not now - do not pick a game.'; }
             if (tapped !== a.game && !said.includes(a.game) && !(a.game === 'freeze' && /free[sz]/.test(said))) { log('SCRIPT', 'blocked', 'pick not heard: ' + a.game + ' | heard: ' + said.slice(-80));
               return 'The child did NOT pick yet. Ask again: "Freeze, or more Energy?"'; }
-            choosePick(a.game, 'said'); return 'noted: ' + a.game + '. Echo it in under 8 words.'; } }]),
+            choosePick(a.game, 'said'); return BRAIN2 ? '\u00a7silent noted: ' + a.game + '. The app already said it out loud - say nothing now.' : 'noted: ' + a.game + '. Echo it in under 8 words.'; } }]),
       ] });
   } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); return; }
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0), fromPlayMs: Math.round(performance.now() - TP) });
@@ -151,10 +174,12 @@ $('go').onclick = async () => {
     if (st === 'GO') (async () => {                                   // point 8: the intro ENDS here - no improvised game after it
       await vf.whenQuiet(); await note('Say ONE short happy line that you go to the game now, with the name ' + (S.name || '') + '.');
       await vf.whenQuiet(); vf.close(); try { cam && cam.stop(); } catch (_) {} badge('✅ intro done'); cap('✅ intro done - the ' + (S.pick || '') + ' game plugs in here');
+      const so = [...RT].sort((a, b) => a - b); log('VOICE', 'reply-times', { turns: so.length, p50: so[Math.floor(so.length / 2)] ?? null, max: so[so.length - 1] ?? null, all: RT, brain: BRAIN2 ? 2 : 1 });
       log('SCRIPT', 'intro-done', { name: S.name, pick: S.pick, challenge: S.bar }); })(); }
   function choosePick(g, how){ if (S.pick || S.step !== 'PICK') return; S.pick = g; $('pick').style.display = 'none'; log('SCRIPT', 'pick', { game: g, how });
-    if (how === 'tapped') note('The child tapped the ' + g + ' button. Echo their pick in under 8 words.');
-    (async () => { await vf.whenQuiet(); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }      // no guessed timer: after her echo is done
+    if (BRAIN2) playClip(ECHO[g], 'instant-echo');                  // brain=2: a pre-made echo, no waiting for the model
+    else if (how === 'tapped') note('The child tapped the ' + g + ' button. Echo their pick in under 8 words.');
+    (async () => { await vf.whenQuiet(); await clipDone(); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }      // no guessed timer: after her echo is done
   async function challenge(fn){ const st = S.step; let r;
     try { r = await fn(); } catch (e) { r = { res: 'pass', why: e.message }; fail('SCRIPT', 'challenge error: ' + e.message); }
     try { cam && cam.pause(); } catch (_) {}
@@ -181,11 +206,24 @@ $('go').onclick = async () => {
     cam.pause(); log('SCRIPT', 'bar-result', r);
     if (r.res === 'win') { log('SCRIPT', 'fact', 'bar caught the child (camera)'); await note('The camera saw it: the child went under the gold bar. Cheer that in two to five happy words with their name.'); return r; }
     await note('Time is up for the challenge. Say "Let\'s dance in the game!" happily - claim NOTHING about what they did.'); return r; }
+  /* PLANNER (brain=2): after her line, the same model answers SILENTLY (text, out of the talk): is the talk on track for this step?
+     If not, it writes one coach note into her memory - it never speaks and never triggers a line (ONE TRIGGER kept). */
+  async function plan(){ kidSincePlan = false; const st = S.step, t0 = performance.now();
+    const goal = { NAME: 'learn the child\'s real name', PICK: 'the child picks Freeze or Energy' }[st];
+    const txt = await vf.think('You are the silent coach of Nova (a kids dance friend). Step: ' + st + '. Goal: ' + goal + '. Known: name=' + (S.name || 'none') + ', pick=' + (S.pick || 'none') +
+      '. Read the talk so far. Answer ONLY JSON: {"on_track": true|false, "note": "<if off track: ONE short instruction for Nova\'s next line, else empty>"}. Off track = Nova repeats herself, ignores what the child said, or the child is stuck or upset.');
+    let j = null; try { j = JSON.parse(String(txt || '').replace(/^[^{]*/, '').replace(/[^}]*$/, '')); } catch (_) {}
+    log('SCRIPT', 'planner', { step: st, ms: Math.round(performance.now() - t0), on_track: j ? j.on_track : null, note: j && j.note || '', raw: j ? undefined : String(txt || '').slice(0, 80) });
+    if (j && j.on_track === false && j.note && S.step === st) vf.fact('[coach] ' + j.note); }
   vf.opener(MODE === 'voice' ? "Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm." : "Greet the child once: 'Hi! I\'m Nova! What\'s your name?' - warm, short.");
   function ev(kind, d){
     if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
     if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); const b = String(d || '').match(BANNED); if (b) fail('VOICE', 'banned word in her line: "' + b[0] + '"'); }
-    if (kind === 'noise') log('VOICE', 'noise ignored', d || '(empty)'); if (kind === 'kid-text'){ log('VOICE', 'you', d); S.heard = (S.heard + ' ' + String(d || '')).slice(-300); }
+    if (kind === 'noise') log('VOICE', 'noise ignored', d || '(empty)');
+    if (kind === 'reply-time'){ RT.push(d.ms); log('VOICE', 'reply-time', { ms: d.ms, clock: 'child last word -> her first sound' }); }
+    if (kind === 'kid-text'){ quickReact(String(d || '')); kidSincePlan = true; }
+    if (kind === 'her-start' && clipEl){ clipEl.pause(); }                 // her real voice always wins over a pre-made clip
+    if (kind === 'her-stop' && BRAIN2 && kidSincePlan && ['NAME', 'PICK'].includes(S.step)) plan(); if (kind === 'kid-text'){ log('VOICE', 'you', d); S.heard = (S.heard + ' ' + String(d || '')).slice(-300); }
     if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
     if (['her-start', 'her-stop', 'kid-start', 'kid-stop', 'her-track', 'connected'].includes(kind)) log('VOICE', kind);
     if (kind === 'api') log('VOICE', 'api', d); if (kind === 'in') log('VOICE', 'in', d); if (kind === 'out') log('VOICE', 'out', d);
