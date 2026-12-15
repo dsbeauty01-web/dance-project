@@ -32,7 +32,10 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     if (!r.ok) throw new Error('key server ' + r.status);
     const k = await r.json(); if (!k.client_secret) throw new Error('no one-time key');
     const pc = new RTCPeerConnection();
-    pc.ontrack = e => { const st = e.streams[0]; const el = new Audio(); el.srcObject = st; el.autoplay = true; el.play().catch(err => emit('error', { message: 'her voice could not play: ' + err.message }));
+    pc.ontrack = e => { const st = e.streams[0];
+      /* sound flicker on good wifi (Refael 2026-12-15, no interruptions in the log): a 150 ms cushion before her sound plays, so a late
+         packet is waited for instead of heard as a click. ?vbuf=<ms> to try other values; 0 = the browser's own. */
+      try { const ms = +(new URLSearchParams(location.search).get('vbuf') ?? 150); if (ms > 0 && e.receiver) { if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = ms; if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = ms / 1000; } emit('api', { call: 'her sound cushion', ms }); } catch (_) {} const el = new Audio(); el.srcObject = st; el.autoplay = true; el.play().catch(err => emit('error', { message: 'her voice could not play: ' + err.message }));
       t.audioEl = el; if (audioCtx) { try { audioCtx.createMediaStreamSource(st).connect(voiceNode); } catch (_) {} } emit('her-track'); };
     const m = mic || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     m.getAudioTracks().forEach(t => pc.addTrack(t, m));
