@@ -1298,7 +1298,13 @@ async function leadIntro(tAsk){
     if (res === 'win' && !invOut()){ const tw = performance.now(); while (!invOut() && performance.now() - tw < 7000) await sleep(40);
       log('lead', 'went low during the bar invitation - praise held ' + Math.round(performance.now() - tw) + ' ms until it played out'); }
     if (res === 'win') novaFact('level drop');
-    leadStep('GO'); last = leadMake(res === 'win' ? 'win' : 'pass', { step: 'GO' });     // 2026-12-13: a cheer ONLY - the camera check, then her Ready question
+    /* 2026-12-15 Refael's play: the bar had slid UP to his shoulders ("raised", 8 s rung) and she said "you went sooo low" - the camera
+       never saw him go low. TRUTH: a win on a raised bar gets the page's own words, no "low". */
+    const _st = DROP?.beat?.state?.() || {};
+    if (res === 'win' && _st.raised){ leadStep('GO'); const NM = leadS.name ? ', ' + leadS.name : '';
+      const L = ['You got it' + NM + '! Yesss!', 'Yesss' + NM + '! You caught the bar!']; last = L[Math.floor(Math.random() * L.length)];
+      leadLine('win-raised', last, { step: 'GO' });   // its key is its text (leadPlayedAt): the pick question waits for it log('lead', 'win on a raised bar: no "low" claim'); }
+    else { leadStep('GO'); last = leadMake(res === 'win' ? 'win' : 'pass', { step: 'GO' }); }     // 2026-12-13: a cheer ONLY - the camera check, then her Ready question
     E7.cheer = { key: last, at: performance.now() }; }
   log('lead', 'done: greeting -> ready ' + ms() + ' ms, bar ' + res + ', name ' + (leadS.name || '-') + ', backups ' + leadS.backups.length);
   E7.drop = { res, bar: DROP?.beat?.state?.() || null };
