@@ -7,7 +7,10 @@
 import { startPose } from './pose-engine.js';
 import { standingBar, closeBar, createLowBeat } from '../beta/lib/low-beat.js';
 
-const conv = f => { const o = {}; for (const k in f) { const p = f[k]; if (p && typeof p.x === 'number') o[k] = [p.x, p.y, p.vis ?? 0]; } return o; };
+/* MoveNet gives PIXELS, MediaPipe gives 0..1; low-beat needs 0..1. Mixed units = instant false 'win' (Refael test 2026-12-15: bar armed
+   noseY 239.75 vs barY 0.94, "win" 0.2 s later while he sat still). Normalize by the video size whenever a value is above 1.5. */
+const conv = (f, W = 640, H = 480) => { const o = {}; for (const k in f) { const p = f[k]; if (p && typeof p.x === 'number') {
+  const px = p.x > 1.5 || p.y > 1.5; o[k] = [px ? p.x / W : p.x, px ? p.y / H : p.y, p.vis ?? 0]; } } return o; };
 const UPPER = ['nose', 'lShoulder', 'rShoulder', 'lElbow', 'rElbow', 'lWrist', 'rWrist'];
 
 export async function startCamera({ video, overlay, log = () => {} }) {
@@ -16,7 +19,7 @@ export async function startCamera({ video, overlay, log = () => {} }) {
   const A = (video.videoHeight || 480) / (video.videoWidth || 640);
   const ctx = overlay.getContext('2d'); overlay.width = video.videoWidth || 640; overlay.height = video.videoHeight || 480;
   let last = null, frames = 0; const subs = new Set();
-  await startPose(video, f => { last = conv(f); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); });
+  await startPose(video, f => { last = conv(f, video.videoWidth || 640, video.videoHeight || 480); frames++; const t = performance.now(); subs.forEach(fn => fn(last, t)); });
   log('SCRIPT', 'camera', { on: true, w: video.videoWidth, h: video.videoHeight });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const collect = async ms => { const out = []; const fn = f => out.push(f); subs.add(fn); await sleep(ms); subs.delete(fn); return out; };
