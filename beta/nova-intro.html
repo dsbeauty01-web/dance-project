@@ -28,7 +28,13 @@
   img#still { display: none }
 </style></head><body>
 <div id="stage"><canvas id="nova"></canvas></div>
-<img id="still" src="../tools/pod/assets/nova_face_ref.png" alt=""><video id="me" autoplay muted playsinline></video>
+<img id="still" src="../tools/pod/assets/nova_face_ref.png" alt="">
+<div id="modes" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:40;display:grid;gap:14px;background:#2a1a5ae6;padding:22px 26px;border-radius:22px;text-align:center">
+  <div style="font:800 22px/1.2 inherit">Pick the test</div>
+  <button data-m="voice" style="font:800 22px/1 inherit;padding:14px 22px;border:0;border-radius:30px;background:#7fd4ff;color:#14234a;cursor:pointer">1 · Voice only</button>
+  <button data-m="script" style="font:800 22px/1 inherit;padding:14px 22px;border:0;border-radius:30px;background:#ffd27f;color:#3a2a08;cursor:pointer">2 · Voice + script</button>
+  <button data-m="lips" style="font:800 22px/1 inherit;padding:14px 22px;border:0;border-radius:30px;background:#c79bff;color:#2a124a;cursor:pointer">3 · Voice + script + lips</button>
+</div>
 <video id="body" muted playsinline preload="auto" src="../tools/pod/assets/nova_bank_v2/nova_bank_v2.mp4"></video>
 <div id="mode"></div><div id="badge">⏳ loading</div><div id="cap"></div>
 <div id="bar" title="tap = the child went under the bar (camera comes later)"></div>
@@ -40,7 +46,9 @@ import { voiceFirst } from '../shared/voice-first.js';
 import { lightMouth } from './lib/light-mouth.js';
 import { liveLog } from '../shared/live-log.js';
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
-const MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : 'voice';
+let MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : null;
+if (!MODE) MODE = await new Promise(ok => document.getElementById('modes').addEventListener('click', e => { const m = e.target.closest('button')?.dataset.m; if (m) ok(m); }));
+document.getElementById('modes').remove(); history.replaceState(null, '', location.pathname + '?mode=' + MODE);
 const API = Q.get('api') || 'https://novapython.onrender.com';
 const LOG = window.novaLog = []; const T0 = performance.now();
 const LL = liveLog({ api: API, page: 'nova-intro-' + MODE });
@@ -68,7 +76,7 @@ const STEPS = {
          they held still - cheer ONLY what the note says. Exit on the note.`,
   GO:   `PHASE GO. The game starts now. One short line of excitement, then stay quiet and let the game run.`,
 };
-const stepText = st => CORE + '\n' + (MODE === 'voice' ? 'Chat warmly with the child about dancing; learn their name (call child_name) and keep the talk going.' : STEPS[st]);
+const stepText = st => CORE + '\n' + (MODE === 'voice' ? 'Talk freely and warmly with the child. No plan, no steps.' : STEPS[st]);
 
 /* ---------- PLAY ---------- */
 const body = $('body');
@@ -82,11 +90,11 @@ $('go').onclick = async () => {
   let vf;
   try {
     vf = await voiceFirst({ keyUrl: API + '/v2/realtime-key', scene: 'intro', audioCtx: ac, onEvent: ev,
-      tools: [
+      tools: MODE === 'voice' ? [] : [
         { name: 'child_name', description: 'The child told you their name. Call this once with the name as they said it.',
           parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
           handler: a => { S.name = String(a.name || '').slice(0, 24); log('SCRIPT', 'name', S.name); if (MODE !== 'voice') setStep('PICK'); return 'noted: ' + S.name; } },
-        ...(MODE === 'voice' ? [] : [{ name: 'game_pick', description: 'The child picked a game: freeze or energy.',
+        ...([{ name: 'game_pick', description: 'The child picked a game: freeze or energy.',
           parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
           handler: a => { S.pick = a.game; log('SCRIPT', 'pick', S.pick); $('pick').style.display = 'none'; setTimeout(() => setStep(S.pick === 'freeze' ? 'FRZ' : 'BAR'), 3500); return 'noted: ' + S.pick; } }]),
       ] });
@@ -96,8 +104,6 @@ $('go').onclick = async () => {
   if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
-  try { const cam = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: 640, height: 480 } }); $('me').srcObject = cam; log('VOICE', 'camera', 'on'); }
-  catch (e) { log('VOICE', 'camera', 'off: ' + (e.message || e)); $('me').style.display = 'none'; }
   function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
     if (st === 'BAR'){ $('bar').style.display = 'block'; const t = setTimeout(() => { if (S.step === 'BAR' && !S.bar) vf.fact('8 seconds passed, the child is not under the bar yet - one short cheer-on, no claim.'); }, 8000);
       $('bar').onclick = () => { if (S.bar) return; S.bar = 'win'; clearTimeout(t); $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'bar caught the child');
@@ -115,6 +121,7 @@ $('go').onclick = async () => {
     if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text') log('VOICE', 'you', d);
     if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
     if (['her-start', 'her-stop', 'kid-start', 'kid-stop', 'her-track', 'connected'].includes(kind)) log('VOICE', kind);
+    if (kind === 'api') log('VOICE', 'api', d); if (kind === 'in') log('VOICE', 'in', d); if (kind === 'out') log('VOICE', 'out', d);
   }
 };
 function drawStill(){ const c = $('nova'), ctx = c.getContext('2d'), im = $('still'); c.width = 1080; c.height = 1080;

@@ -24,7 +24,7 @@ function fake(DUR = 120) {
   await Promise.all([a, b]);
   check(T.maxBusy === 1, 'two lines asked at once play one after the other (max at once: ' + T.maxBusy + ')');
   check(T.sent.filter(o => o.type === 'response.create').length === 2, 'both lines were said');
-  check(/Say exactly/.test(T.sent[0].response.instructions) && /Whoa, Rafi!/.test(T.sent[0].response.instructions), 'say() = exact words');
+  check(/Say exactly/.test(T.sent.find(o => o.type === 'response.create').response.instructions) && /Whoa, Rafi!/.test(T.sent.find(o => o.type === 'response.create').response.instructions), 'say() = exact words');
 }
 // 2. a scripted line waits while the child is talking, and while her own answer plays
 { const T = fake(); const vf = await voiceFirst({ transport: T });
