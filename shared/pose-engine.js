@@ -71,7 +71,7 @@ export const PoseEngine = {
     const tick = async () => {
       if (!this._running) return;
       try {
-        if (videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoT) {
+        if (!this._paused && videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoT) {   // paused = no model work at all (frees the page)
           lastVideoT = videoEl.currentTime;
           let result;
           if (this.engine === 'mediapipe') {
@@ -97,6 +97,11 @@ export const PoseEngine = {
   },
 
   stop() { this._running = false; },
+  /* pause/resume (2026-12-15, Nova intro): the camera is needed ~4 s; between checks the model must not run, so the page stays free
+     for her voice. Additive: pages that never call pause() are unchanged. */
+  _paused: false,
+  pause() { this._paused = true; },
+  resume() { this._paused = false; },
 };
 
 // startPose(video, cb) — the per-game entry the pages use: start the engine and hand each
