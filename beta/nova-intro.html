@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nova intro</title>
+<!-- NOVA INTRO on the VOICE-FIRST core (skill voice-first-avatar, 2026-12-15). Three modes, tested in this order:
+       ?mode=voice   voice only: she greets, hears the name, chats. Nothing else.
+       ?mode=script  + the intro as PROMPT STATES (NAME -> CHAT -> BAR -> PICK), the name and the pick learned by HER through tools,
+                     the bar as a FACT (here: a tap on the bar stands for "the child went under it"; the camera comes later).
+       ?mode=lips    + the light mouth (browser-drawn from her voice). GPU lips plug in here later as a sink.
+     Every log line carries its layer: [VOICE] [SCRIPT] [LIPS]. The red banner names the layer that failed.
+     Key server: ?api= (default novapython.onrender.com). No pod, no GPU. -->
+<style>
+  :root { --bg: #1d1240; --ink: #fff; --gold: #ffc83d; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font-family: 'Baloo 2', Nunito, system-ui, sans-serif; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  #nova { width: min(88vw, 82vh); height: min(88vw, 82vh); border-radius: 28px; box-shadow: 0 10px 50px #0008; background: #2a1a5a; object-fit: cover; }
+  #go { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); font: 800 28px/1 inherit; padding: 18px 34px; border: 0; border-radius: 40px;
+        background: linear-gradient(#ffd45e, #ff9d1f); color: #3a1d7a; box-shadow: 0 6px 0 #b8640c; cursor: pointer; }
+  #go:disabled { opacity: .6; }
+  #badge { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); font: 700 16px/1 inherit; background: #0006; padding: 8px 16px; border-radius: 20px; }
+  #mode { position: fixed; top: 14px; left: 14px; font: 700 13px/1 inherit; background: #0006; padding: 6px 10px; border-radius: 12px; opacity: .8 }
+  #cap { position: fixed; left: 50%; bottom: 17%; transform: translateX(-50%); max-width: 86vw; font: 700 18px/1.3 inherit; background: #0008; padding: 8px 14px; border-radius: 14px; display: none }
+  #err { position: fixed; inset: auto 0 0 0; background: #c0182b; color: #fff; font: 700 16px/1.3 system-ui; padding: 12px 16px; display: none; }
+  #bar { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); width: 60vw; height: 14px; border-radius: 8px; background: linear-gradient(#ffe38a, #ffb400); box-shadow: 0 0 24px #ffb400; display: none; cursor: pointer }
+  #pick { position: fixed; left: 50%; bottom: 7%; transform: translateX(-50%); display: none; gap: 3vw }
+  #pick button { font: 800 26px/1 inherit; padding: .5em 1em; border: 0; border-radius: 999px; color: #fff; cursor: pointer }
+  video#body { display: none; }
+</style></head><body>
+<div id="stage"><canvas id="nova"></canvas></div>
+<video id="body" muted playsinline preload="auto" src="../tools/pod/assets/nova_bank_v2/nova_bank_v2.mp4"></video>
+<div id="mode"></div><div id="badge">⏳ loading</div><div id="cap"></div>
+<div id="bar" title="tap = the child went under the bar (camera comes later)"></div>
+<div id="pick"><button data-g="freeze" style="background:linear-gradient(#5cc8ff,#2a7fe0)">❄️ Freeze</button><button data-g="energy" style="background:linear-gradient(#ffb347,#ff5e62)">⚡ Energy</button></div>
+<button id="go" disabled>⏳</button>
+<div id="err"></div>
+<script type="module">
+import { voiceFirst } from '../shared/voice-first.js';
+import { lightMouth } from './lib/light-mouth.js';
+const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
+const MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : 'voice';
+const API = Q.get('api') || 'https://novapython.onrender.com';
+const LOG = window.novaLog = []; const T0 = performance.now();
+const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail ?? ''); };
+const fail = (layer, msg) => { $('err').textContent = '⚠ [' + layer + '] ' + msg; $('err').style.display = 'block'; log(layer, 'refused', msg); };
+const badge = t => { $('badge').textContent = t; }; const cap = t => { $('cap').style.display = t ? 'block' : 'none'; $('cap').textContent = t || ''; };
+$('mode').textContent = 'mode: ' + MODE;
+const S = window.novaState = { mode: MODE, step: 'NAME', name: null, bar: null, pick: null };
+
+/* ---------- SCRIPT: the intro as prompt states (goal / how to answer / exit when). OpenAI realtime guide shape. ---------- */
+const CORE = `You are Nova, a warm magical big-sister dance friend for a child of 6-10. English only. Warm, playful, 1-2 short sentences,
+specific not generic. NEVER say: great job, amazing, awesome, perfect. NEVER greet twice: you say "Hi, I'm Nova" exactly once. Say the
+child's name as they said it. Only respond to clear audio; if unclear, ask again in a friendly way ("Say that again?"). Never read stage
+notes aloud. Vary your words, never sound like a script.`;
+const STEPS = {
+  NAME: `PHASE NAME. Goal: learn the child's name. Say hi once ("Hi! I'm Nova! What's your name?"), then listen. When they tell you their name,
+         call the tool child_name with it. Exit when the name is known (the next phase says the name with joy).`,
+  PICK: `PHASE PICK. Goal: the child picks what they feel like. Say the name once with joy, then ask: "What do you feel like - Freeze, or more
+         Energy?". When they pick, call the tool game_pick with "freeze" or "energy", then echo their pick in under 8 words. If what they say is
+         not a game, ask again once and tell them they can tap a button. Exit when game_pick was called.`,
+  BAR:  `PHASE BAR (the Energy warm-up). A gold bar is shining on their screen: invite them to go LOW, under it (one line). Then wait. If 8 seconds
+         pass with nothing, one short cheer-on ("Lower, lower!"). A stage note tells you when the bar caught them - cheer ONLY what the note
+         says (never claim "so low" unless the note says so). Exit on the note.`,
+  FRZ:  `PHASE FREEZE (the Freeze warm-up). Invite them: "Show me your best statue - freeze!" (one line). Then wait. A stage note tells you when
+         they held still - cheer ONLY what the note says. Exit on the note.`,
+  GO:   `PHASE GO. The game starts now. One short line of excitement, then stay quiet and let the game run.`,
+};
+const stepText = st => CORE + '\n' + (MODE === 'voice' ? 'Chat warmly with the child about dancing; learn their name (call child_name) and keep the talk going.' : STEPS[st]);
+
+/* ---------- PLAY ---------- */
+const body = $('body');
+body.addEventListener('timeupdate', () => { if (body.currentTime >= 5.9) body.currentTime = 0; });   // the bank's idle segment (nova_bank_v2.json)
+await new Promise(ok => { if (body.readyState >= 2) return ok(); body.addEventListener('loadeddata', ok, { once: true }); });
+$('go').disabled = false; $('go').textContent = '▶ Play'; badge('ready'); log('VOICE', 'ready', { ms: Math.round(performance.now() - T0) });
+
+$('go').onclick = async () => {
+  $('go').style.display = 'none'; badge('⏳ Nova is coming');
+  const ac = new AudioContext(); await ac.resume(); body.play();
+  let vf;
+  try {
+    vf = await voiceFirst({ keyUrl: API + '/v2/realtime-key', scene: 'intro', audioCtx: ac, onEvent: ev,
+      tools: [
+        { name: 'child_name', description: 'The child told you their name. Call this once with the name as they said it.',
+          parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+          handler: a => { S.name = String(a.name || '').slice(0, 24); log('SCRIPT', 'name', S.name); if (MODE !== 'voice') setStep('PICK'); return 'noted: ' + S.name; } },
+        ...(MODE === 'voice' ? [] : [{ name: 'game_pick', description: 'The child picked a game: freeze or energy.',
+          parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
+          handler: a => { S.pick = a.game; log('SCRIPT', 'pick', S.pick); $('pick').style.display = 'none'; setTimeout(() => setStep(S.pick === 'freeze' ? 'FRZ' : 'BAR'), 3500); return 'noted: ' + S.pick; } }]),
+      ] });
+  } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); return; }
+  window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0) });
+  /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
+  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
+    catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
+  else drawBodyOnly();
+  function setStep(st){ S.step = st; vf.setStep(stepText(st)); log('SCRIPT', 'step', st);
+    if (st === 'BAR'){ $('bar').style.display = 'block'; const t = setTimeout(() => { if (S.step === 'BAR' && !S.bar) vf.fact('8 seconds passed, the child is not under the bar yet - one short cheer-on, no claim.'); }, 8000);
+      $('bar').onclick = () => { if (S.bar) return; S.bar = 'win'; clearTimeout(t); $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'bar caught the child');
+        vf.fact('The gold bar just caught the child - they went under it. Cheer that in two to five happy words with their name, then move on.'); setTimeout(() => setStep('GO'), 4500); }; }   // [CLI-FILL] cheer ~3 s
+    if (st === 'FRZ'){ $('bar').style.display = 'block'; $('bar').title = 'tap = the child held a statue 3 s (camera comes later)';
+      $('bar').onclick = () => { if (S.bar) return; S.bar = 'statue'; $('bar').style.display = 'none'; log('SCRIPT', 'fact', 'statue held');
+        vf.fact('The child held a perfect statue for 3 seconds. Cheer that in two to five happy words with their name, then move on.'); setTimeout(() => setStep('GO'), 4500); }; }
+    if (st === 'PICK'){ $('pick').style.display = 'flex'; $('pick').onclick = e => { const g = e.target.closest('button')?.dataset.g; if (!g || S.pick) return;
+        log('SCRIPT', 'pick-button', g); vf.fact('The child tapped the ' + g + ' button: they picked ' + g + '. Call game_pick with it.'); }; }
+    if (st === 'GO') cap('🎮 ' + S.pick + ' starts here (the game pages plug in next)'); }
+  setStep('NAME');
+  vf.ask(MODE === 'voice' ? "Greet the child: 'Hi! I'm Nova! What's your name?' - once, warm." : 'Begin PHASE NAME now.');
+  function ev(kind, d){
+    if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
+    if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text') log('VOICE', 'you', d);
+    if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
+  }
+};
+function drawBodyOnly(){ const c = $('nova'), ctx = c.getContext('2d'); c.width = 1080; c.height = 1080; (function f(){ ctx.drawImage(body, 0, 0, 1080, 1080); requestAnimationFrame(f); })(); }
+</script>
+</body></html>
