@@ -38,11 +38,13 @@
 <script type="module">
 import { voiceFirst } from '../shared/voice-first.js';
 import { lightMouth } from './lib/light-mouth.js';
+import { liveLog } from '../shared/live-log.js';
 const Q = new URLSearchParams(location.search), $ = id => document.getElementById(id);
 const MODE = ['voice', 'script', 'lips'].includes(Q.get('mode')) ? Q.get('mode') : 'voice';
 const API = Q.get('api') || 'https://novapython.onrender.com';
 const LOG = window.novaLog = []; const T0 = performance.now();
-const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail ?? ''); };
+const LL = liveLog({ api: API, page: 'nova-intro-' + MODE });
+const log = (layer, kind, detail) => { LOG.push({ t: +((performance.now() - T0) / 1000).toFixed(2), layer, kind, detail }); console.log('[' + layer + ']', kind, detail ?? ''); LL.add(layer, kind, detail); };
 const fail = (layer, msg) => { $('err').textContent = '⚠ [' + layer + '] ' + msg; $('err').style.display = 'block'; log(layer, 'refused', msg); };
 const badge = t => { $('badge').textContent = t; }; const cap = t => { $('cap').style.display = t ? 'block' : 'none'; $('cap').textContent = t || ''; };
 $('mode').textContent = 'mode: ' + MODE;
@@ -112,6 +114,7 @@ $('go').onclick = async () => {
     if (kind === 'her-start') badge('🗣️ talking'); if (kind === 'her-stop') badge('👂 listening');
     if (kind === 'her-text'){ log('VOICE', 'her', d); cap(d); } if (kind === 'kid-text') log('VOICE', 'you', d);
     if (kind === 'tool') log('SCRIPT', 'tool', d); if (kind === 'error') fail('VOICE', JSON.stringify(d).slice(0, 160));
+    if (['her-start', 'her-stop', 'kid-start', 'kid-stop', 'her-track', 'connected'].includes(kind)) log('VOICE', kind);
   }
 };
 function drawStill(){ const c = $('nova'), ctx = c.getContext('2d'), im = $('still'); c.width = 1080; c.height = 1080;
