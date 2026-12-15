@@ -108,4 +108,7 @@ assert "FREEZE" in ns["LEAD_STEP_E7"]["PICK"] and "ENERGY" in ns["LEAD_GEN_E7"][
 print("PASS brain: the shared intro asks Freeze or Energy (PICK step, pick / pickauto lines)")
 assert "nameok" in ns["LEAD_GEN_E7"] and "nice to meet you" in ns["LEAD_GEN_E7"]["nameok"], "controlled name line (pod NAME-GUARD)"
 print("PASS brain: a controlled name line exists for the NAME-GUARD")
+# 2026-12-15 far-player hearing: a clear short word while she waits is kept when whisper heard nothing
+rt_ = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pod", "rt_lk.py")).read()
+check("EARS_CLEAR_CONF" in rt_ and 'tr("hear.clear")' in rt_ and 'owe["cur"] is None' in rt_[rt_.index("EARS_CLEAR and _intro_ear"):][:400], "clear short word kept only while she waits and owes no answer")
 print("\nALL PASS" if not fail else f"\n{fail} FAILED"); sys.exit(1 if fail else 0)

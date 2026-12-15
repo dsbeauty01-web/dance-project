@@ -343,6 +343,10 @@ LIVE2_OWE = os.environ.get("NOVA_LIVE2_OWE", "1") == "1"
 ROOM = os.environ.get("NOVA_ROOM", "1") == "1"
 ROOM_LOUD_DBFS = float(os.environ.get("NOVA_ROOM_LOUD_DBFS", "-45"))
 ROOM_SHORT_S = float(os.environ.get("NOVA_ROOM_SHORT_S", "0.4"))
+# 2026-12-15 far-player hearing: a clear short word while she waits is kept even if whisper heard nothing (see [EARS] kept)
+EARS_CLEAR = os.environ.get("NOVA_EARS_CLEAR", "1") == "1"
+EARS_CLEAR_CONF = float(os.environ.get("NOVA_EARS_CLEAR_CONF", "-1.0"))   # [CLI-FILL] 'Hello' -0.55 kept; cafe 'and' -0.97 was behind an owed answer
+EARS_CLEAR_PEAK = float(os.environ.get("NOVA_EARS_CLEAR_PEAK", "0.15"))   # [CLI-FILL] his words 22-33 %; the faint scrap 7 %
 # ROOM VAD: in a LOUD room the server VAD threshold goes up to ROOM_VAD_LOUD (sent with the greeting). Rig 2026-11-30 (cafe bed
 #   at -30 dBFS, his voice -18 dBFS = 12 dB over it): at 0.35 the babble kept the VAD open for 45 s - one endless "speech",
 #   his name inside it, the intro never reached the game. The VOICE-DEAF finding (0.55 = zero speech_started in a cafe,
@@ -2635,6 +2639,20 @@ async def relay(request):
                             _noise = "noise: %s and the two ears do not agree ('%s' %s / %s)" % (
                                 ("a short piece (%.2f s) in a loud room" % (utt["durs"][n] - 0.75)) if _loudshort else "a weak piece",
                                 (ktxt or "")[:14], ("%.2f" % conf[0]) if conf else "", repr(_o)[:20])
+                        # 2026-12-15 FAR-PLAYER HEARING (Refael's own play, pod tnptggyoeh3kal): ALL 4 of his turns were dropped as
+                        # noise - 'Hello' -0.55, 'Okay' -3.58 ... at 22-33 % of full scale, in a room the floor called LOUD (-42 dBFS).
+                        # The second ear (whisper) returned EMPTY every time: 0.3-0.6 s of voice is too short for it. Silence from
+                        # whisper is not disagreement. KEEP when: she is waiting in the intro (NAME/GREET/CHAT), no answer of hers is
+                        # still owed (that is where cafe babble struck: 'No.' -0.64 behind "I'm Shuki"), the realtime ear is fairly sure
+                        # (>= EARS_CLEAR_CONF), 1-3 real words, whisper heard NOTHING (not other words), and the voice was LOUD
+                        # (>= EARS_CLEAR_PEAK of full scale; the faint-scrap failure was 7 %). 'shoot me' -4.82 stays noise.
+                        if (_noise and EARS_CLEAR and _intro_ear and lead.get("step") in ("NAME", "GREET", "CHAT") and owe["cur"] is None
+                                and conf is not None and conf[0] >= EARS_CLEAR_CONF and _o is not None and not _o.strip()
+                                and 1 <= len(_re.findall(r"[A-Za-z][A-Za-z'\-]*", ktxt or "")) <= 3 and not is_garble(ktxt)
+                                and utt.get("peaks", {}).get(n, 0) >= EARS_CLEAR_PEAK * 32767):
+                            print("[EARS] utt %s: kept '%s' (%.2f, peak %d%%) - whisper heard nothing, a clear word while she waits" % (
+                                n, (ktxt or "")[:24], conf[0], round(100 * utt["peaks"][n] / 32767)), flush=True); tr("hear.clear")
+                            _noise = None; _unsure = False
                         print("[EARS] utt %s rt '%s' | rest %s -> %s" % (n, (ktxt or "")[:24], repr(_o)[:28], "NOISE" if _noise else "kept"), flush=True)
                 # 2026-11-29 plan D: BOTH EARS on one line per intro turn (the live check of the hearing fix reads this)
                 if _intro_ear and src == "rt":
