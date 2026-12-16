@@ -64,8 +64,8 @@ stage "voice16k $(ffprobe -v error -show_entries format=duration -of csv=p=0 /ro
 mkdir -p $OUT/soulx
 SD=${SOULX_DIR:-$SOULX_ROOT/SoulX-FlashHead}
 stage "soulx start (dir $SD, lossy_accel=${FLASHHEAD_LOSSY_ACCEL:-unset})"
-( cd $SD && timeout ${LS_SOULX_TIMEOUT:-1500} $PY $R/tools/pod/lips_speed/lips_speed_soulx.py /root/voice16k.wav $R/tools/pod/assets/nova_face_ref.png $OUT/soulx ) > $OUT/soulx/run.log 2>&1
-stage "soulx done rc=$? : $(grep -c '^RESULT' $OUT/soulx/run.log) results; $(tail -1 $OUT/soulx/run.log | cut -c1-200)"
+[ "${LS_SKIP_SOULX:-0}" = 1 ] && stage "soulx skipped (LS_SKIP_SOULX=1)" || ( cd $SD && timeout ${LS_SOULX_TIMEOUT:-1500} $PY $R/tools/pod/lips_speed/lips_speed_soulx.py /root/voice16k.wav $R/tools/pod/assets/nova_face_ref.png $OUT/soulx ) > $OUT/soulx/run.log 2>&1
+[ "${LS_SKIP_SOULX:-0}" = 1 ] || stage "soulx done rc=$? : $(grep -c '^RESULT' $OUT/soulx/run.log) results; $(tail -1 $OUT/soulx/run.log | cut -c1-200)"
 
 # 4) Ditto grid (one server at a time on this GPU; SoulX has exited)
 wait $DSPID; stage "ditto setup: $(tail -2 $OUT/ditto_setup.log | tr '\n' ' ' | cut -c1-200)"
@@ -73,10 +73,12 @@ mkdir -p $OUT/ditto
 export DITTO_SRC=$R/tools/pod/assets/nova_talk_square_closed.mp4 DITTO_FACE_ROBUST=1 DITTO_AMP=${DITTO_AMP:-0.8} DITTO_GRAIN=0 DITTO_MASK=lower \
        DITTO_PASTE_GATE=1 DITTO_PASTE_OFF_MS=80 DITTO_PASTE_XFADE_MS=120 DITTO_ON_RMS=0.012 DITTO_FAST_CLOSE=1 DITTO_DEBT_FIX=1 \
        DITTO_FAST_PRIME=1 DITTO_VAD=1 DITTO_EYE_HOLD=1 DITTO_THREADS=6 DITTO_STATS_EVERY=25 DITTO_GATE=1
-for cfg in ${LS_DITTO_CFGS:-26:10 35:25 20:25 10:25 5:25 35:12 20:12 10:12 5:12 20:5}; do
+for cfg in ${LS_DITTO_CFGS:-26:10 35:25 26:25 20:25 15:25 10:25 5:25 35:12 26:12 20:12 15:12 10:12 5:12 26:5 20:5 15:5 10:5 5:5}; do
   P=${cfg%%:*}; C=${cfg##*:}; tag=p${P}_c${C}
   export DITTO_PRIME=$P DITTO_CHUNK=$C DITTO_TAKE_TIMEOUT=$(python3 -c "print(round($C*0.04*0.875,3))")
+  pkill -f ditto_server.py; for i in $(seq 1 20); do pgrep -f ditto_server.py >/dev/null || break; sleep 0.5; done   # ditto_up.sh exits "already ready" on a live server
   t=$(date +%s); bash $R/tools/pod/ditto_take8/ditto_up.sh > $OUT/ditto/up_$tag.log 2>&1; rc=$?
+  grep -q '"prime": *'$P'[,}]' <(curl -fsS -m3 http://127.0.0.1:8031/health) || { stage "ditto $tag: server reports another prime - SKIPPED"; continue; }
   stage "ditto $tag server rc=$rc in $(( $(date +%s) - t )) s"
   [ $rc = 0 ] || { tail -5 $OUT/ditto/up_$tag.log >> $OUT/STAGES; continue; }
   timeout 300 python3 $R/tools/pod/lips_speed/lips_speed_ditto.py /root/voice16k.wav $OUT/ditto $tag > $OUT/ditto/run_$tag.log 2>&1

@@ -100,7 +100,8 @@ def main():
             "dockerEntrypoint": ["/bin/bash", "-c"],
             "dockerStartCmd": [f"mkdir -p /root/out; curl -fsSL {url} -o /root/ls.sh >> /root/out/fetch.log 2>&1; bash /root/ls.sh; sleep infinity"],
             "env": {"NF_VOLUME_DIR": "/nfb", "LS_BRANCH": "lips-speed-test", "LS_WATCH_MIN": str(int(CAP_MIN) + 8),
-                    "MAYA_ASSETS_TOKEN": K.get("MAYA_ASSETS_TOKEN", "")}}
+                    "MAYA_ASSETS_TOKEN": K.get("MAYA_ASSETS_TOKEN", ""),
+                    **{k: os.environ[k] for k in ("LS_SKIP_SOULX", "LS_DITTO_CFGS", "LS_SOULX_CFGS") if os.environ.get(k)}}}
     d = None
     for i in range(6):
         try: d = RA.create_pod(body, KEY); break
