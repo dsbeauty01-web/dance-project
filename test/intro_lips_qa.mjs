@@ -1,4 +1,4 @@
-// LIPS QA (mode 3, light mouth): plays a REAL voice recording (media/light/test_voice.mp3) into her voice tap and measures what the
+// LIPS QA (mode 3, light mouth v2): plays HER OWN voice (media/light/her_voice_intro.wav, OpenAI marin) into her voice tap and measures what the
 // mouth does: does it open with the voice, close in silence, how often it jumps (flicker), and grabs frames to look at.
 import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)(process.env.PW || 'playwright');
 const BASE = process.argv[2] || 'http://localhost:8766/dance-project/beta/nova-intro.html';
@@ -12,7 +12,7 @@ await p.waitForFunction(() => window.lightState && window.vf, null, { timeout: 2
 // 2 s silence, then the voice, then 2 s silence; sample the mouth 30x a second
 const res = await p.evaluate(async () => {
   const ac = window.vf.voiceNode.context; await ac.resume();
-  const a = new Audio('../media/light/test_voice.mp3'); a.crossOrigin = 'anonymous'; await new Promise(r => { a.oncanplaythrough = r; a.load(); });
+  const a = new Audio('../media/light/her_voice_intro.wav'); a.crossOrigin = 'anonymous'; await new Promise(r => { a.oncanplaythrough = r; a.load(); });
   const src = ac.createMediaElementSource(a); src.connect(window.vf.voiceNode);
   const S = []; const t0 = performance.now(); let playing = false, voiceFrom = 0, voiceTo = 0;
   const tk = setInterval(() => S.push({ t: performance.now() - t0, lv: window.lightState.level, db: window.lightState.db, drawn: window.lightState.drawn, on: playing }), 33);
@@ -29,6 +29,9 @@ check(avg(sil) < 0.3, 'mouth stays closed in silence');
 check(avg(voc) >= 1.5, 'mouth opens with her voice');
 check(hist.filter(n => n > 0).length >= 4, 'mouth uses several opening sizes (not just open/shut)');
 check(changes <= 12, 'mouth changes at most ~12 times a second (more reads as flicker): ' + changes.toFixed(1));
+const sd = Math.sqrt(voc.reduce((q, x) => q + Math.pow(x.lv - avg(voc), 2), 0) / voc.length); console.log('level spread (sd) ' + sd.toFixed(2));
+check(sd >= 2.2, 'mouth MOVES: level spread >= 2.2 (v1 on her voice was flat-open)');
+check(hist[7] + hist[6] > 0 && hist[0] > 0, 'reaches both closed and wide open while she talks');
 check(res.S[res.S.length - 1].drawn > 0, 'mouth sprites were drawn');
 // frames to look at: closed, medium, wide
 for (const [name, want] of [['closed', 0], ['mid', 3], ['wide', 6]]) {
