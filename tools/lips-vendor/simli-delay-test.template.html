@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simli lips delay test</title>
+<style>
+  :root { --bg:#111; --fg:#eee; --mut:#999; --ok:#3c6; --bad:#e44; --acc:#fc3; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--fg); font:15px/1.4 system-ui, sans-serif; }
+  h1 { font-size:20px; margin:0 0 8px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0; }
+  input, select, button { font:inherit; padding:6px 10px; border-radius:6px; border:1px solid #444; background:#222; color:var(--fg); }
+  button { background:#2a2a2a; cursor:pointer; } button:disabled { opacity:.4; }
+  #stage { position:relative; max-width:768px; }
+  video { width:100%; height:auto; display:block; background:#000; cursor:crosshair; }
+  #roi { position:absolute; border:2px solid var(--acc); pointer-events:none; display:none; }
+  #banner { padding:8px 12px; border-radius:6px; margin:8px 0; display:none; }
+  #banner.err { display:block; background:var(--bad); color:#fff; }
+  #banner.ok { display:block; background:#244; }
+  #result { font-size:18px; font-weight:600; margin:8px 0; }
+  pre { background:#1b1b1b; padding:8px; overflow:auto; max-height:240px; font-size:12px; }
+  canvas#plot { width:100%; max-width:768px; height:200px; background:#181818; display:block; }
+  .mut { color:var(--mut); font-size:13px; }
+</style>
+</head>
+<body>
+<h1>Simli lips delay test (Nova's real voice)</h1>
+<p class="mut">Step 1: paste the Simli API key (it is not saved anywhere) and press Connect. Step 2: when the face is moving,
+CLICK ON HER MOUTH in the video (a yellow box appears). Step 3: press "Send her voice". After about 20 s the result, a
+proof video (.webm) and a log (.json) download by themselves. Send both files to Claude.</p>
+<div class="row">
+  <input id="key" type="password" placeholder="Simli API key" size="34" autocomplete="off">
+  <input id="face" placeholder="faceId" size="40" value="14c60d62-6ebf-424d-b626-1f4f91c33b04">
+  <select id="transport"><option value="livekit">livekit (default)</option><option value="p2p">p2p</option></select>
+  <select id="chunk"><option value="40">40 ms chunks (like live)</option><option value="20">20 ms chunks</option><option value="188">188 ms chunks (6000 bytes)</option></select>
+</div>
+<div class="row">
+  <button id="connect">1. Connect</button>
+  <button id="run" disabled>3. Send her voice</button>
+  <button id="stop" disabled>Stop</button>
+  <span id="status" class="mut">idle</span>
+</div>
+<div id="banner"></div>
+<div id="result"></div>
+<div id="stage"><video id="vid" autoplay playsinline muted></video><div id="roi"></div></div>
+<audio id="aud" autoplay></audio>
+<canvas id="plot" width="1536" height="400"></canvas>
+<p class="mut">Plot: grey = mouth-box motion, yellow = sound coming back from Simli, green ticks = moment each word was SENT,
+red ticks = first mouth opening found, blue ticks = first returned sound.</p>
+<pre id="log"></pre>
+
+<script type="module">
+import { SimliClient, generateSimliSessionToken, generateIceServers, LogLevel } from 'https://cdn.jsdelivr.net/npm/simli-client@3.2.0/+esm';
+
+const PCM_B64 = '__PCM_B64__';
+const SR = 16000;
+const $ = id => document.getElementById(id);
+const vid = $('vid'), aud = $('aud'), roiEl = $('roi');
+const logEl = $('log');
+const log = (...a) => { const s = `[${performance.now().toFixed(0)}] ` + a.join(' '); logEl.textContent += s + '\n'; console.log(s); };
+const banner = (msg, cls = 'err') => { const b = $('banner'); b.className = cls; b.textContent = msg; };
+const status = s => { $('status').textContent = s; };
+
+// ---- her voice: raw PCM16 16 kHz mono, embedded so this file works on double-click ----
+const pcmBytes = Uint8Array.from(atob(PCM_B64), c => c.charCodeAt(0));
+const pcm = new Int16Array(pcmBytes.buffer);
+// word onsets = start of sound after >= 300 ms of quiet (10 ms frames, threshold = peak - 30 dB); first sound counts too
+function findOnsets(levels, frameMs) {
+  const peak = Math.max(...levels), thr = peak - 30, out = []; let quiet = 1e9;
+  levels.forEach((d, i) => { if (d < thr) quiet++; else { if (quiet * frameMs >= 300) out.push(i * frameMs); quiet = 0; } });
+  return out;
+}
+const lv = []; for (let i = 0; i + 160 <= pcm.length; i += 160) { let s = 0; for (let j = 0; j < 160; j++) s += pcm[i + j] ** 2; lv.push(10 * Math.log10(s / 160 + 1e-9)); }
+const ONSETS = findOnsets(lv, 10);
+log('her voice:', (pcm.length / SR).toFixed(2), 's, word onsets (ms):', ONSETS.join(', '));
+
+let client = null, roi = null, frames = [], audioLv = [], sends = [], rec = null, recChunks = [], baselineEnd = 0, t0 = 0, running = false;
+
+// ---- per-frame mouth motion (requestVideoFrameCallback = the real moment each frame is shown) ----
+const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
+let prev = null;
+function onFrame(now, meta) {
+  if (roi && vid.videoWidth) {
+    const w = roi.w, h = roi.h; cv.width = w; cv.height = h;
+    cx.drawImage(vid, roi.x, roi.y, w, h, 0, 0, w, h);
+    const px = cx.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+    for (let i = 0; i < g.length; i++) g[i] = 0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2];
+    let d = 0; if (prev && prev.length === g.length) { for (let i = 0; i < g.length; i++) d += Math.abs(g[i] - prev[i]); d /= g.length; }
+    prev = g;
+    frames.push({ t: meta.expectedDisplayTime, rx: meta.receiveTime ?? null, n: meta.presentedFrames, d, W: meta.width, H: meta.height });
+  }
+  vid.requestVideoFrameCallback(onFrame);
+}
+
+vid.addEventListener('click', e => {
+  if (!vid.videoWidth) return;
+  const r = vid.getBoundingClientRect(), sx = vid.videoWidth / r.width, sy = vid.videoHeight / r.height;
+  const w = Math.round(vid.videoWidth * 0.14), h = Math.round(vid.videoHeight * 0.09);
+  const x = Math.max(0, Math.min(vid.videoWidth - w, Math.round((e.clientX - r.left) * sx - w / 2)));
+  const y = Math.max(0, Math.min(vid.videoHeight - h, Math.round((e.clientY - r.top) * sy - h / 2)));
+  roi = { x, y, w, h }; prev = null;
+  Object.assign(roiEl.style, { display: 'block', left: x / sx + 'px', top: y / sy + 'px', width: w / sx + 'px', height: h / sy + 'px' });
+  log('mouth box set', JSON.stringify(roi), 'video', vid.videoWidth + 'x' + vid.videoHeight);
+  $('run').disabled = running || !client;
+});
+
+// ---- returned sound level (from Simli's own audio track) ----
+let actx = null, an = null, audTimer = null;
+function tapAudio() {
+  const st = aud.srcObject; if (!st || !st.getAudioTracks().length) { log('no returned audio track yet'); return false; }
+  actx = new AudioContext(); const src = actx.createMediaStreamSource(st); an = actx.createAnalyser(); an.fftSize = 256; src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  audTimer = setInterval(() => { an.getFloatTimeDomainData(buf); let s = 0; for (const v of buf) s += v * v; audioLv.push({ t: performance.now(), db: 10 * Math.log10(s / buf.length + 1e-12) }); }, 4);
+  return true;
+}
+
+$('connect').onclick = async () => {
+  const apiKey = $('key').value.trim(); if (!apiKey) return banner('Paste the Simli API key first.');
+  $('connect').disabled = true; status('getting session token...');
+  try {
+    const { session_token, warnings } = await generateSimliSessionToken({ apiKey, config: { faceId: $('face').value.trim(), handleSilence: true, maxSessionLength: 120, maxIdleTime: 40 } });
+    if (warnings?.length) log('token warnings:', warnings.join(' | '));
+    const mode = $('transport').value;
+    const ice = mode === 'p2p' ? await generateIceServers(apiKey) : null;
+    client = new SimliClient(session_token, vid, aud, ice, LogLevel.INFO, mode);
+    client.on('stop', () => { log('Simli session stopped'); status('stopped'); });
+    client.on('error', e => { banner('Simli error: ' + (e?.message || e)); log('error', e?.message || e); });
+    status('connecting (' + mode + ')...'); const tc = performance.now();
+    await client.start();
+    log('first video frame after', (performance.now() - tc).toFixed(0), 'ms (connect time, not D)');
+    vid.requestVideoFrameCallback(onFrame);
+    status('connected - now CLICK ON HER MOUTH'); banner('Connected. Click on her mouth in the video, then press "3. Send her voice".', 'ok');
+    $('stop').disabled = false;
+  } catch (e) { banner('Could not connect: ' + (e?.message || e) + ' (key wrong, face not ready, or network blocks WebRTC)'); log('connect failed', e?.stack || e); $('connect').disabled = false; status('failed'); }
+};
+
+$('stop').onclick = async () => { try { await client?.stop(); } catch (_) {} status('stopped'); };
+
+$('run').onclick = async () => {
+  if (!roi) return banner('Click on her mouth first.');
+  if (!tapAudio()) return banner('Simli audio track is missing - no returned sound to measure.');
+  running = true; $('run').disabled = true; status('measuring idle face for 3 s...');
+  // record what Simli actually sends (its own video + audio tracks, not a screen capture)
+  const tracks = [...(vid.srcObject?.getVideoTracks() || []), ...(aud.srcObject?.getAudioTracks() || [])];
+  try { rec = new MediaRecorder(new MediaStream(tracks), { mimeType: 'video/webm;codecs=vp9,opus', videoBitsPerSecond: 12_000_000 }); }
+  catch (_) { rec = new MediaRecorder(new MediaStream(tracks), { videoBitsPerSecond: 12_000_000 }); }
+  rec.ondataavailable = e => e.data.size && recChunks.push(e.data); rec.start(500);
+  frames = frames.filter(f => f.t > performance.now()); audioLv = [];
+  await new Promise(r => setTimeout(r, 3000)); baselineEnd = performance.now();
+  // stream her voice at real-time pace, like the live OpenAI stream does
+  const chunkMs = +$('chunk').value, chunkSamples = Math.round(SR * chunkMs / 1000);
+  status('sending her voice...'); t0 = performance.now(); let i = 0;
+  await new Promise(done => {
+    const tick = () => {
+      while (i * chunkSamples < pcm.length && performance.now() >= t0 + i * chunkMs) {
+        const part = pcm.subarray(i * chunkSamples, Math.min(pcm.length, (i + 1) * chunkSamples));
+        const ts = performance.now(); client.sendAudioData(new Uint8Array(part.buffer, part.byteOffset, part.byteLength));
+        sends.push({ i, t: ts, startMs: i * chunkMs }); i++;
+      }
+      if (i * chunkSamples >= pcm.length) return done();
+      setTimeout(tick, 2);
+    };
+    tick();
+  });
+  status('waiting for the tail...'); await new Promise(r => setTimeout(r, 4000));
+  rec.stop(); clearInterval(audTimer); await new Promise(r => setTimeout(r, 700));
+  analyse(chunkMs);
+  running = false;
+};
+
+function median(a) { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor((s.length - 1) / 2)] : NaN; }
+
+function analyse(chunkMs) {
+  // the SEND moment of each word = send time of the chunk that holds the onset + its offset inside the chunk
+  const sendT = ms => { const c = sends.find(s => s.startMs <= ms && ms < s.startMs + chunkMs) || sends[sends.length - 1]; return c.t + (ms - c.startMs); };
+  const base = frames.filter(f => f.t < baselineEnd && f.t > baselineEnd - 3000 && f.d > 0).map(f => f.d);
+  const mu = base.reduce((a, b) => a + b, 0) / Math.max(1, base.length), sd = Math.sqrt(base.reduce((a, b) => a + (b - mu) ** 2, 0) / Math.max(1, base.length));
+  const thr = Math.max(mu + 4 * sd, mu * 1.5, 0.5);
+  const aPeak = Math.max(...audioLv.map(a => a.db)), aThr = aPeak - 30;
+  const fpsFr = frames.filter(f => f.t > t0); const fps = fpsFr.length > 1 ? (fpsFr.length - 1) / ((fpsFr.at(-1).t - fpsFr[0].t) / 1000) : NaN;
+  const rows = ONSETS.map((ms, k) => {
+    const tw = sendT(ms), next = k + 1 < ONSETS.length ? sendT(ONSETS[k + 1]) : tw + 2000, win = Math.min(next, tw + 1500);
+    const busy = frames.some(f => f.t > tw - 150 && f.t <= tw && f.d > thr);
+    const fr = frames.find(f => f.t > tw && f.t <= tw + 1500 && f.d > thr);
+    let quietBefore = false, aon = null;
+    for (const a of audioLv) { if (a.t <= tw - 50) continue; if (a.t > tw + 1500) break; if (a.db < aThr) quietBefore = true; else if (quietBefore || k === 0) { aon = a; break; } }
+    const D = fr ? fr.t - tw : null, A = aon ? aon.t - tw : null;
+    return { word: k + 1, onsetMs: ms, D_mouth_ms: D && +D.toFixed(0), D_sound_ms: A && +A.toFixed(0), lipsMinusSound_ms: (D != null && A != null) ? +(D - A).toFixed(0) : null, mouthAlreadyMoving: busy, frameW: fr?.W, frameH: fr?.H };
+  });
+  const good = rows.filter(r => r.D_mouth_ms != null && !r.mouthAlreadyMoving);
+  const Dm = median(good.map(r => r.D_mouth_ms)), Am = median(rows.filter(r => r.D_sound_ms != null).map(r => r.D_sound_ms));
+  const verdict = isNaN(Dm) ? 'NO MOUTH OPENING FOUND - check the mouth box' : Dm <= 400 ? 'GREAT (<= 400 ms)' : Dm <= 800 ? 'OK (<= 800 ms)' : 'FAIL (> 800 ms)';
+  $('result').textContent = `D (sent word -> mouth opens) median = ${isNaN(Dm) ? '?' : Dm + ' ms'} over ${good.length} words -> ${verdict}. Returned sound median = ${isNaN(Am) ? '?' : Am + ' ms'}. Video ${frames.at(-1)?.W}x${frames.at(-1)?.H} @ ${fps.toFixed(1)} fps.`;
+  console.table(rows);
+  log('motion baseline mean', mu.toFixed(2), 'sd', sd.toFixed(2), 'threshold', thr.toFixed(2), '| sound threshold dB', aThr.toFixed(1));
+  rows.forEach(r => log(JSON.stringify(r)));
+  plot(rows, sendT, thr);
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const meta = { when: new Date().toISOString(), transport: $('transport').value, faceId: $('face').value.trim(), chunkMs, ua: navigator.userAgent, D_median_ms: Dm, sound_median_ms: Am, fps, verdict, rows, threshold: { mu, sd, thr, aThr }, frames, audioLv, sends };
+  save(new Blob([JSON.stringify(meta)], { type: 'application/json' }), `simli-delay-log-${stamp}.json`);
+  save(new Blob(recChunks, { type: rec.mimeType || 'video/webm' }), `simli-proof-${stamp}.webm`);
+  status('done - two files downloaded');
+}
+
+function save(blob, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+
+function plot(rows, sendT, thr) {
+  const c = $('plot'), g = c.getContext('2d'), W = c.width, H = c.height, T0 = t0 - 500, T1 = t0 + pcm.length / SR * 1000 + 3000;
+  const X = t => (t - T0) / (T1 - T0) * W; g.clearRect(0, 0, W, H);
+  const dMax = Math.max(thr * 2, ...frames.map(f => f.d)); g.strokeStyle = '#888'; g.beginPath();
+  frames.filter(f => f.t > T0 && f.t < T1).forEach((f, i) => { const y = H - f.d / dMax * (H / 2); i ? g.lineTo(X(f.t), y) : g.moveTo(X(f.t), y); }); g.stroke();
+  g.strokeStyle = '#555'; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(0, H - thr / dMax * (H / 2)); g.lineTo(W, H - thr / dMax * (H / 2)); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = '#fc3'; g.beginPath(); audioLv.filter(a => a.t > T0 && a.t < T1).forEach((a, i) => { const y = H / 2 - Math.max(0, a.db + 80) / 80 * (H / 2 - 10); i ? g.lineTo(X(a.t), y) : g.moveTo(X(a.t), y); }); g.stroke();
+  const tick = (t, col) => { g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.moveTo(X(t), 0); g.lineTo(X(t), H); g.stroke(); g.lineWidth = 1; };
+  rows.forEach(r => { const tw = sendT(r.onsetMs); tick(tw, '#3c6'); if (r.D_mouth_ms != null) tick(tw + r.D_mouth_ms, '#e44'); if (r.D_sound_ms != null) tick(tw + r.D_sound_ms, '#39f'); });
+}
+</script>
+</body>
+</html>
