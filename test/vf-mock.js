@@ -37,8 +37,13 @@ export function vfMock() {
     if (/PHASE PICK/.test(instr)) return 'What do you feel like - Freeze, or more Energy?';
     return 'Okay!';
   }
-  window.kidSays = (text, gapMs = 300) => { ev({ type: 'input_audio_buffer.speech_started' }, 0); ev({ type: 'input_audio_buffer.speech_stopped' }, gapMs);
-    ev({ type: 'conversation.item.input_audio_transcription.completed', transcript: text }, gapMs + 120); if (text) setTimeout(() => { lastKid = text; }, gapMs + 100); };
+  /* kidSays(text, talkMs): the child talks for talkMs (default 300 ms = short), then the written words arrive 120 ms later (the real
+     service sends them AFTER the stop). The model hears the sound itself, so its next answer already knows the words. */
+  let clock = 0;
+  window.kidSays = (text, gapMs = 300) => { const a = (clock += 5000);
+    ev({ type: 'input_audio_buffer.speech_started', audio_start_ms: a }, 0); ev({ type: 'input_audio_buffer.speech_stopped', audio_end_ms: a + gapMs }, gapMs);
+    if (text) setTimeout(() => { lastKid = text; }, gapMs - 1);
+    ev({ type: 'conversation.item.input_audio_transcription.completed', transcript: text }, gapMs + 120); };
   ev({ type: 'session.created' }, 10);
   return t;
 }
