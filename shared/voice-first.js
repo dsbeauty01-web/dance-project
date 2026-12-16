@@ -69,7 +69,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   // ---- ONE MOUTH: the queue ----
   const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false; let replyDue = false;
   let stopAt = 0, replyFrom = 0, silentTool = false, thinkId = null, thinkText = '';
-  let talkStartMs = null, earlyFired = false, listenOnly = false, dly = null;     // early reply + end-of-intro listen-only   // reply clock (CLOCK LAW) + silent tools + think()
+  let talkStartMs = null, earlyFired = false, listenOnly = false, dly = null;
+  /* ECHO GUARD (Refael phone test 2026-12-16, room mua: at 39.9 s the 'child' said her own 33.8 s line word for word - the phone
+     speaker went back into the mic). Her recent lines are kept; a 'child' line that is mostly her words is echo: logged, no answer.
+     Talk that STARTS while she speaks (or within 0.8 s after) never gets the early reply - it waits for the words and this check. */
+  let herStopAt = -1e9, startedOnHer = false; const herRecent = [];
+  const words = t => String(t || '').toLowerCase().replace(/[^a-z\u0590-\u05ff' ]+/g, ' ').split(/\s+/).filter(Boolean);
+  const echoOf = t => { const k = words(t); if (k.length < 3) return false; const now = performance.now();
+    return herRecent.some(h => now - h.at < 20000 && (k.filter(w => h.w.has(w)).length / k.length) >= 0.6); };     // early reply + end-of-intro listen-only   // reply clock (CLOCK LAW) + silent tools + think()
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
@@ -108,7 +115,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
       case 'response.output_text.done': case 'response.text.done': if (thinkId && m.response_id === thinkId) thinkText = m.text || thinkText; break;
       case 'output_audio_buffer.started': state.speaking = true; emit('her-start');
         if (replyFrom) { emit('reply-time', { ms: Math.round(performance.now() - replyFrom) }); replyFrom = 0; } break;   // the child's last word -> her first sound
-      case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared':
+      case 'output_audio_buffer.stopped': case 'output_audio_buffer.cleared': herStopAt = performance.now();
         state.speaking = false; silentSince = performance.now(); emit('her-stop');
         if (cur) { const c = cur; cur = null; c.done(); } setTimeout(pump, 0); break;
       case 'response.done': state.responding = false;
@@ -119,14 +126,15 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
           if (!spoke) followUp = true; }
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
-      case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
-      case 'input_audio_buffer.speech_started': state.kidTalking = true; talkStartMs = m.audio_start_ms ?? null; state.talkT0 = performance.now(); emit('kid-start'); break;
+      case 'response.output_audio_transcript.done': herRecent.push({ at: performance.now(), w: new Set(words(m.transcript)) }); if (herRecent.length > 4) herRecent.shift(); state.lines.push(m.transcript); emit('her-text', m.transcript); break;
+      case 'input_audio_buffer.speech_started': startedOnHer = state.speaking || performance.now() - herStopAt < 800; state.kidTalking = true; talkStartMs = m.audio_start_ms ?? null; state.talkT0 = performance.now(); emit('kid-start'); break;
       case 'input_audio_buffer.speech_stopped': { state.kidTalking = false; state.kidTextDue = true; stopAt = performance.now(); emit('kid-stop');
         const dur = (m.audio_end_ms != null && talkStartMs != null) ? m.audio_end_ms - talkStartMs : stopAt - (state.talkT0 || stopAt);
         earlyFired = false;
-        if (earlyMs > 0 && dur >= earlyMs && !listenOnly) { earlyFired = true; heardKid = true; replyDue = true; replyFrom = stopAt; emit('early-reply', { spokeMs: Math.round(dur) }); }
+        if (earlyMs > 0 && dur >= earlyMs && !listenOnly && !startedOnHer) { earlyFired = true; heardKid = true; replyDue = true; replyFrom = stopAt; emit('early-reply', { spokeMs: Math.round(dur) }); }
         setTimeout(pump, 0); break; }
       case 'conversation.item.input_audio_transcription.completed': { state.kidTextDue = false; const said = String(m.transcript || '').trim();
+        if (realWords(said) && !earlyFired && echoOf(said)) { emit('echo', said); setTimeout(pump, 0); break; }   // her own voice came back
         if (realWords(said)) { state.lastKid = said; heardKid = true; if (!earlyFired && !listenOnly) { replyDue = true; replyFrom = stopAt || performance.now(); } emit('kid-text', said); }
         else if (earlyFired) emit('noise-answered', said);                            // the known cost of the early reply: a long noise got an answer
         else emit('noise', said);                                                     // no words = no answer
