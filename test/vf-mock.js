@@ -7,7 +7,7 @@ export function vfMock() {
   const out = window.mockOut = []; let instr = '', tools = [], lastKid = '', seq = 0, busy = false; window.mockClash = 0;
   const t = { onmessage: null, send(o) { out.push(o);
       if (o.type === 'session.update' && o.session) { if (o.session.instructions) instr = o.session.instructions; if (o.session.tools) tools = o.session.tools.map(x => x.name); }
-      if (o.type === 'response.create') respond(o.response && o.response.instructions); } };
+      if (o.type === 'response.create') { if (o.response && o.response.conversation === 'none') think(o.response); else respond(o.response && o.response.instructions); } } };
   const ev = (m, ms = 0) => setTimeout(() => t.onmessage && t.onmessage(m), ms);
   function respond(over) {
     if (busy) { window.mockClash++; ev({ type: 'error', error: { code: 'conversation_already_has_active_response' } }, 5); return; }   // the real service refuses this
@@ -21,10 +21,17 @@ export function vfMock() {
     ev({ type: 'output_audio_buffer.started' }, 30); ev({ type: 'response.output_audio_transcript.done', transcript: say }, 90);
     ev({ type: 'output_audio_buffer.stopped' }, 120); ev({ type: 'response.done', response: { id, status: 'completed', output: [{ type: 'message' }] } }, 125); setTimeout(() => { busy = false; }, 125);
   }
+  /* think(): an out-of-band TEXT answer (the planner) - never spoken. window.mockOffTrack = true makes the coach say the talk is off track */
+  function think(r) { if (busy) { window.mockClash++; ev({ type: 'error', error: { code: 'conversation_already_has_active_response' } }, 5); return; }
+    busy = true; const id = 'r' + (++seq); window.mockThinks = (window.mockThinks || 0) + 1;
+    ev({ type: 'response.created', response: { id, metadata: r.metadata } }, 5);
+    const off = !!window.mockOffTrack; window.mockOffTrack = false;
+    ev({ type: 'response.output_text.done', response_id: id, text: JSON.stringify(off ? { on_track: false, note: 'Say their name and ask the question again, short and warm.' } : { on_track: true, note: '' }) }, 300);
+    ev({ type: 'response.done', response: { id, status: 'completed', output: [{ type: 'message' }] } }, 320); setTimeout(() => { busy = false; }, 320); }
   function reply() {   // the stand-in model: reads the step instructions and the child's last words
     const k = lastKid.toLowerCase(), m = k.match(/name is (\w+)/);
     if (window.mockBad && tools.includes('child_name') && !m) { window.mockBad = false; return { tool: 'child_name', args: { name: 'Jackson' } }; }
-    if (m && tools.includes('child_name')) { lastKid = ''; return { tool: 'child_name', args: { name: m[1][0].toUpperCase() + m[1].slice(1) } }; }
+    if (m && tools.includes('child_name')) { lastKid = ''; const nm = window.mockName || (m[1][0].toUpperCase() + m[1].slice(1)); window.mockName = null; return { tool: 'child_name', args: { name: nm } }; }   // mockName: the model spells it differently
     if (/freeze|energy/.test(k) && tools.includes('game_pick')) { lastKid = ''; return { tool: 'game_pick', args: { game: /freeze/.test(k) ? 'freeze' : 'energy' } }; }
     if (/PHASE NAME/.test(instr)) return "Hi! I'm Nova! What's your name?";
     if (/PHASE PICK/.test(instr)) return 'What do you feel like - Freeze, or more Energy?';
