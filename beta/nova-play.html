@@ -151,6 +151,9 @@ const STEP_TOOLS = { NAME: ['child_name'], PICK: ['child_name', 'game_pick'] };
    cap / goodbye) except the goodbye itself. */
 const note = (t, force = false) => { if (!window.vf || (S.over && !force)) return Promise.resolve();
   return window.vf.ask(stepText(S.step) + '\n\nRIGHT NOW (stage note, never read aloud): ' + t); };
+/* SCRIPT HOLDS THE FLOOR (Refael 2026-12-16 room 8rd: the bar ended at 71 s but she kept chatting with him until 105 s, the game never
+   came). From the pick to the game she does NOT answer talk (listen-only), and a script step waits for quiet at most 3 s. */
+const quiet = (ms = 3000) => Promise.race([window.vf.whenQuiet(), new Promise(r => setTimeout(r, ms))]);
 const BANNED = /\b(great|amazing|awesome|perfect)\b/i;
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
   for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[a.length][b.length]; };
@@ -260,22 +263,22 @@ $('go').onclick = async () => {
     if (st === 'FRZ') challenge(freezeChallenge); if (st === 'BAR') challenge(barChallenge);
     if (st === 'GO') (async () => {                                   // the intro ENDS here - no improvised game (nova-intro point 8)
       vf.listen(false); log('SCRIPT', 'listen-only');
-      await vf.whenQuiet(); if (S.over) return; await vf.say("We're gonna dance, " + (S.name || 'friend') + '!');
-      await vf.whenQuiet(); if (S.over) return;
+      await quiet(); if (S.over) return; await vf.say("We're gonna dance, " + (S.name || 'friend') + '!');
+      await quiet(); if (S.over) return;
       log('SCRIPT', 'intro-done', { name: S.name, pick: S.pick, challenge: S.bar }); runGame(); })(); }
   function choosePick(g, how){ if (S.pick || S.step !== 'PICK') return; S.pick = g; if (how === 'tapped') S.tapped = g; $('pick').style.display = 'none'; log('SCRIPT', 'pick', { game: g, how });
     if (BRAIN2) playClip(ECHO[g], 'instant-echo');
     else if (how === 'tapped') note('The child tapped the ' + g + ' button. Echo their pick in under 8 words.');
-    (async () => { await vf.whenQuiet(); await clipDone(); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }
+    (async () => { await quiet(); await clipDone(); vf.listen(false); log('SCRIPT', 'listen-only: challenge'); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }
   async function challenge(fn){ let r;
     await camReady;
     try { r = await fn(); } catch (e) { r = { res: 'pass', why: e.message }; fail('SCRIPT', 'challenge error: ' + e.message); }
     try { cam && cam.pause(); } catch (_) {}
     S.bar = r.res; log('SCRIPT', 'challenge-result', r);
-    await vf.whenQuiet(); setStep('GO'); }
+    await quiet(); setStep('GO'); }
   /* the intro challenges: nova-intro.html's, unchanged (easy, short, forgiving; she claims only what the camera saw) */
   async function freezeChallenge(){
-    await vf.whenQuiet(); await note('Say in one short line: "Dance and wiggle... and when I say freeze, you freeze!" Do NOT say the freeze call itself.');
+    await quiet(); await note('Say in one short line: "Dance and wiggle... and when I say freeze, you freeze!" Do NOT say the freeze call itself.');
     if (!cam) return { res: 'pass', why: 'no camera' };
     cam.resume(); const mv = await cam.moving({ minMs: 600, maxMs: 2500, move: 0.012 }); log('SCRIPT', 'moving-result', mv);
     if (S.over) return { res: 'pass', why: 'ended' };
@@ -284,7 +287,7 @@ $('go').onclick = async () => {
       await note('The camera saw it: after your FREEZE call the child froze. Cheer that in two to five happy words with their name.'); return { res: 'win', mv, st }; }
     await note('They moved during the freeze - say "Let\'s dance together!" warmly - no judgment, nothing else.'); return { res: 'pass', why: 'moved in the freeze', st }; }
   async function barChallenge(){
-    await vf.whenQuiet(); await note('A gold bar is shining on their screen. Say in one short line: "Can you get low, under the bar?"');
+    await quiet(); await note('A gold bar is shining on their screen. Say in one short line: "Can you get low, under the bar?"');
     if (!cam){ $('bar').style.display = 'block'; const tapped = await new Promise(ok => { $('bar').onclick = () => ok(true); setTimeout(() => ok(false), 10000); });
       $('bar').style.display = 'none'; if (tapped){ await note('The child tapped the bar. Cheer in two to five happy words with their name.'); return { res: 'win', how: 'tap' }; }
       await note('Time is up. Say "Let\'s dance in the game!" - claim NOTHING.'); return { res: 'pass', why: 'no camera, no tap' }; }
