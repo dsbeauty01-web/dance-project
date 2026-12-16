@@ -44,7 +44,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     pc.ontrack = e => { const st = e.streams[0];
       /* sound flicker on good wifi (Refael 2026-12-15, no interruptions in the log): a 150 ms cushion before her sound plays, so a late
          packet is waited for instead of heard as a click. ?vbuf=<ms> to try other values; 0 = the browser's own. */
-      try { const ms = +(new URLSearchParams(location.search).get('vbuf') ?? 150); if (ms > 0 && e.receiver) { if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = ms; if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = ms / 1000; } emit('api', { call: 'her sound cushion', ms }); } catch (_) {} const el = new Audio(); el.srcObject = st; el.autoplay = true; el.play().catch(err => emit('error', { message: 'her voice could not play: ' + err.message }));
+      try { const ms = +(new URLSearchParams(location.search).get('vbuf') ?? 150); if (ms > 0 && e.receiver) { if ('jitterBufferTarget' in e.receiver) e.receiver.jitterBufferTarget = ms; if ('playoutDelayHint' in e.receiver) e.receiver.playoutDelayHint = ms / 1000; } emit('api', { call: 'her sound cushion', ms }); } catch (_) {} /* PHONE SOUND (Refael Android test 2026-12-16: log said she spoke, he heard nothing). A detached Audio() may stay silent on Android
+         Chrome: the element now lives in the page, plays inline at full volume, and if play() is refused it retries on the next tap. */
+      const el = document.createElement('audio'); el.id = 'nova-voice'; el.autoplay = true; el.setAttribute('playsinline', ''); el.volume = 1; el.muted = false;
+      el.style.display = 'none'; (document.body || document.documentElement).appendChild(el); el.srcObject = st;
+      el.addEventListener('playing', () => emit('api', { call: 'her voice playing', paused: el.paused }), { once: true });
+      const tryPlay = () => el.play().then(() => true).catch(err => { emit('error', { message: 'her voice could not play: ' + err.message + ' (tap the screen)' });
+        const again = () => { document.removeEventListener('pointerdown', again, true); el.play().catch(() => {}); }; document.addEventListener('pointerdown', again, true); return false; });
+      tryPlay();
       t.audioEl = el; if (audioCtx) { try { audioCtx.createMediaStreamSource(st).connect(voiceNode); } catch (_) {} } emit('her-track'); };
     const m = mic || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     m.getAudioTracks().forEach(t => pc.addTrack(t, m));
