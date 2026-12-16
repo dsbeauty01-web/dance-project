@@ -2636,6 +2636,10 @@ async def relay(request):
                 elif _unsure and src == "rt" and _drop: _drop = "noise: " + _drop
                 if TX_CONF and _drop is None and conf is not None and conf[0] < TX_CONF_MIN:
                     _drop = "low-confidence %.2f" % conf[0]          # NOVA-GO5: noise heard as words (handoff §5.3)
+                # SCRIPT16 (Refael's pod play 2026-12-16): noise became words - "tool." -5.99, "Listen." -4.72; his real words
+                # scored -0.00 .. -1.72 ("What happened?"). In the scripted intro a turn under -2.5 is noise. [CLI-FILL] -2.5
+                if _s16 and _drop is None and conf is not None and conf[0] < -2.5 and not sgate["on"]:
+                    _drop = "script16 low-confidence %.2f" % conf[0]
                 if _hebrew and _drop is None:
                     if not _re.search(r"[א-ת]", ktxt) and not (len(_words) == 1 and _words[0].lower() in (
                             "yes", "yeah", "yep", "no", "ok", "okay", "ready", "sure", "hi", "hey",
@@ -2645,6 +2649,11 @@ async def relay(request):
                 # Its transcript of a VAD slice can be junk (probe: "아." for a half
                 # phrase) — a junk win must NOT consume the utterance; the realtime
                 # transcript stays the sole authority for drops. INPUT-LOCK unchanged.
+                # SCRIPT16: the second transcriber heard "Arthur" for "Rafi" and "New York" for "I didn't hear you" (pod play
+                # 2026-12-16) and won the race by arriving first. In the scripted intro the realtime transcript decides.
+                if _s16 and src == "rest" and not sgate["on"]:
+                    print("[RACE] script16: rest result ignored, rt decides utt", n, ":", ktxt[:40], flush=True)
+                    return
                 if src == "rest" and _drop:
                     print("[RACE] rest junk (", _drop, ") — deferring utt", n, "to rt", flush=True)
                     return
