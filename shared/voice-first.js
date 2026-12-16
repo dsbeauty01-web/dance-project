@@ -69,7 +69,7 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   // ---- ONE MOUTH: the queue ----
   const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false; let replyDue = false;
   let stopAt = 0, replyFrom = 0, silentTool = false, thinkId = null, thinkText = '';
-  let talkStartMs = null, earlyFired = false, listenOnly = false;     // early reply + end-of-intro listen-only   // reply clock (CLOCK LAW) + silent tools + think()
+  let talkStartMs = null, earlyFired = false, listenOnly = false, dly = null;     // early reply + end-of-intro listen-only   // reply clock (CLOCK LAW) + silent tools + think()
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
@@ -179,6 +179,14 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     whenQuiet(minMs = 300) { return new Promise(ok => { let since = null; const tk = setInterval(() => {
       const q = !state.speaking && !state.responding && !state.kidTalking && !cur && !Q.length && !replyDue && !followUp && !toolsOpen;
       if (!q) since = null; else if (since == null) since = performance.now(); else if (performance.now() - since >= minMs) { clearInterval(tk); ok(); } }, 50); }); },
+    /* delayVoice(ms) (skill realtime-lipsync-no-delay section 8): ONLY the playback of her voice waits, by the measured delay of a
+       lips engine, so sound is never ahead of the mouth. The brain, turn-taking and the queue never wait. ms 0 = back to the <audio>
+       element at once. Played from ONE place only: the element is muted while the delayed copy plays. -> true when applied. */
+    delayVoice(ms = 0) { if (!audioCtx || !voiceNode) return false; const el = T.audioEl;
+      try { if (!dly) { dly = audioCtx.createDelay(2); voiceNode.connect(dly); }
+        if (ms > 0) { dly.delayTime.value = Math.min(ms, 2000) / 1000; try { dly.connect(audioCtx.destination); } catch (_) {} if (el) el.muted = true; }
+        else { try { dly.disconnect(audioCtx.destination); } catch (_) {} if (el) el.muted = false; }
+        emit('api', { call: 'her voice playback delay', ms }); return true; } catch (e) { emit('error', { message: 'delayVoice: ' + e.message }); return false; } },
     close() { try { T.pc && T.pc.close(); T.mic && T.mic.getTracks().forEach(t => t.stop()); } catch (_) {} },
   };
 }

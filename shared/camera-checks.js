@@ -34,6 +34,8 @@ export async function startCamera({ video, overlay, log = () => {}, fake = false
   return {
     get frames() { return frames; },
     feed(f) { onFrame(f); },                                   // QA: push one body frame (fake mode)
+    /* onFrame(fn): every body frame (0..1 units, kp.js recording format) to a game judge (beta/lib/freeze-game.js). Returns off(). */
+    onFrame(fn) { subs.add(fn); return () => subs.delete(fn); },
     /* fit(): is the child far enough back for the bar? Both hips seen, and shoulders not wider than 40 % of the picture.
        [CLI-FILL] 0.40 / hips vis 0.3 - QUESTION: tune on a kid test (Refael test 76w: torso 1.18, bar 0.94 = out of reach) */
     fit() { const f = last; if (!f) return { ok: false, why: 'no body' }; const ls = f.lShoulder, rs = f.rShoulder, lh = f.lHip, rh = f.rHip;

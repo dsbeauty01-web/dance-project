@@ -37,7 +37,7 @@ export async function lightMouth({ video, canvas, kitUrl, audioCtx, voiceNode, r
   const an = audioCtx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = 0; voiceNode.connect(an);
   const buf = new Float32Array(an.fftSize), spec = new Float32Array(an.frequencyBinCount), ctx = canvas.getContext('2d');
   const V2 = rule !== 1, step2 = makeRule2(kit.levels); let tPrev = performance.now();
-  const state = { level: 0, db: -99, drawn: 0, on: true };
+  const state = { level: 0, db: -99, drawn: 0, on: true, muted: false };   // muted: her closed body mouth only (another face talks, e.g. the SoulX panel)
   canvas.width = kit.size[0]; canvas.height = kit.size[1];
   const R = LEVEL_RULE; let lv = 0;
   function frame(){
@@ -53,7 +53,7 @@ export async function lightMouth({ video, canvas, kitUrl, audioCtx, voiceNode, r
       lv += (tgt - lv) * (tgt > lv ? R.attack : R.release);
       state.db = Math.round(db); state.level = Math.round(lv); }
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const j = state.level;
+    const j = state.muted ? 0 : state.level;
     if (j > 0 && video.readyState >= 2){                      // level 0 = her own closed mouth on the body: nothing drawn
       const bi = Math.min(T.length - 1, Math.floor(video.currentTime * fps) % T.length), [x, y, fh, roll] = T[bi];
       const side = P * fh * (canvas.width / kit.size[0]);
@@ -64,5 +64,5 @@ export async function lightMouth({ video, canvas, kitUrl, audioCtx, voiceNode, r
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  return { state, stop(){ state.on = false; try { voiceNode.disconnect(an); } catch (_){} } };
+  return { state, mute(on){ state.muted = !!on; }, stop(){ state.on = false; try { voiceNode.disconnect(an); } catch (_){} } };
 }
