@@ -964,11 +964,11 @@ V2V_F4_RULES = (
     "those are yours too; treat them as things you said.\n"
     "Every line 12 words at most. ONE line per turn, then stop and wait. Use the child's own words and their name. "
     "Never say you saw them move unless a director note reports it." + REPLY_STYLE)
-V2V_GREET_LINE = "Hi! I'm Nova, your magical AI dance teacher! What's your name?"   # NOVA-LIVE2 cache key (en)
+V2V_GREET_LINE = "Hi! I'm Nova, your dance teacher! What's your name?"   # NOVA-LIVE2 cache key (en)
 V2V_GREET = {   # the approved generic greets, word for word (this file, GREET FIRST, 2026-09-15)
     "en": ("Greet the kid in ONE short excited line and say exactly these words "
            "and NOTHING more: "
-           "Hi! I'm Nova, your magical AI dance teacher! What's your name? "
+           "Hi! I'm Nova, your dance teacher! What's your name? "
            "Then STOP. Say nothing at all until the child answers — no second "
            "line, no encouragement, no explaining, no light, no game. Their "
            "answer is the only thing that lets you speak again."),
@@ -1006,7 +1006,7 @@ PROMPT = (
     "start a warm-up for a game they didn't pick, never say 'let's do X' about a "
     "game. Offer once, then wait.\n\n"
     "YOUR INTRO — one short beat per turn, in this order, never dump it all at once:\n"
-    "1. GREET + NAME: say exactly — Hi! I'm Nova, your magical AI dance teacher! What's your name?\n"
+    "1. GREET + NAME: say exactly — Hi! I'm Nova, your dance teacher! What's your name?\n"
     "2. NAME ECHO: ONE warm line, 12 words max, repeating their EXACT name. No name heard = say 'nice to meet you!' — never invent one. Then CHAT with them like a friend — you may ask ONE light question, then STOP and wait for their answer. Do NOT mention a light, a shoulder or a game yet.\n"
     # INTRO-V2V (founder ruling 2026-09-14, fixed 2026-09-15): step 3 used to tell her to run
     # the magic-light beat HERSELF, one line after the name. The beat belongs to the PAGE now —
@@ -1657,6 +1657,7 @@ async def relay(request):
     try:
         async with http.ws_connect(RT_URL, headers={"Authorization": f"Bearer {KEY}"}, heartbeat=20) as oai:
             _intro = (request.query.get("intro") or "").strip().lower()
+            _s16 = (request.query.get("script") or "").strip() == "16"   # SCRIPT16 (Refael 2026-12-16): the page plays his exact intro; no fillers
             _voice = (request.query.get("voice") or "").strip() or None   # V2: ?voice=coral etc. for instant A/B
             _freeze_mode = (_intro in ("freeze", "freeze4") or _intro.startswith("page"))   # V2.1: page owns the game -> brain self-triggers OFF
             # b0.27 FREEZE4: the page owns EVERY beat, intro and ending included — it stages her welcome itself and starts
@@ -1814,7 +1815,7 @@ async def relay(request):
                 else:
                     _greet = ("Greet the kid in ONE short excited line and say exactly these words "
                               "and NOTHING more: "
-                              "Hi! I'm Nova, your magical AI dance teacher! What's your name? "
+                              "Hi! I'm Nova, your dance teacher! What's your name? "
                               "Then STOP. Say nothing at all until the child answers — no second "
                               "line, no encouragement, no explaining, no light, no game. Their "
                               "answer is the only thing that lets you speak again.")
@@ -1883,7 +1884,7 @@ async def relay(request):
                         # words. Pod 87x82: "Hm? I didn't catch that!" fired right after her greeting - his last words were
                         # >13 s old because the greeting itself took that long.
                         quiet = min(quiet, time.time() - speaking["last_chunk"] - LIVE2_FACE_DELAY_S)
-                    if quiet >= SILENCE_RETRY_S and not turn["retried"]:
+                    if quiet >= SILENCE_RETRY_S and not turn["retried"] and not _s16:   # SCRIPT16: no 'I'm right here' filler
                         turn["retried"] = True
                         # FALSE-PRAISE FIX (2026-09-17). This used to describe a line and let
                         # her improvise it. On the founder's session she improvised
@@ -2411,6 +2412,11 @@ async def relay(request):
                 """The child's validated turn in an intro step: the PAGE decides (it owns the name catch and the steps)."""
                 try: await asyncio.wait_for(lead["ev"].wait(), LEAD_VERDICT_S)
                 except asyncio.TimeoutError:
+                    if _s16 and (lead["want"][0] if lead["want"] else lead["step"]) not in ("GAME", "END"):
+                        # SCRIPT16 (Refael 2026-12-16: "she does not follow the script, she chats"): in the intro the page says his
+                        # exact lines; a child's turn gets NO free answer of hers unless the page asks for one (lead-answer).
+                        print("[LEAD] script16: intro turn - no answer of her own:", (ktxt or "")[:40], flush=True)
+                        await lead_kill_answer("script16: the page owns the intro"); return
                     if lead_e6_hold(lead["variant"], lead["step"], lead.get("want")):
                         # 2026-12-12 Energy v6 (pod wkol8wmn4z51ze: "Hi Shooky, I love that name!" went out before the page's confirmed name
                         # line): in GREET / NAME the page owns the child's turn - no verdict = no answer of her own; the page decides

@@ -1045,7 +1045,7 @@ async function v2vNameBeat(tAsk){
    that waits for their hands loses them): ONE friendly invitation, folded into the go line, when no elbow or wrist was seen in
    the last 3 s [CLI-FILL]. The judge measures what it sees either way (beta/freeze2/judges.js). */
 let handsSeenAt = 0; const handsMissing = () => performance.now() - handsSeenAt > 3000;
-const LEAD_L = { passBack: "Magic! Scoot back so I see your hands, let's dance!", greet: "Hiii! I'm Nova! What's your name?", reask: "I'm Nova, and what's your name?", noname: "That's okay, let's play!",
+const LEAD_L = { passBack: "Magic! Scoot back so I see your hands, let's dance!", greet: (Q.get('script') === '16' ? "Hi! I'm Nova, your dance teacher! What's your name?" : "Hiii! I'm Nova! What's your name?"), reask: "I'm Nova, and what's your name?", noname: "That's okay, let's play!",
   again: 'Hm, say that again?', demo: 'Like this, down low!', pass: "Okay! Ready for our big fast dance?",
   refuse: 'No problem, just watch me first!',
   lower: 'Lower, lower!' };                                                     // ENERGY v7: the 8 s rung of the gold bar (energy6 plan screen 6, word for word)
@@ -1099,6 +1099,76 @@ async function leadHerSaid(tFrom, capMs){ const t0 = performance.now();
   while (performance.now() - t0 < capMs){ if (leadS.her.at > tFrom) return leadS.her.text; await sleep(40); } return null; }
 async function leadHerStarted(tFrom, capMs){ const t0 = performance.now();
   while (performance.now() - t0 < capMs){ if (herV.startedAt > tFrom) return true; await sleep(30); } return false; }
+/* ── SCRIPT16 (Refael 2026-12-16, ?script=16): HIS intro, word for word, no free chat ──
+   "Hi! I'm Nova, your dance teacher! What's your name?" -> name -> "<name>! Do you feel like Energy, or Freeze?" (+ two buttons)
+   -> "<Pick> it is! ... when I count down, you freeze / go low!" -> "Three... two... one... FREEZE! / GO LOW!" (big 3-2-1 on screen)
+   -> "Woo! Let's get ready!" -> the game. Every line is a led line (exact words, pod say path); a child's turn in the intro gets
+   NO answer of hers (pod/rt_lk.py SCRIPT16: no verdict = no answer, no 13 s filler). No camera verdict, no judgment.
+   Energy picked on Freeze (or Freeze on Energy): the other game page opens with &pick=<game>&kidname=<name>&rc=1 (no new greeting). */
+const S16 = Q.get('script') === '16';
+const S16_GAME = /energy7/.test(location.pathname) ? 'energy' : 'freeze';
+const S16_FUN = { freeze: ["Freeze it is! We dance freely, and when I count down, you freeze!", "Three... two... one... FREEZE!"],
+                  energy: ["Energy it is! We dance big, and when I count down, you go low!", "Three... two... one... GO LOW!"] };
+const s16 = { tap: null };
+function s16Buttons(on){ let b = document.getElementById('s16pick');
+  if (!b){ b = document.createElement('div'); b.id = 's16pick';
+    b.style.cssText = 'position:fixed;left:50%;bottom:9%;transform:translateX(-50%);display:none;gap:18px;z-index:60';
+    for (const [g, t, c] of [['energy', '⚡ Energy', '#ffb020'], ['freeze', '❄️ Freeze', '#7fd8ff']]){ const x = document.createElement('button');
+      x.textContent = t; x.style.cssText = 'font:800 30px system-ui,sans-serif;padding:16px 34px;border:0;border-radius:999px;color:#1d1240;background:' + c + ';box-shadow:0 8px 30px #0008;cursor:pointer';
+      x.onclick = () => { s16.tap = g; log('s16', 'tapped ' + g); }; b.appendChild(x); }
+    document.body.appendChild(b); }
+  b.style.display = on ? 'flex' : 'none'; }
+function s16Count(t){ let d = document.getElementById('s16count');
+  if (!d){ d = document.createElement('div'); d.id = 's16count';
+    d.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font:900 140px system-ui,sans-serif;color:#ffc83d;text-shadow:0 6px 40px #000c;z-index:61;pointer-events:none;display:none';
+    document.body.appendChild(d); }
+  d.textContent = t || ''; d.style.display = t ? 'block' : 'none'; }
+const s16Pick = t => { t = String(t || '').toLowerCase(); return /\bfree[sz]|\bfrees|\bfreez/.test(t) ? 'freeze' : /\benerg|\benerj|\benergy/.test(t) ? 'energy' : null; };
+async function script16Intro(tAsk){
+  const step = st => { leadS.step = st; leadS.t[st] = Math.round(performance.now() - tAsk); log('lead', 's16 step ' + st); };
+  const said = async (key, text, capMs) => leadPlayed(leadLine(key, text, { step: leadS.step === 'NAME' ? 'NAME' : 'GO' }), capMs);
+  let name = Q.get('kidname') || null, pick = Q.get('pick') === 'energy' || Q.get('pick') === 'freeze' ? Q.get('pick') : null;
+  if (!pick){
+    log('lead', 'greeting played=' + await leadPlayed(LEAD_L.greet, 15000));
+    /* NAME: up to 15 s; one re-ask after 7 s of nothing */
+    step('NAME'); let seen = kid.textAt, reasked = false; const t0 = performance.now();
+    while (!name && performance.now() - t0 < 15000){
+      if (kid.textAt > seen){ seen = kid.textAt; const p = s16Pick(kid.text);
+        if (p){ pick = p; log('lead-kid', JSON.stringify({ step: 'NAME', text: kid.text, pick })); break; }       // he picked before giving a name
+        if (!/\?\s*$/.test(kid.text)) name = catchName(kid.text, { asked: true });
+        log('lead-kid', JSON.stringify({ step: 'NAME', text: kid.text, name })); }
+      if (!name && !reasked && performance.now() - t0 > 7000 && !herV.on){ reasked = true; await said('reask', LEAD_L.reask, 9000); }
+      await sleep(60); }
+    leadS.name = name;
+    /* PICK: the buttons + her question; up to 20 s; one re-ask after 8 s; then Freeze (the page's own game) */
+    if (!pick){ step('PICK'); s16Buttons(true);
+      await said('pick', (name ? name + '! ' : '') + 'Do you feel like Energy, or Freeze?', 10000);
+      seen = kid.textAt; let again = false; const tp = performance.now();
+      while (!pick && performance.now() - tp < 20000){
+        if (s16.tap) pick = s16.tap;
+        else if (kid.textAt > seen){ seen = kid.textAt; pick = s16Pick(kid.text); log('lead-kid', JSON.stringify({ step: 'PICK', text: kid.text, pick })); }
+        if (!pick && !again && performance.now() - tp > 8000 && !herV.on){ again = true; await said('pick2', 'Energy, or Freeze? You can tap a button!', 8000); }
+        await sleep(60); }
+      s16Buttons(false); if (!pick){ pick = S16_GAME; log('lead', 's16: no pick in 20 s - ' + pick); } }
+    log('lead', 's16 pick ' + pick + ' (name ' + (name || '-') + ')');
+    if (pick !== S16_GAME){                                                    // the other game lives on the other page
+      const u = new URL(location.href); u.pathname = u.pathname.replace(/(freeze4|energy7)(\.html)?$/, pick === 'energy' ? 'energy7' : 'freeze4');
+      u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); if (name) u.searchParams.set('kidname', name);
+      if (pick === 'energy') u.searchParams.set('intro', 'page-energy7'); else u.searchParams.delete('intro');
+      log('lead', 's16: ' + pick + ' is on the other page - opening ' + u.pathname); await sleep(400); location.href = u.toString(); await new Promise(() => {}); }
+  }
+  /* FUN: three exact lines, the 3-2-1 on screen with her count */
+  step('GO'); leadStep('GO'); const F = S16_FUN[pick];
+  await said('fun1', F[0], 12000);
+  const tC = performance.now(); leadLine('fun2', F[1], { step: 'GO' });
+  { const tw = performance.now(); while (!herV.on && performance.now() - tw < 6000) await sleep(30); }
+  for (const [t, ms] of [['3', 0], ['2', 800], ['1', 1600], [pick === 'energy' ? 'GO LOW!' : 'FREEZE!', 2500]]){ setTimeout(() => s16Count(t), ms); }
+  await leadPlayed(F[1], 10000); await sleep(900); s16Count(null);
+  log('lead', 's16 countdown ' + Math.round(performance.now() - tC) + ' ms');
+  await said('fun3', "Woo! Let's get ready!", 8000);
+  leadStep('GAME'); step('GAME'); log('lead', 's16 done: greeting -> game ' + Math.round(performance.now() - tAsk) + ' ms, pick ' + pick + ', name ' + (name || '-'));
+  return 'pass';
+}
 async function leadIntro(tAsk){
   const ms = () => Math.round(performance.now() - tAsk - leadS.waitedMs - (leadS.waiting ? performance.now() - leadS.waitFrom : 0));   // her silent wait is not on the clock
   const step = st => { leadS.step = st; leadS.t[st] = ms(); leadS.turns = 0; leadS.unclear = 0; log('lead', 'step ' + st + ' ' + ms()); leadDbg('lead: ' + st + (leadS.backups.length ? ' · backup: ' + leadS.backups.join(' · ') : '')); };
@@ -1934,7 +2004,7 @@ async function begin(){
   log('nova-shown', JSON.stringify({ wideLive: wide.state.live, wideFrames: wide.state.frames, voice: bridgeState().voice, speaking: true }));
   screen('3-hello');
   /* NAME -> CHAT -> GO LOW (Freeze's LEAD intro with the gold bar) -> her cheer + "ready for our big fast dance?" */
-  const barRes = await leadIntro(tAsk);
+  const barRes = await (S16 ? script16Intro(tAsk) : leadIntro(tAsk));
   await cameraCheck(barRes);                  // 2026-12-13: the camera check AFTER the intro, before Ready
   await readyTurn();
   await runDance();
