@@ -46,6 +46,7 @@
 <script type="module">
 import { voiceFirst } from '../shared/voice-first.js';
 import { lightMouth } from './lib/light-mouth.js';
+import { LOW } from './lib/low-beat.js';
 import { liveLog } from '../shared/live-log.js';
 /* camera code loads only when needed, so a camera file problem can never freeze the voice (2026-12-15 'stuck on loading') */
 const startCamera = async (o) => (await import('../shared/camera-checks.js')).startCamera(o);
@@ -175,7 +176,7 @@ $('go').onclick = async () => {
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0), fromPlayMs: Math.round(performance.now() - TP) });
   setStep('NAME');   // the plan is in her head before anything else loads
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
-  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on');
+  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode, rule: Q.get('mouth') === '1' ? 1 : 2 }); /* v2 syllable mouth; ?mouth=1 = the old one */ window.lightState = m.state; log('LIPS', 'light mouth on');
       /* per line proof for the log (no screen needed): how the mouth moved while she spoke. Open % should follow her speech; loudness
          (dB) shows whether her LIVE voice sits inside the level rule (-42..-14 dB). Measured 2026-12-16 on test_voice: mouth closed in
          every pause, open in speech, ~7 changes a second. */
@@ -212,11 +213,13 @@ $('go').onclick = async () => {
   async function freezeChallenge(){
     await vf.whenQuiet(); await note('Say in one short line: "Dance and wiggle... and when I say freeze, you freeze!" Do NOT say the freeze call itself.');
     if (!cam) return { res: 'pass', why: 'no camera' };
-    cam.resume(); const mv = await cam.moving({ minMs: 1000, maxMs: 5000 }); log('SCRIPT', 'moving-result', mv);   // ~40 s intro: short
-    if (mv.res !== 'win') { cam.pause(); await note('Time is up. Say warmly: "We\'ll practice it together!" - claim NOTHING about what they did.'); return { res: 'pass', why: 'no movement seen', mv }; }
-    await vf.say('FREEZE!'); const st = await cam.statue({ holdMs: 3000, maxMs: 5000 }); cam.pause(); log('SCRIPT', 'statue-result', st);
-    if (st.res === 'win') { log('SCRIPT', 'fact', 'statue held 3 s after FREEZE (camera)');
-      await note('The camera saw it: after your FREEZE call the child held still for 3 seconds. Cheer that in two to five happy words with their name.'); return { res: 'win', mv, st }; }
+    /* EASY + SHORT + FORGIVING (Refael 2026-12-16): ~2.5 s of dancing (no "real movement" gate any more), FREEZE is always called, then
+       2 s of "still enough" (a looser stillness, 2 % of the picture per frame) within 4 s wins. The claim stays true: she cheers only
+       "you froze" when the camera saw 2 s still after her call. */
+    cam.resume(); const mv = await cam.moving({ minMs: 600, maxMs: 2500, move: 0.012 }); log('SCRIPT', 'moving-result', mv);
+    await vf.say('FREEZE!'); const st = await cam.statue({ holdMs: 2000, maxMs: 4000, still: 0.02 }); cam.pause(); log('SCRIPT', 'statue-result', st);
+    if (st.res === 'win') { log('SCRIPT', 'fact', 'still 2 s after FREEZE (camera)');
+      await note('The camera saw it: after your FREEZE call the child froze. Cheer that in two to five happy words with their name.'); return { res: 'win', mv, st }; }
     await note('They moved during the freeze - say "Not so still... we\'ll practice!" warmly, nothing else.'); return { res: 'pass', why: 'moved in the freeze', st }; }
   /* ENERGY: she invites them under the gold bar; the camera measures the dip from their own standing height. */
   async function barChallenge(){
@@ -229,9 +232,12 @@ $('go').onclick = async () => {
     if (Q.get('fit') === '1') { await sleep(700); fit = cam.fit(); log('SCRIPT', 'fit', fit); }
     if (!fit.ok) { await note('The child is too close to the camera (' + fit.why + '). Ask them warmly, in one short line, to step back a few big steps so you can see their whole body.');
       const t0 = performance.now(); while (performance.now() - t0 < 10000 && !(fit = cam.fit()).ok) await sleep(250); log('SCRIPT', 'fit-after', fit); }
-    const ab = new AbortController(); const capT = setTimeout(() => ab.abort(), 10000);              // ~40 s intro: the bar gets 10 s at most
-    let r = await cam.goLow({ signal: ab.signal, onLower: () => note('One short cheer-on: "Lower, lower!" - no claim.') }); clearTimeout(capT);
-    if (r.res === 'stopped') r = { ...r, res: 'pass', why: '10 s cap' };
+    /* EASY + SHORT + FORGIVING (Refael 2026-12-16): half the dip of the game (0.12 torso / 0.18 shoulder width), the bar slides up after
+       3 s, half way back; 1 s to read the standing height; 7 s at most. */
+    const EASY = { ...LOW, kTorso: 0.12, kDuck: 0.18, lowerMs: 3000, raiseFrac: 0.5, passMs: 7000 };
+    const ab = new AbortController(); const capT = setTimeout(() => ab.abort(), 8000);
+    let r = await cam.goLow({ signal: ab.signal, P: EASY, standMs: 1000, onLower: () => note('One short cheer-on: "Lower, lower!" - no claim.') }); clearTimeout(capT);
+    if (r.res === 'stopped') r = { ...r, res: 'pass', why: '8 s cap' };
     cam.pause(); log('SCRIPT', 'bar-result', r);
     if (r.res === 'win') { log('SCRIPT', 'fact', 'bar caught the child (camera)'); await note('The camera saw it: the child went under the gold bar. Say: "So low, ' + (S.name || '') + '!"'); return r; }
     await note('Time is up. Say warmly: "Not so low... we\'ll practice it!" - claim NOTHING else.'); return r; }
