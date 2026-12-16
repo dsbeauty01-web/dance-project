@@ -7,6 +7,11 @@
 // pages' own "flowing" bar is 10 a second - beta/freeze4.html REVEAL.fps; a held frame longer than ~0.3 s reads as frozen);
 // steady = >= OK_FPS (14: the pod's own Chrome shows a healthy stream at 15-22, beta/freeze4.html WARM_FAIR) for BACK_MS = 3 s (Refael's brief: "return once it is steady for 3 s"). QUESTION for a real cafe.
 export const STEADY = { badFps: 10, freezeMs: 450, okFps: 14, backMs: 3000, everyMs: 100, graceMs: 1500 };
+/* SCRIPT16 (?script=16, Refael's pod play 2026-12-16): 7 fallbacks in 90 s, each one a short dip to 9 fps - every switch put her
+   canned clip up (no lips) for 3+ s. In this build a dip must LAST: under 7 pictures a second over 2 s, or none for 1 s; she comes
+   back after 1.5 s steady at 12. [CLI-FILL] all numbers. */
+const S16 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('script') === '16';
+if (S16) Object.assign(STEADY, { badFps: 7, freezeMs: 1000, okFps: 12, backMs: 1500, fpsWin: 2000 });
 
 export function createSteady({ video, log = () => {}, onSwitch = () => {}, active = () => true, P = STEADY } = {}) {
   const times = []; let mode = 'live', okSince = 0, since = performance.now(), switches = 0, lastWhy = '', grace = performance.now() + P.graceMs;
@@ -22,7 +27,7 @@ export function createSteady({ video, log = () => {}, onSwitch = () => {}, activ
   const iv = setInterval(() => {
     if (!active()) { okSince = 0; if (mode !== 'live') set('live', 'not a live-picture phase'); grace = performance.now() + P.graceMs; return; }
     if (performance.now() < grace) return;                                  // a phase just started: the live track may restart
-    const f = fps(), g = gap();
+    const f = fps(P.fpsWin || 1000), g = gap();
     if (mode === 'live') { if (g > P.freezeMs) set('fallback', 'frozen ' + Math.round(Math.min(g, 99999)) + ' ms'); else if (f < P.badFps) set('fallback', 'low ' + f + ' fps'); return; }
     if (f >= P.okFps && g <= P.freezeMs) { okSince ||= performance.now(); if (performance.now() - okSince >= P.backMs) { okSince = 0; set('live', 'steady ' + P.backMs / 1000 + ' s at ' + f + ' fps'); } }
     else okSince = 0;
