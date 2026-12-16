@@ -36,7 +36,7 @@ async function run(name, pick, extra) {
   const lg = await L();
   if (pick === 'freeze') { check(lg.some(l => /moving-result.*pass/.test(l)), 'no body moving on camera = no movement = pass');
     check(!lg.some(l => /^fact /.test(l)), 'NO win claimed without the camera seeing it (points 5+6)');
-    check(!lg.some(l => /^her FREEZE/.test(l)), 'no FREEZE call without real movement first'); }
+    check(lg.some(l => /^statue-result .*pass/.test(l)), 'no body on camera = the freeze is not won'); }
   check(await until(/^intro-done/, 30000), 'intro ENDS cleanly (point 8)');
   const fin = await L();
   check(!fin.some(l => /^refused .*banned/.test(l)), 'no banned word (point 9)');
