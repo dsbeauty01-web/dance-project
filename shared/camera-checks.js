@@ -34,6 +34,12 @@ export async function startCamera({ video, overlay, log = () => {}, fake = false
   return {
     get frames() { return frames; },
     feed(f) { onFrame(f); },                                   // QA: push one body frame (fake mode)
+    /* fit(): is the child far enough back for the bar? Both hips seen, and shoulders not wider than 40 % of the picture.
+       [CLI-FILL] 0.40 / hips vis 0.3 - QUESTION: tune on a kid test (Refael test 76w: torso 1.18, bar 0.94 = out of reach) */
+    fit() { const f = last; if (!f) return { ok: false, why: 'no body' }; const ls = f.lShoulder, rs = f.rShoulder, lh = f.lHip, rh = f.rHip;
+      if (!ls || !rs || ls[2] < 0.3 || rs[2] < 0.3) return { ok: false, why: 'no shoulders' };
+      const sw = Math.hypot(ls[0] - rs[0], ls[1] - rs[1]); const hips = lh && rh && lh[2] >= 0.3 && rh[2] >= 0.3 && lh[1] < 0.95 && rh[1] < 0.95;
+      return { ok: hips && sw <= 0.40, sw: +sw.toFixed(3), hips: !!hips, why: !hips ? 'hips not seen' : sw > 0.40 ? 'too close' : '' }; },
     /* pause / resume / stop (2026-12-15): the model runs only during a check, so it never blocks her voice */
     pause() { if (!fake) PoseEngine.pause(); clear(); }, resume() { if (!fake) PoseEngine.resume(); },
     stop() { if (!fake) PoseEngine.stop(); clear(); try { video.srcObject && video.srcObject.getTracks().forEach(t => t.stop()); } catch (_) {} },

@@ -14,7 +14,10 @@
    events (onEvent(kind, detail)): 'connected', 'her-start', 'her-stop', 'her-text', 'kid-start', 'kid-stop', 'kid-text', 'error'
    ?vfmock=1 in tests: no network, a fake transport (test/voice_first_test.mjs). */
 
-export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [], lang = 'en', key = null, bargeIn = false } = {}) {
+export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onEvent = () => {}, transport = null, mic = null, tools = [], lang = 'en', key = null, bargeIn = false, earlyMs = 400 } = {}) {
+  /* earlyMs (Refael test 76w, replies p50 1.5 s): when the child spoke at least this long, she starts answering the moment they stop - the
+     model already has their sound - instead of waiting ~0.5-1 s for the written words. Shorter sounds (noise) still wait for words.
+     0 = always wait for the written words. */
   /* key: an already-fetched one-time key (promise) - the page fetches it while the child is still on the first screen (2 s faster start).
      bargeIn: false (default) = a sound never cuts her mid-sentence (Refael test 2026-12-15: noise cut her at 51.4 s and 62.8 s); she says
      her short line to the end, then answers. true = the old behaviour (any sound stops her). */
@@ -65,7 +68,8 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
   const realWords = t => /[A-Za-z\u0590-\u05FF]{2,}/.test(t) && !NOISE.test(t.replace(/[.!?,]+$/g, '').trim());
   // ---- ONE MOUTH: the queue ----
   const Q = []; let cur = null; let silentSince = performance.now(); let toolPending = false; let followUp = false; let toolsOpen = 0; let heardKid = false; let replyDue = false;
-  let stopAt = 0, replyFrom = 0, silentTool = false, thinkId = null, thinkText = '';   // reply clock (CLOCK LAW) + silent tools + think()
+  let stopAt = 0, replyFrom = 0, silentTool = false, thinkId = null, thinkText = '';
+  let talkStartMs = null, earlyFired = false, listenOnly = false;     // early reply + end-of-intro listen-only   // reply clock (CLOCK LAW) + silent tools + think()
   const QUIET_MS = 350;                                             // [CLI-FILL] a breath between two of her lines
   function pump() {
     if (cur || state.speaking || state.responding || state.kidTalking) return;
@@ -116,10 +120,15 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
         if (cur && m.response && m.response.status !== 'completed' && !state.speaking) { const c = cur; cur = null; c.done(); }
         setTimeout(pump, 0); break;
       case 'response.output_audio_transcript.done': state.lines.push(m.transcript); emit('her-text', m.transcript); break;
-      case 'input_audio_buffer.speech_started': state.kidTalking = true; emit('kid-start'); break;
-      case 'input_audio_buffer.speech_stopped': state.kidTalking = false; state.kidTextDue = true; stopAt = performance.now(); emit('kid-stop'); setTimeout(pump, 0); break;
+      case 'input_audio_buffer.speech_started': state.kidTalking = true; talkStartMs = m.audio_start_ms ?? null; state.talkT0 = performance.now(); emit('kid-start'); break;
+      case 'input_audio_buffer.speech_stopped': { state.kidTalking = false; state.kidTextDue = true; stopAt = performance.now(); emit('kid-stop');
+        const dur = (m.audio_end_ms != null && talkStartMs != null) ? m.audio_end_ms - talkStartMs : stopAt - (state.talkT0 || stopAt);
+        earlyFired = false;
+        if (earlyMs > 0 && dur >= earlyMs && !listenOnly) { earlyFired = true; heardKid = true; replyDue = true; replyFrom = stopAt; emit('early-reply', { spokeMs: Math.round(dur) }); }
+        setTimeout(pump, 0); break; }
       case 'conversation.item.input_audio_transcription.completed': { state.kidTextDue = false; const said = String(m.transcript || '').trim();
-        if (realWords(said)) { state.lastKid = said; heardKid = true; replyDue = true; replyFrom = stopAt || performance.now(); emit('kid-text', said); }
+        if (realWords(said)) { state.lastKid = said; heardKid = true; if (!earlyFired && !listenOnly) { replyDue = true; replyFrom = stopAt || performance.now(); } emit('kid-text', said); }
+        else if (earlyFired) emit('noise-answered', said);                            // the known cost of the early reply: a long noise got an answer
         else emit('noise', said);                                                     // no words = no answer
         setTimeout(pump, 0); break; }
       case 'conversation.item.input_audio_transcription.failed': state.kidTextDue = false; emit('noise', '(transcription failed)'); break;
@@ -163,6 +172,8 @@ export async function voiceFirst({ keyUrl, scene = 'intro', voice, audioCtx, onE
     /* think(instructions): a SILENT text answer from the same model (OpenAI out-of-band response, conversation 'none'): never spoken,
        never added to the talk. Used by the planner (brain=2). Goes through the same line, so it never clashes with her voice. */
     think(instructions) { return enqueue(instructions, false, false, true); },
+    /* listen(false): she still hears and the words are still written down, but she does NOT answer the child (end of the intro) */
+    listen(on = true) { listenOnly = !on; if (listenOnly) replyDue = false; },
     /* whenQuiet(): resolves when she is silent, not answering, nothing queued and the child is not talking (the page waits for this
        instead of guessing a time) */
     whenQuiet(minMs = 300) { return new Promise(ok => { let since = null; const tk = setInterval(() => {

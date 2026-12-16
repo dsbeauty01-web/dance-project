@@ -19,7 +19,7 @@ console.log('\n== brain 2: name, planner, instant echo, reply clock');
   check(!(await L()).some(l => /^her .*on_track/.test(l)), 'planner text never spoken');
   await p.evaluate(() => { window.mockOffTrack = true; kidSays('I do not know what to say now'); });
   check(await until(/^planner .*"on_track":false/), 'planner flags off track');
-  check(await until(/^out conversation.item.create .*\[coach\]/, 5000) || (await p.evaluate(() => (window.mockOut || []).some(o => o.type === 'conversation.item.create' && JSON.stringify(o).includes('[coach]')))), 'coach note goes into her memory (no extra line)');
+  check(await until(/^coach-note /, 5000) && (await p.evaluate(() => (window.mockOut || []).some(o => o.type === 'session.update' && o.session && /COACH NOTE/.test(o.session.instructions || '')))), 'coach note goes into her step text for her next line (no extra line)');
   await p.waitForTimeout(800); const herBefore = (await L()).filter(l => /^her /.test(l)).length;
   await p.evaluate(() => kidSays('I want freeze please'));
   check(await until(/^instant-echo pf\d/), 'instant pick echo plays a pre-made Freeze line');
