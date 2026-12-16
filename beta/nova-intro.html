@@ -174,7 +174,14 @@ $('go').onclick = async () => {
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(performance.now() - T0), fromPlayMs: Math.round(performance.now() - TP) });
   setStep('NAME');   // the plan is in her head before anything else loads
   /* LIPS: a sink on her voice. A lips failure can never touch the voice. */
-  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on'); }
+  if (MODE === 'lips'){ try { const m = await lightMouth({ video: body, canvas: $('nova'), kitUrl: '../media/light/', audioCtx: ac, voiceNode: vf.voiceNode }); window.lightState = m.state; log('LIPS', 'light mouth on');
+      /* per line proof for the log (no screen needed): how the mouth moved while she spoke. Open % should follow her speech; loudness
+         (dB) shows whether her LIVE voice sits inside the level rule (-42..-14 dB). Measured 2026-12-16 on test_voice: mouth closed in
+         every pause, open in speech, ~7 changes a second. */
+      const L = { n: 0, open: 0, sum: 0, maxDb: -99, ch: 0, last: 0 }; let on = false;
+      setInterval(() => { if (!on) return; const st = m.state; L.n++; if (st.level > 0) L.open++; L.sum += st.level; L.maxDb = Math.max(L.maxDb, st.db); if (st.level !== L.last) L.ch++; L.last = st.level; }, 33);
+      window.lipsOn = v => { if (v) { on = true; Object.assign(L, { n: 0, open: 0, sum: 0, maxDb: -99, ch: 0, last: 0 }); }
+        else if (on) { on = false; if (L.n > 5) log('LIPS', 'line', { ms: L.n * 33, openPct: Math.round(100 * L.open / L.n), avgLevel: +(L.sum / L.n).toFixed(2), maxDb: L.maxDb, changesPerSec: +(L.ch / (L.n / 30)).toFixed(1) }); } }; }
     catch (e) { fail('LIPS', 'light mouth failed: ' + (e.message || e) + ' (voice goes on)'); drawBodyOnly(); } }
   else if (MODE === 'voice') drawStill(); else drawBodyOnly();
   function setStep(st){ S.step = st; S.heard = ''; S.coach = ''; vf.setStep(stepText(st), MODE === 'voice' ? [] : (STEP_TOOLS[st] || [])); log('SCRIPT', 'step', st);
@@ -238,7 +245,9 @@ $('go').onclick = async () => {
     if (kind === 'noise') log('VOICE', 'noise ignored', d || '(empty)');
     if (kind === 'reply-time'){ RT.push(d.ms); log('VOICE', 'reply-time', { ms: d.ms, clock: 'child last word -> her first sound' }); }
     if (kind === 'kid-text'){ quickReact(String(d || '')); kidSincePlan = true; }
-    if (kind === 'her-start' && clipEl){ clipEl.pause(); }                 // her real voice always wins over a pre-made clip
+    if (kind === 'her-start' && clipEl){ clipEl.pause(); }
+    if (kind === 'her-start' && window.lipsOn) window.lipsOn(true);
+    if (kind === 'her-stop' && window.lipsOn) window.lipsOn(false);                 // her real voice always wins over a pre-made clip
     if (kind === 'her-stop' && S.coach){ S.coach = ''; vf.setStep(stepText(S.step)); log('SCRIPT', 'coach-note erased'); }   // (1) next line only
     if (kind === 'her-stop' && BRAIN2 && kidSincePlan && ['NAME', 'PICK'].includes(S.step)) plan();
     if (kind === 'early-reply') log('VOICE', 'early-reply', d);
