@@ -42,8 +42,14 @@ export const PoseEngine = {
     if (!window.tf) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
     if (!window.poseDetection) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js');
     await tf.setBackend('webgl');
-    this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
-      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING });
+    /* Our own copy of the model (media/models/movenet-lightning-4 = tfhub movenet/singlepose/lightning/4, fetched 2026-12-16): on Refael's
+       Android phone the Google download (tfhub.dev -> Kaggle) failed ("Failed to parse model JSON"), so the camera was off. Google's
+       address stays as the backup. */
+    const own = new URL('../media/models/movenet-lightning-4/model.json', import.meta.url).href;
+    try { this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
+      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING, modelUrl: own }); }
+    catch (e) { console.warn('[pose] own model failed, trying Google', e); this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
+      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }); }
     return 'movenet';
   },
 
