@@ -36,6 +36,13 @@ async function intro(T, pick) {
   await T.p.evaluate(() => kidSays('My name is Rafi')); check(await T.until(/^name "?Rafi/), 'name saved: Rafi');
   await T.until(/^step PICK/); await T.p.waitForTimeout(900);
   await T.p.evaluate(g => kidSays('I want ' + g), pick); check(await T.until(new RegExp('^pick .*' + pick)), 'pick saved: ' + pick);
+  /* the FUN intro (2026-12-16): exact clips in order, 3-2-1 cards, no camera verdict, then the game */
+  const say = pick === 'freeze' ? 'fi1' : 'ei1', cnt = pick === 'freeze' ? 'fc1' : 'ec1';
+  check(await T.until(new RegExp('^fun-say "?' + say)), 'fun intro: says the pick line (' + say + ')');
+  check(await T.until(new RegExp('^fun-count "?' + cnt), 15000), 'fun intro: 3-2-1 countdown clip (' + cnt + ')');
+  check(await T.until(/^fun-ready "?rd1/, 15000), 'fun intro: "Woo! Let\'s get ready!"');
+  check(await T.until(/^intro-done/, 15000), 'fun intro: then the game');
+  check(!(await T.L()).some(l => /^(challenge-result|statue-result|moving-result)/.test(l)), 'fun intro: no camera verdict in the intro');
 }
 /* common end checks */
 async function endChecks(T, lg) {

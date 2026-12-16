@@ -124,8 +124,8 @@ const STEPS = {
   NAME: `PHASE NAME. You are Nova, their dance teacher. Goal: learn the child's name. Say hi once ("Hi! I'm Nova, your dance teacher! What's
          your name?"), then listen. When they tell you their name, call child_name AND in the same turn say out loud, warm and short:
          "<name>! Do you feel like Energy, or Freeze?" (the buttons are on their screen).`,
-  PICK: `PHASE PICK. Goal: the child picks Energy or Freeze. Do not repeat the question you just asked. When they pick, call game_pick AND in
-         the same turn echo their pick in under 6 words. If what they say is not a game, ask once more and say they can tap a button. If they
+  PICK: `PHASE PICK. Goal: the child picks Energy or Freeze. Do not repeat the question you just asked. When they pick, call game_pick WITHOUT saying
+         anything - the app says the pick and plays a short countdown in your voice. If what they say is not a game, ask once more and say they can tap a button. If they
          correct their name, call child_name. Keep it loose and quick - the whole intro is about 40 seconds.`,
   BAR:  `PHASE BAR (the Energy challenge, ~10 s). Stage notes lead every line: say ONLY what a note asks, in your own warm words. Cheer ONLY
          what a note says happened (never claim "so low" unless the note says so). If the child talks, answer in at most 6 words, no game
@@ -133,6 +133,7 @@ const STEPS = {
   FRZ:  `PHASE FREEZE (the Freeze challenge, ~10 s). Stage notes lead every line: say ONLY what a note asks, in your own warm words. Never
          say "freeze" on your own and never count down. Cheer ONLY what a note says happened. If the child talks, answer in at most 6 words,
          no game instructions, and stay in the challenge.`,
+  FUN:  `PHASE FUN (the app plays a short countdown in your voice, ~10 s). Say NOTHING unless a stage note asks.`,
   GO:   `PHASE GO. The intro is over. Say ONE short happy line that you are going to the game now, with the child's name. Nothing else.`,
   GAME_F: `PHASE FREEZE GAME (about one minute). Music plays and the child dances; when the music stops they hold still like a statue. Stage
          notes lead every line: say ONLY what a note asks, in your own warm words, 3-8 words. Never say "freeze" on your own, never count
@@ -165,6 +166,7 @@ const CLIP = n => '../media/voice-clips/' + n + '.mp3';
 const REACT = ['r01', 'r02', 'r03', 'r04', 'r05', 'r06', 'r07', 'r08', 'r09', 'r10'];     // CANNED-SOUND LAW: >= 8 variants, rotated
 const ECHO = { freeze: ['pf1', 'pf2', 'pf3'], energy: ['pe1', 'pe2', 'pe3'] };
 if (BRAIN2) [...REACT, ...ECHO.freeze, ...ECHO.energy].forEach(n => { const a = new Audio(CLIP(n)); a.preload = 'auto'; });
+['fi1', 'fc1', 'ei1', 'ec1', 'rd1'].forEach(n => { const a = new Audio(CLIP(n)); a.preload = 'auto'; });   // the fun intro's exact lines
 let clipEl = null, lastClip = '', lastReactAt = -1e9;
 const playClip = (list, why) => new Promise(ok => { const pick = list.filter(n => n !== lastClip); const n = pick[Math.floor(Math.random() * pick.length)]; lastClip = n;
   const a = new Audio(CLIP(n)); a.preservesPitch = false; a.playbackRate = 0.97 + Math.random() * 0.06;
@@ -233,13 +235,13 @@ $('go').onclick = async () => {
             if (S.step === 'PICK') { if (!S.name || nm.toLowerCase() === S.name.toLowerCase()) return 'noted';
               const old = S.name; S.name = nm; log('SCRIPT', 'name-corrected', { from: old, to: nm }); return 'Name corrected to ' + nm + '. Say sorry in 3 words, use ' + nm + ' from now on, and ask the pick again.'; }
             S.name = nm; log('SCRIPT', 'name', S.name); setStep('PICK'); return 'noted: ' + S.name + '. If you did not say it yet, say: "' + S.name + '! Do you feel like Energy, or Freeze?"'; } },
-        { name: 'game_pick', description: 'Save the child\'s game pick. Use when: the child just said Freeze or Energy (or tapped a button). Do NOT use when: they said anything else - then ask again "Freeze, or more Energy?". Never pick for them.' + (BRAIN2 ? ' Call it WITHOUT saying anything: the app says the pick out loud for you.' : ''),
+        { name: 'game_pick', description: 'Save the child\'s game pick. Use when: the child just said Freeze or Energy (or tapped a button). Do NOT use when: they said anything else - then ask again "Freeze, or more Energy?". Never pick for them.' + ' Call it WITHOUT saying anything: the app says the pick out loud for you.',
           parameters: { type: 'object', properties: { game: { type: 'string', enum: ['freeze', 'energy'] } }, required: ['game'] },
           handler: a => { const said = S.heard.toLowerCase(), tapped = S.tapped;
             if (S.step !== 'PICK' || S.pick) { log('SCRIPT', 'blocked', 'game_pick outside its step: ' + a.game); return 'Not now - do not pick a game.'; }
             if (tapped !== a.game && !said.includes(a.game) && !(a.game === 'freeze' && /free[sz]/.test(said))) { log('SCRIPT', 'blocked', 'pick not heard: ' + a.game + ' | heard: ' + said.slice(-80));
               return 'The child did NOT pick yet. Ask again: "Freeze, or more Energy?"'; }
-            choosePick(a.game, 'said'); return BRAIN2 ? '§silent noted: ' + a.game + '. The app already said it out loud - say nothing now.' : 'noted: ' + a.game + '. If you did not echo it yet, echo it in under 6 words.'; } },
+            choosePick(a.game, 'said'); return '§silent noted: ' + a.game + '. The app says it out loud - say nothing now.'; } },
       ] });
   } catch (e) { fail('VOICE', 'her live voice is not connected: ' + (e.message || e)); clearTimeout(capT); return; }
   window.vf = vf; log('VOICE', 'connected', { ms: Math.round(now() - T0), fromPlayMs: Math.round(now() - TP) });
@@ -267,9 +269,22 @@ $('go').onclick = async () => {
       await quiet(); if (S.over) return;
       log('SCRIPT', 'intro-done', { name: S.name, pick: S.pick, challenge: S.bar }); runGame(); })(); }
   function choosePick(g, how){ if (S.pick || S.step !== 'PICK') return; S.pick = g; if (how === 'tapped') S.tapped = g; $('pick').style.display = 'none'; log('SCRIPT', 'pick', { game: g, how });
-    if (BRAIN2) playClip(ECHO[g], 'instant-echo');
-    else if (how === 'tapped') note('The child tapped the ' + g + ' button. Echo their pick in under 8 words.');
-    (async () => { await quiet(); await clipDone(); vf.listen(false); log('SCRIPT', 'listen-only: challenge'); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }
+    funIntro(g); }
+  /* FUN INTRO (Refael 2026-12-16, after room 6ac: she changed the fixed lines, the camera verdict made it slow): super short, fun, NO
+     judgment, NO camera. Exact lines from clips in her voice (media/voice-clips, gpt-4o-mini-tts marin, checked by whisper):
+     "Freeze it is! We dance freely, and when I count down, you freeze!" -> "Three, two, one, FREEZE!" (+ 3-2-1 cards on the word) ->
+     "Woo! Let's get ready!" -> the music and the game. Energy: the same with "go low". Card times = the clip's word starts (silencedetect). */
+  const FUN = { freeze: { say: 'fi1', count: 'fc1', last: 'FREEZE!', at: [0, 810, 1590, 2560] },
+                energy: { say: 'ei1', count: 'ec1', last: 'GO LOW!', at: [0, 880, 1630, 2790] } };
+  async function funIntro(g){ const F = FUN[g];
+    vf.listen(false); setStep('FUN'); log('SCRIPT', 'listen-only: fun intro');
+    await quiet(); await clipDone(); if (S.over) return;
+    await playClip([F.say], 'fun-say'); if (S.over) return;
+    const c = playClip([F.count], 'fun-count'); const T = [];
+    ['3', '2', '1', F.last].forEach((t, k) => T.push(setTimeout(() => card(t), F.at[k])));
+    await c; await new Promise(r => setTimeout(r, 1300)); T.forEach(clearTimeout); card(null); if (S.over) return;
+    S.bar = 'pass'; await playClip(['rd1'], 'fun-ready'); if (S.over) return;
+    log('SCRIPT', 'intro-done', { name: S.name, pick: S.pick, intro: 'fun' }); runGame(); }
   async function challenge(fn){ let r;
     await camReady;
     try { r = await fn(); } catch (e) { r = { res: 'pass', why: e.message }; fail('SCRIPT', 'challenge error: ' + e.message); }
