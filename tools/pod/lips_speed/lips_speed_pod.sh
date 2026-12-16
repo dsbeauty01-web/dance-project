@@ -64,8 +64,12 @@ stage "voice16k $(ffprobe -v error -show_entries format=duration -of csv=p=0 /ro
 mkdir -p $OUT/soulx
 SD=${SOULX_DIR:-$SOULX_ROOT/SoulX-FlashHead}
 stage "soulx start (dir $SD, lossy_accel=${FLASHHEAD_LOSSY_ACCEL:-unset})"
-[ "${LS_SKIP_SOULX:-0}" = 1 ] && stage "soulx skipped (LS_SKIP_SOULX=1)" || ( cd $SD && timeout ${LS_SOULX_TIMEOUT:-1500} $PY $R/tools/pod/lips_speed/lips_speed_soulx.py /root/voice16k.wav $R/tools/pod/assets/nova_face_ref.png $OUT/soulx ) > $OUT/soulx/run.log 2>&1
-[ "${LS_SKIP_SOULX:-0}" = 1 ] || stage "soulx done rc=$? : $(grep -c '^RESULT' $OUT/soulx/run.log) results; $(tail -1 $OUT/soulx/run.log | cut -c1-200)"
+if [ "${LS_SKIP_SOULX:-0}" = 1 ]; then stage "soulx skipped (LS_SKIP_SOULX=1)"; else
+  for LA in ${LS_LOSSY_PASSES:-0}; do     # LS_LOSSY_PASSES="0 1": a second pass with FLASHHEAD_LOSSY_ACCEL=1 (FP8)
+    if [ "$LA" = 1 ]; then export FLASHHEAD_LOSSY_ACCEL=1; else unset FLASHHEAD_LOSSY_ACCEL; fi
+    ( cd $SD && timeout ${LS_SOULX_TIMEOUT:-1500} $PY $R/tools/pod/lips_speed/lips_speed_soulx.py /root/voice16k.wav $R/tools/pod/assets/nova_face_ref.png $OUT/soulx ) > $OUT/soulx/run_lossy$LA.log 2>&1
+    stage "soulx lossy=$LA done rc=$? : $(grep -c '^RESULT' $OUT/soulx/run_lossy$LA.log) results; $(grep '^RESULT' $OUT/soulx/run_lossy$LA.log | cut -c1-330 | tr '\n' ' ')"
+  done; unset FLASHHEAD_LOSSY_ACCEL; fi
 
 # 4) Ditto grid (one server at a time on this GPU; SoulX has exited)
 wait $DSPID; stage "ditto setup: $(tail -2 $OUT/ditto_setup.log | tr '\n' ' ' | cut -c1-200)"
@@ -73,6 +77,7 @@ mkdir -p $OUT/ditto
 export DITTO_SRC=$R/tools/pod/assets/nova_talk_square_closed.mp4 DITTO_FACE_ROBUST=1 DITTO_AMP=${DITTO_AMP:-0.8} DITTO_GRAIN=0 DITTO_MASK=lower \
        DITTO_PASTE_GATE=1 DITTO_PASTE_OFF_MS=80 DITTO_PASTE_XFADE_MS=120 DITTO_ON_RMS=0.012 DITTO_FAST_CLOSE=1 DITTO_DEBT_FIX=1 \
        DITTO_FAST_PRIME=1 DITTO_VAD=1 DITTO_EYE_HOLD=1 DITTO_THREADS=6 DITTO_STATS_EVERY=25 DITTO_GATE=1
+[ "${LS_SKIP_DITTO:-0}" = 1 ] && LS_DITTO_CFGS=" "
 for cfg in ${LS_DITTO_CFGS:-26:10 35:25 26:25 20:25 15:25 10:25 5:25 35:12 26:12 20:12 15:12 10:12 5:12 26:5 20:5 15:5 10:5 5:5}; do
   P=${cfg%%:*}; C=${cfg##*:}; tag=p${P}_c${C}
   export DITTO_PRIME=$P DITTO_CHUNK=$C DITTO_TAKE_TIMEOUT=$(python3 -c "print(round($C*0.04*0.875,3))")

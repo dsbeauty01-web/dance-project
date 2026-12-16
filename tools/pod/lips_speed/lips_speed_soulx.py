@@ -53,12 +53,14 @@ log("loaded in", round(time.time() - t0, 1), "s; vae_stride_t", stride, "gpu", t
 
 w = wave.open(voice); assert w.getframerate() == SR and w.getnchannels() == 1
 v = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768.0
-track0 = np.concatenate([np.zeros(SR, np.float32), v, np.zeros(2 * SR, np.float32)])
+REP = int(E("LS_REPEAT", "1"))            # LS_REPEAT=N: her voice N times with 0.6 s pauses (drift check on a long talk)
+track0 = np.concatenate([np.zeros(SR, np.float32)] + [np.concatenate([v, np.zeros(int(0.6 * SR), np.float32)]) for _ in range(REP)] + [np.zeros(2 * SR, np.float32)])
+SUF = (f"_r{REP}" if REP > 1 else "") + ("_lossy" if E("FLASHHEAD_LOSSY_ACCEL") == "1" else "")
 
 cfgs = E("LS_SOULX_CFGS", "33:2:8,25:2:8,17:2:8,9:1:8,17:2:2,21:2:8").split(",")
 for c in cfgs:
     F, ml, cs = [int(x) for x in c.split(":")]
-    tag = f"f{F}_m{ml}_a{cs}"
+    tag = f"f{F}_m{ml}_a{cs}{SUF}"
     res = {"tag": tag, "frame_num": F, "motion_latents": ml, "cached_audio_s": cs}
     if (F - 1) % stride:
         res["accepted"] = False; res["why"] = f"frame_num {F} is not 1 + {stride}k (the Lite VAE packs {stride} frames per latent)"
