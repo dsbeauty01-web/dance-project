@@ -55,12 +55,13 @@ export async function startCamera({ video, overlay, log = () => {}, fake = false
           if (t - t0 > maxMs) { subs.delete(fn); done({ res: 'pass', movedMs: Math.round(total) }); } };
         subs.add(fn);
         setTimeout(() => { if (subs.has(fn)) { subs.delete(fn); done({ res: 'pass', movedMs: Math.round(total), why: 'no frames' }); } }, maxMs + 500); }); },
-    async goLow({ onLower = () => {}, onWin = () => {}, signal = null } = {}) {
-      const stand = await collect(1500);
+    /* P: the bar rule (default LOW = the Energy game). The intro passes an easier one (Refael 2026-12-16: "easier, shorter, forgiving"). */
+    async goLow({ onLower = () => {}, onWin = () => {}, signal = null, P = undefined, standMs = 1500 } = {}) {
+      const stand = await collect(standMs);
       if (signal && signal.aborted) return { res: 'stopped', state: null };
-      let bar = standingBar(stand, A) || closeBar(stand, A);
+      let bar = standingBar(stand, A, P) || closeBar(stand, A, P);
       if (!bar) { log('SCRIPT', 'bar', 'no body seen in 1.5 s - pass (claims nothing)'); return { res: 'pass', state: null }; }
-      const beat = createLowBeat({ bar }); beat.start(performance.now()); drawBar(bar.barY, 0);
+      const beat = createLowBeat({ bar, P }); beat.start(performance.now()); drawBar(bar.barY, 0);
       log('SCRIPT', 'bar', { armed: bar });
       return await new Promise(done => {
         const fn = (f, t) => { const r = beat.feed(f, t); drawBar(beat.barNow.barY, beat.progress());

@@ -31,7 +31,9 @@ const person = (dx = 0, dy = 0) => ({ nose: { x: .5 + dx, y: .30 + dy, vis: .9 }
   lElbow: { x: .38 + dx, y: .55 + dy, vis: .9 }, rElbow: { x: .62 + dx, y: .55 + dy, vis: .9 }, lWrist: { x: .36 + dx, y: .66 + dy, vis: .9 }, rWrist: { x: .64 + dx, y: .66 + dy, vis: .9 },
   lHip: { x: .45 + dx, y: .70 + dy, vis: .9 }, rHip: { x: .55 + dx, y: .70 + dy, vis: .9 } });
 await run('FREEZE: dances, then holds still after FREEZE = WIN', 'freeze', '(t, after) => after ? person(0, 0) : person(Math.sin(t) * 0.06, 0)', { res: 'win', freezeCall: true });
-await run('FREEZE: sits still the whole time = NO win, no FREEZE call', 'freeze', '(t) => person(0.001 * Math.sin(t), 0)', { res: 'pass', freezeCall: false });
+await run('FREEZE (forgiving): sits still = FREEZE is called anyway, still after it = WIN', 'freeze', '(t) => person(0.001 * Math.sin(t), 0)', { res: 'win', freezeCall: true });
 await run('FREEZE: dances, keeps dancing in the freeze = NO win', 'freeze', '(t) => person(Math.sin(t) * 0.06, 0)', { res: 'pass', freezeCall: true });
 await run('ENERGY: stands, then dips under the bar = WIN', 'energy', '(t) => t < 40 ? person(0, 0) : person(0, 0.2)', { res: 'win' });
+await run('ENERGY (easier): a small dip is enough = WIN', 'energy', '(t) => t < 30 ? person(0, 0) : person(0, 0.08)', { res: 'win' });
+await run('ENERGY: no dip at all = no win, nothing claimed', 'energy', '(t) => person(0, 0)', { res: 'pass' });
 await b.close(); console.log(fail ? '\nFAILED ' + fail : '\nALL PASS'); process.exit(fail ? 1 : 0);
