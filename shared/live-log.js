@@ -13,6 +13,13 @@ export function liveLog({ api = 'https://novapython.onrender.com', page = 'page'
     box = document.createElement('div');
     box.style.cssText = 'position:fixed;left:8px;bottom:8px;width:min(46vw,520px);max-height:38vh;overflow:auto;z-index:50;background:rgba(0,0,0,.72);color:#e8e8ff;font:12px/1.35 ui-monospace,Menlo,monospace;padding:6px 8px;border-radius:10px;pointer-events:auto';
     box.innerHTML = '<div style="color:#ffc83d;font-weight:700">LIVE LOG · ' + room + '</div>';
+    box.id = 'livelog';
+    /* phone (narrow screen): the log covered the child's camera box and the captions (mobile check 2026-12-16). It starts folded behind
+       a small button; it keeps logging and sending to the server either way. */
+    if (innerWidth < 700) { box.style.display = 'none'; const t = document.createElement('button'); t.id = 'logbtn'; t.textContent = '📜 log';
+      t.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:51;font:600 12px/1 system-ui,sans-serif;padding:6px 10px;border:0;border-radius:999px;background:rgba(0,0,0,.6);color:#e8e8ff';
+      t.onclick = () => { const on = box.style.display === 'none'; box.style.display = on ? 'block' : 'none'; box.style.bottom = '40px'; box.style.width = 'calc(100vw - 16px)'; };
+      document.body.appendChild(t); }
     document.body.appendChild(box);
   }
   const COL = { VOICE: '#7fd4ff', SCRIPT: '#ffd27f', LIPS: '#c79bff', ERR: '#ff6b6b' };
