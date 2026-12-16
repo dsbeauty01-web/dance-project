@@ -201,7 +201,10 @@ try {
       fetch('freeze2/script.json').then(r => r.json()).then(j => { TUNE = j.tune; if (!TUNE) throw new Error('freeze judge tune missing'); }) ]),
   ]);
 } catch (e) { fail('SCRIPT', 'an asset is missing: ' + (e.message || e) + ' - the game claims nothing without it'); }
-await camReady;
+/* Play does not wait for the camera more than 4 s (Refael 2026-12-16: 'stuck on loading' = camera model took 22 s). It keeps loading in
+   the background; the challenge and the game wait for it, while the talk is already going. */
+let camDone = false; camReady.then(() => { camDone = true; });
+await Promise.race([camReady, new Promise(r => setTimeout(r, 4000))]); if (!camDone) log('SCRIPT', 'camera still loading - Play is open, the game waits for it');
 $('go').disabled = false; $('go').textContent = '▶ Play'; badge('ready'); log('VOICE', 'ready', { ms: Math.round(now() - T0) });
 
 /* ---------- PLAY ---------- */
@@ -265,6 +268,7 @@ $('go').onclick = async () => {
     else if (how === 'tapped') note('The child tapped the ' + g + ' button. Echo their pick in under 8 words.');
     (async () => { await vf.whenQuiet(); await clipDone(); setStep(g === 'freeze' ? 'FRZ' : 'BAR'); })(); }
   async function challenge(fn){ let r;
+    await camReady;
     try { r = await fn(); } catch (e) { r = { res: 'pass', why: e.message }; fail('SCRIPT', 'challenge error: ' + e.message); }
     try { cam && cam.pause(); } catch (_) {}
     S.bar = r.res; log('SCRIPT', 'challenge-result', r);
@@ -309,6 +313,7 @@ $('go').onclick = async () => {
     G.game = S.pick || 'freeze'; G.startedAt = now(); vf.listen(true);
     setStep(G.game === 'freeze' ? 'GAME_F' : 'GAME_E'); hud(G.game === 'freeze' ? '⭐ 0' : '⚡ 0');
     if (face) face.gameOn(true);
+    await camReady;
     try { if (cam) cam.resume(); if (G.game === 'freeze') await freezeGame(); else await energyGame(); }
     catch (e) { fail('SCRIPT', 'game error: ' + (e.message || e) + ' (the goodbye claims only facts logged before it)'); }
     log('SCRIPT', 'game-result', { game: G.game, rounds: G.rounds, stars: G.stars, lows: G.lows, ms: Math.round(now() - G.startedAt) });
