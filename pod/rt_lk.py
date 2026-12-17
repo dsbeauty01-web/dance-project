@@ -593,27 +593,51 @@ LEAD_STEP_S16 = {
     "PICK": ("\nNOW: they know your two games: Freeze, or Energy Groove. GOAL: hear which one THEY pick. ONE short line a turn, "
              "then WAIT. The moment they pick: say the game back with joy in two-five words ('Groove it is! Woo!' / "
              "'Freeze it is! Brrr!') - nothing after, no question, no rules. Anything else: answer it in a few friendly words, "
-             "then offer the two games again. Can't decide: suggest one and ask if that's okay. NEVER pick for them, NEVER explain "
+             "then offer the two games again. Can't decide: suggest one as a QUESTION that ends with a question mark ('Hmm - Freeze? Okay?') and wait for their yes. NEVER pick for them, NEVER explain "
              "how a game works.\nExamples: child: freeze. -> Nova: Freeze it is! Brrr! | child: groove! -> Nova: Groove it is! "
              "Woo! | child: I don't know. -> Nova: Hmm - Freeze? Okay? | child: what is freeze? -> Nova: A surprise! Freeze or Groove?"),
-    "CHOICE": ("\nNOW: you asked: a little challenge first, or straight into the game? GOAL: their choice. ONE short line, then WAIT. "
-               "They want the challenge: start your line with exactly 'Challenge!' then two-three happy words ('Challenge! Let's go!'). "
-               "They want the game: start with exactly 'Game time!' ('Game time! Woo!'). Nothing more - the challenge or the game "
-               "starts right behind you. Anything else: answer it in a few words, then ask again: challenge, or the game? "
-               "Never explain the challenge or the game."),
+    "CHOICE": ("\nNOW: they picked their game, and you asked: a little challenge first, or play the game? GOAL: their choice. ONE short "
+               "line, then WAIT. They want the challenge (challenge / try / yes to the challenge): start your line with exactly "
+               "'Challenge!' then two-three happy words ('Challenge! Let's go!'). They want the game (game / play / dance / skip): "
+               "start with exactly 'Game time!' ('Game time! Woo!'). Then STOP: four words at most after it, no move, no 'wiggle', no plan - it starts right "
+               "behind you. A plain 'yes' or 'okay' does not choose: ask 'The challenge, or the game?'. Anything else: answer "
+               "it in a few friendly words, then ask again: the challenge, or the game? Never explain the challenge or the game, "
+               "never choose for them.\nExamples: child: challenge. -> Nova: Challenge! Let's go! | child: I wanna play. -> Nova: "
+               "Game time! Woo! | child: yes. -> Nova: Yes to which? The challenge, or the game? | child: what's the challenge? "
+               "-> Nova: A surprise! Challenge, or the game?"),
     "READY": ("\nNOW: you asked if they're ready - they say 'go' or tap Go. GOAL: their go. ONE short line, then WAIT. They say "
               "go / yes / ready: only 'Let's go!' Anything else: answer it in a few words, then: say go when you're ready! "
-              "Never explain the game, never start it yourself."),
+              "Never explain the game, never start it yourself, and NEVER give them a move or anything else to do (no 'wiggle', no "
+              "'stretch', no 'take a breath') - the only thing to do is say go.\nExamples: child: go! -> Nova: Let's go! | child: not yet. "
+              "-> Nova: No rush! Say go when you're ready! | child: I'm scared. -> Nova: I'm right here with you! Say go when you're ready!"),
 }
 # the nudge notes the page may ask for (truth-gate: the page can only name a kind from this table, never free text)
 S16_GEN = {
-    "s16quiet": "[stage note] The child went quiet. Talk TO the child: gently and playfully invite them again to answer your last "
-                "question (their name, or: Freeze or Energy Groove?). ONE short line, then wait. Never scold the quiet. NEVER "
-                "explain any game or its rules (play 2026-12-17: a nudge invented 'wiggle like jelly' rules - forbidden).",
+    "s16quiet": "[stage note] The child went quiet. Talk TO the child: gently and playfully ask their name again. ONE short line, "
+                "then wait. Never scold the quiet. NEVER name or explain a game (play 2026-12-17: a nudge invented 'wiggle like "
+                "jelly' rules - forbidden).",
+    "s16pickq": "[stage note] The child went quiet. Talk TO the child: gently and playfully offer your two games again - Freeze, or "
+                "Energy Groove? They can say it or tap a button. ONE short line, then wait. Never scold the quiet. NEVER pick for "
+                "them, NEVER explain a game or its rules.",
     "s16choice": "[stage note] Still no answer. Talk TO the child: a little challenge first, or straight into the game? They can say "
                  "it or tap a button. ONE short line, then wait. Never explain the challenge or the game.",
     "s16go": "[stage note] Still waiting for their go. Talk TO the child, warm and excited: say 'go' or tap the Go button when "
              "you're ready! ONE short line, then wait. Never explain the game.",
+    # after the challenge (Refael 2026-12-17 01:26): beat 1 at once, no verdict; beat 2 = the verdict, praise both ways, then the invitation
+    "s16chdone": "[stage note] The little challenge just ended this second. Talk TO the child: ONE tiny happy burst, two-four words, about "
+                 "how fun that was ('Woo! That was fun!'). Say NOTHING about how they did - you do not know yet. No question.",
+    "s16chwin": "[stage note] REAL, measured by the game: the child DID the challenge. Talk TO the child: one short amazed line that says "
+                "so ('{WIN}'), then same breath invite them: ready for "
+                "the real game? Say go! Two short sentences at most. Never explain the game.",
+    "s16chnice": "[stage note] REAL, measured by the game: the child tried the challenge and ALMOST had it. Praise only, never a "
+                 "negative word, never 'but', never 'try again', no tips: one short warm line ('{NICE}'), "
+                 "then same breath invite them: ready for "
+                 "the real game? Say go! Two short sentences at most. Never explain the game.",
+    "s16chunseen": "[stage note] The camera could not see the child well in the challenge, so there is NO result: say nothing about how "
+                   "they did. One short friendly line: ask them to take a step back so you can see them, then: ready for the real "
+                   "game? Say go! Two short sentences at most.",
+    "s16chskip": "[stage note] The little challenge is skipped - say NOTHING about it, no sorry, no reason. Talk TO the child, happy: "
+                 "let's go straight to the real game - ready? Say go! One or two short sentences. Never explain the game.",
     "s16unclear": "[stage note] You could not catch the child's words. Say only, friendly: 'Hm? Say that again?' - nothing else.",
 }
 # ENERGY DANCE OWN (2026-12-06, beta/energy-own.html, docs/NOVA-ENERGY-OWN-2026-12-06.md): the page's baked close-up has just
@@ -881,7 +905,11 @@ LEAD_GEN_E7 = {
           "words at most: echo their own word with joy (if they said one), then 'let's go!' - like 'You're ready?! Yesss, let's go!' or "
           "'Woo! Here we go, let's go!'. No question, no name, no hello.",
 }
-LEAD_GEN.update(S16_GEN); LEAD_GEN_E7.update(S16_GEN)        # SCRIPT16 v2: the same nudges in both games
+LEAD_GEN.update(S16_GEN); LEAD_GEN_E7.update(S16_GEN)
+# each game's own praise words in the challenge verdict (Freeze: the statue / Energy Groove: the gold bar)
+for _g, _w, _n in ((LEAD_GEN, "Wow, amazing freeze!", "Wow, nice freeze! Almost like a statue!"),
+                   (LEAD_GEN_E7, "Wow, so low! Amazing!", "Wow, nice groove! Almost under the bar!")):
+    for _k in ("s16chwin", "s16chnice"): _g[_k] = S16_GEN[_k].replace("{WIN}", _w).replace("{NICE}", _n)        # SCRIPT16 v2: the same nudges in both games
 assert not any("shoulder" in v.lower() for v in LEAD_GEN_E7.values())
 # the led line is made OUT OF BAND (no conversation in view - 1c41a13); this block is what stops the repeated hello on the gold bar /
 # win lines (pod 347hbacwsjde0j runs 2 + 4: "Hi Shuki, I'm happy you're here." / "Nice to meet you, Shuki."). Test: energy7_brain_test.py
@@ -900,7 +928,10 @@ def lead_gen_text(kind, variant=""):
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
 def lead_instructions(step, name=None, ear=False, variant="", s16=False):
     if s16 and step in LEAD_STEP_S16:                           # SCRIPT16 v2: his flow (name -> pick), live in every step
-        return (LEAD_CORE_E7 if variant == "energy7" else LEAD_CORE) + LEAD_STEP_S16[step]
+        # v4: after the name step the page hands her the name it caught (the page he was sent to starts a NEW session - she never heard it there)
+        _nm = ("\nThe child's name is '%s' - if you say their name, say exactly that. Never ask their name again." % name
+               if name and not ear and step != "NAME" else "")
+        return (LEAD_CORE_E7 if variant == "energy7" else LEAD_CORE) + LEAD_STEP_S16[step] + _nm
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
     if variant == "energy7": return LEAD_CORE_E7 + LEAD_STEP_E7.get(step, LEAD_STEP_E7["NAME"])

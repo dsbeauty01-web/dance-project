@@ -1100,15 +1100,29 @@ async function leadHerSaid(tFrom, capMs){ const t0 = performance.now();
 async function leadHerStarted(tFrom, capMs){ const t0 = performance.now();
   while (performance.now() - t0 < capMs){ if (herV.startedAt > tFrom) return true; await sleep(30); } return false; }
 /* ── SCRIPT16 v3 (Refael 2026-12-17 01:00 - his flow, word for word where it must be, LIVE everywhere else) ──
-   greet "Hi! I'm Nova, your AI dance teacher! What's your name?" -> HER live answer to the name ("cool name!") + the two games
-   (Freeze / Energy Groove) -> the pick (words, her own echo, or a tap) -> HER live cheer -> (other game? a clean scene change
-   AFTER her cheer, never mid-talk) -> "Wanna try a little challenge first, or jump right into the game?" (+ 2 buttons; her live
-   answer) -> the REAL challenge on the game's own engine (Freeze: music, stop, the freeze2 Hold judge on his body, the game's ice
-   and gold effects / Energy: the gold bar, low-beat judge) -> "Ready? Say go, or tap Go!" (voice or button, never a timer) ->
-   "Woo! Let's get ready!" -> the game. No auto-pick, no auto-start: she waits and re-invites. Nudges never explain rules. */
+   v4 logic pass (2026-12-17, items 1-2-3; source of truth = tools/pod/s16/*.js, spliced by tools/pod/s16/build.py, tested by
+   tools/pod/s16/test.mjs - never edit this block in the page by hand):
+   1. greet  "Hi! I'm Nova, your AI dance teacher! What's your name?"            (the ONE fixed opening line)
+   2. NAME   her live answer: "<name>! Cool name!" + her two games (Freeze / Energy Groove)   -> waits for the pick
+      PICK   words | her own echo | a tap  -> "<Game> it is!" (hers live; by tap: the page's line, so a tap is never silent)
+      (other game's page? opened only AFTER her cheer is heard to the end; that page does NOT greet again - its first line is the question)
+      CHOICE "wanna try a little <game> challenge first, or play the game?"  words | her echo | a tap
+        challenge -> the challenge -> READY "Ready for the game? Say go, or tap Go!" -> go (voice or tap) -> the game
+        game      -> straight to the game (choosing the game IS the go - no second "ready?")
+   3. she waits for the child in EVERY step: NO timeout, no auto-pick, no auto-start; quiet = she invites again (longer and
+      longer gaps, 9 s -> 30 s), and an invitation can only be one of the brain's fixed nudge kinds - it can never explain a game. */
 const S16 = Q.get('script') === '16';
 const S16_GAME = /energy7/.test(location.pathname) ? 'energy' : 'freeze';
 const S16_NAME = { freeze: 'Freeze', energy: 'Energy Groove' };
+const S16_SHORT = { freeze: 'Freeze', energy: 'Groove' };
+/* arriving from the other game's page: the pick is in the URL, the name stays in this tab's session store (never in a URL) */
+const S16_PICK0 = S16 && Q.get('pick') === S16_GAME ? S16_GAME : null;
+const S16_KID0 = (() => { if (!S16_PICK0) return null; try { const o = JSON.parse(sessionStorage.getItem('s16kid') || 'null');
+  return o && Date.now() - o.at < 120000 && typeof o.name === 'string' ? o.name.replace(/[^\p{L} '-]/gu, '').slice(0, 20) || null : null; } catch (e) { return null; } })();
+const s16ChoiceQ = (name, game) => (name ? name + ', wanna' : 'Wanna') + ' try a little ' + S16_SHORT[game] + ' challenge first, or play the game?';
+/* the arriving page's FIRST line replaces the greeting everywhere the page waits for "the greeting" (no second "what's your name?") */
+if (S16_PICK0) LEAD_L.greet = S16_NAME[S16_PICK0] + '! ' + s16ChoiceQ(S16_KID0, S16_PICK0);
+const S16_STEP0 = S16_PICK0 ? 'CHOICE' : 'NAME';             // her goal while that first line plays
 const s16 = { tap: null, choice: null, go: false };
 function s16Bar(kind){                                   // one button row for every question: 'pick' | 'choice' | 'go' | null
   let b = document.getElementById('s16pick');
@@ -1127,29 +1141,55 @@ function s16Count(t){ let d = document.getElementById('s16count');
     d.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font:900 120px system-ui,sans-serif;color:#ffc83d;text-shadow:0 6px 40px #000c;z-index:61;pointer-events:none;display:none;text-align:center';
     document.body.appendChild(d); }
   d.textContent = t || ''; d.style.display = t ? 'block' : 'none'; }
-const s16Pick = t => { t = String(t || '').toLowerCase(); return /\bfree[sz]|\bfrees|\bfreez/.test(t) ? 'freeze' : /\benerg|\benerj|\bgroov/.test(t) ? 'energy' : null; };
-const s16Echo = t => { t = String(t || ''); if (/\?\s*$/.test(t)) return null;          // her own question names both games
+/* ── the ears of the page: pure functions, unit-tested (tools/pod/s16/test.mjs) on the real transcripts of 2026-12-17 ──
+   RULE: the page decides only on a CLEAR word. A "no / not / don't" in the turn, both games in one turn, or a question = no decision:
+   she answers live and her own echo (she heard the sound itself) or the next turn decides. Never a guess. */
+const s16Neg = t => /\b(no|not|nope|don'?t|never|neither|wait|stop)\b/.test(t);
+const s16Pick = t => { t = String(t || '').toLowerCase(); if (s16Neg(t) || /\?\s*$/.test(t)) return null;
+  const f = /\bfree[sz]|\bfroze/.test(t), e = /\benerg|\benerj|\bgroov/.test(t); return f === e ? null : (f ? 'freeze' : 'energy'); };
+/* HER lines: a real '?' ANYWHERE in her line = she is still asking, nothing is decided (real model 2026-12-17: "Freeze? Okay." must
+   never count as his pick). She may open with her own little word ("No way! Game time!") - the key word counts anywhere in the line. */
+const s16Asks = t => /\?(?!!)/.test(t);                 // "Freeze?!" is her excited echo, not a question; "Freeze? Okay." is a question
+const s16Echo = t => { t = String(t || ''); if (s16Asks(t)) return null;
   const f = /free[sz]/i.test(t), e = /energ|groov/i.test(t); return f === e ? null : (f ? 'freeze' : 'energy'); };
-const s16Choice = t => { t = String(t || '').toLowerCase(); return /challeng|try|practi|test/.test(t) ? 'challenge' : /\bgame|\bplay|jump|skip|straight|just dance/.test(t) ? 'game' : null; };
-const s16ChoiceEcho = t => { t = String(t || ''); if (/\?\s*$/.test(t)) return null; return /^\W*challenge/i.test(t) ? 'challenge' : /^\W*game time/i.test(t) ? 'game' : null; };
-const s16Go = t => /\b(go|yes|yeah|yep|ready|start|let'?s|ok|okay|sure)\b/i.test(String(t || ''));
-async function s16Wait(cond, { step, nudge, maxNudges = 4, everyMs = 9000, onKid }){      // LIVE wait: her answers + gentle nudges, NO timeout
-  let seenK = kid.textAt, herAt = leadS.her.at || 0, lastKid = 0, quietFrom = performance.now(), n = 0, r = null;
-  while (!(r = cond())){ const now = performance.now();
+const s16Both = t => /free[sz]/i.test(String(t || '')) && /energ|groov/i.test(String(t || ''));   // her line offered the two games
+const s16Choice = t => { t = String(t || '').toLowerCase(); if (s16Neg(t) || /\?\s*$/.test(t)) return null;
+  const c = /challeng/.test(t), g = /\bgame\b|\bplay\b|\bjump|\bskip\b|\bstraight\b|\bdance\b/.test(t);
+  if (c !== g) return c ? 'challenge' : 'game';
+  return !c && /\btry\b|\bpracti[cs]e\b|\bwarm.?up\b/.test(t) ? 'challenge' : null; };
+const s16ChoiceEcho = t => { t = String(t || ''); if (s16Asks(t)) return null;
+  const c = /\bchallenge\b/i.test(t), g = /\bgame time\b/i.test(t); return c === g ? null : (c ? 'challenge' : 'game'); };
+const s16Go = t => { t = String(t || '').toLowerCase(); return !s16Neg(t) && !/\?\s*$/.test(t) && /\b(go|yes|yeah|yep|yup|ready|start|ok|okay|sure|let'?s)\b/.test(t); };
+const s16GoEcho = t => { t = String(t || ''); return !s16Asks(t) && /\blet'?s go\b/i.test(t) && !/\bsay go\b|\bwhen you'?re ready\b|\btap\b/i.test(t); };
+const s16Gap = n => Math.min(30000, 9000 + n * 4000);     // quiet -> she invites again after 9, 13, 17 ... 30 s, for as long as it takes
+/* LIVE wait, the heart of the intro: returns { v, via } only when the CHILD decided (via 'tap' | 'kid' = his words | 'her' = her echo of
+   what she heard). Every kid turn gets HER live answer. Quiet = a fixed-kind invitation. NO timeout: she never moves on alone. */
+async function s16Wait(tapped, { step, nudge, onKid, onHer }){
+  let seenK = kid.textAt, herAt = leadS.her.at || 0, lastKid = 0, quietFrom = performance.now(), n = 0;
+  for (;;){ const now = performance.now(); let v = tapped();
+    if (v) return { v, via: 'tap' };
     if (kid.textAt > seenK){ seenK = kid.textAt; lastKid = quietFrom = now; const t = kid.text;
-      log('lead-kid', JSON.stringify({ step, text: t })); if (onKid && (r = onKid(t))) break; leadAnswer(); }  // LIVE: she answers whatever was said
-    if (leadS.her.at > herAt){ herAt = leadS.her.at; if (onKid && lastKid && herAt - lastKid < 9000 && (r = onKid(null, leadS.her.text))) break; }
-    if (now - quietFrom > everyMs && !herV.on && (!lastKid || now - lastKid > 6000) && n < maxNudges){ quietFrom = now; n++; leadMake(nudge, { name: leadS.name || undefined, step }); }
-    await sleep(60); }
-  return r; }
-async function s16Exact(key, text, capMs = 10000){ leadLine(key, text, { step: 'GO' }); return leadPlayed(text, capMs); }
+      log('lead-kid', JSON.stringify({ step, text: t })); leadAnswer();     // LIVE: she answers whatever was said, decision or not
+      if (onKid && (v = onKid(t))) return { v, via: 'kid' }; }
+    if (leadS.her.at > herAt){ herAt = leadS.her.at; quietFrom = now;
+      if (onHer && lastKid && now - lastKid < 9000 && (v = onHer(leadS.her.text))) return { v, via: 'her' }; }
+    if (herV.on) quietFrom = now;                                         // the quiet clock starts when SHE has finished
+    if (now - quietFrom > s16Gap(n) && (!lastKid || now - lastKid > 6000)){ quietFrom = now; n++; leadMake(nudge, { name: leadS.name || undefined, step }); }
+    await sleep(60); } }
+/* her live line after a kid turn: wait until it STARTS (up to startMs: her answers started 2.1-3.3 s after his words on pod sb06faj2k1d64l) and is heard to the end (cap) */
+async function s16HerLine(startMs = 3500, capMs = 9000){ const tw = performance.now();
+  while (performance.now() - tw < startMs && !herV.on) await sleep(40);
+  while (herV.on && performance.now() - tw < capMs) await sleep(40);
+  return performance.now() - tw; }
+/* an exact line of the script in her voice; the step label is the step she is in (a label for the log - it never changes her goal) */
+async function s16Exact(key, text, capMs = 10000){ leadLine(key, text, { step: leadS.step || 'S16' }); return leadPlayed(text, capMs); }
 /* THE CHALLENGE, on this game's own engine (his words: "take the game's css html effects, accurate, fun") */
 async function s16Challenge(){
   leadStep('GO');                                                                      // no free answers while the challenge runs: timing first
   if (S16_GAME === 'freeze'){
     await s16Exact('ch1', "Here's the challenge: dance with the music, and when it stops, freeze like a statue!");
     const J = createJudges(tune), T = { ...tune, seenMin: 0.8 }; let hold = null, t0 = 0, res = null, lastT = performance.now() / 1000;
-    const song = new Audio('../freezegame/animal-freeze-song.mp3'); song.volume = 0.55;
+    const song = window.__s16song = new Audio('../freezegame/animal-freeze-song.mp3'); song.volume = 0.55;
     window.__s16fz = (k, t) => { lastT = t; J.update(k, t); if (hold){ const r = hold.feed(k, t); ring(Math.min(1, (t - t0) / 2.5), false);
       lights.iceDeep(Math.min(1, (t - t0) / 2.5)); if (r) res = r; } };
     card('Dance!', '💃'); lights.speedGlow(true); song.play().catch(() => {});
@@ -1159,13 +1199,12 @@ async function s16Challenge(){
     { const tw = performance.now(); while (!res && performance.now() - tw < 3400) await sleep(40); }
     if (!res && hold) res = hold.finish(); window.__s16fz = null; card(null); log('lead', 's16 freeze challenge: ' + res);
     if (res === 'held'){ ring(1, true); lights.flash('aboveHead'); setTimeout(() => { lights.snow('aboveHead'); lights.burst('aboveHead', 'gold'); }, 60);
-      await sleep(500); ring(null); lights.ice(false); await s16Exact('chw', "Brrr! A perfect statue! You're a freeze pro!"); }
-    else { ring(null); lights.ice(false); lights.iceDeep(0);
-      await s16Exact('chp', res === 'noshow' ? "Hmm, I couldn't see you! Step back a little for the game!" : "Woo, a wiggly snowman! You'll nail it in the game!"); }
-    return res; }
+      await sleep(500); ring(null); lights.ice(false); }
+    else { ring(null); lights.ice(false); lights.iceDeep(0); }
+    return res; }                                           // the result is REPORTED, never spoken here: her reaction is hers, live (script16Intro)
   /* Energy Groove: the gold bar (the game's own low-beat judge + effects) */
   await s16Exact('ch1', "Here's the challenge: go low, low, low, under the gold bar!");
-  const bar = placeBar(); if (!bar){ await s16Exact('chp', "Hmm, I can't see you yet! Step back a little for the dance!"); return 'nobar'; }
+  const bar = placeBar(); if (!bar) return 'nobar';
   const tArm = performance.now(), beat = createLowBeat({ bar }); DROP = { beat, armedAt: tArm }; beat.start(tArm); slideBar(bar);
   hint(bar.point === 'shoulders' ? '⬇ Duck under the bar!' : '⬇ Head under the bar!');
   let lowered = false;
@@ -1174,47 +1213,80 @@ async function s16Challenge(){
     await sleep(60); }
   const won = !!DROP.won; DROP.done = true; if (!won){ lights.levelBar(null); hint(null); }
   log('lead', 's16 bar challenge: ' + (won ? 'win' : 'pass'));
-  await s16Exact(won ? 'chw' : 'chp', won ? "So low! You did it! Groove master!" : "Nice try! We'll go super low in the dance!");
   if (won){ lights.levelBar(null); hint(null); }
   return won ? 'win' : 'pass'; }
+/* everything a challenge may have left on screen, off - used when a challenge is dropped mid-way (live first) */
+function s16ChallengeOff(){ window.__s16fz = null; s16Count(''); const off = [() => card(null), () => ring(null), () => lights.ice(false), () => lights.iceDeep(0), () => lights.speedGlow(false), () => lights.levelBar(null), () => hint(null), () => { if (typeof DROP !== 'undefined' && DROP) DROP.done = true; }];
+  for (const f of off){ try { f(); } catch (e) {} } try { window.__s16song && window.__s16song.pause(); } catch (e) {} }
 async function script16Intro(tAsk){
-  const step = st => { leadS.step = st; leadS.t[st] = Math.round(performance.now() - tAsk); leadStep(st); log('lead', 's16 step ' + st); };
-  let name = Q.get('kidname') || null;
-  let pick = (Q.get('pick') === 'energy' || Q.get('pick') === 'freeze') ? Q.get('pick') : null;
+  const step = (st, nm) => { leadS.step = st; leadS.t[st] = Math.round(performance.now() - tAsk); leadStep(st, nm || null); log('lead', 's16 step ' + st); };
+  let name = S16_KID0, pick = S16_PICK0, via = 'page';
+  log('lead', 'first line played=' + await leadPlayed(LEAD_L.greet, 15000));             // the greeting - or, on the page he was sent to, the question
   if (!pick){
-    log('lead', 'greeting played=' + await leadPlayed(LEAD_L.greet, 15000));             // the ONE fixed opening line
-    /* NAME -> PICK, live: she answers every turn herself (pod LEAD_STEP_S16 NAME/PICK goals) */
+    /* NAME, live. Done when the page caught a name, OR he already named a game, OR her own answer offered the two games
+       (she heard a name the page's ear could not spell - she goes on, so the page goes on WITH her, never against her). */
     step('NAME');
-    name = await s16Wait(() => leadS.name, { step: 'NAME', nudge: 's16quiet', onKid: (t) => {
-      if (!t) return null; const p = s16Pick(t); if (p){ pick = p; return 'skip-name'; }
-      const n = !/\?\s*$/.test(t) ? catchName(t, { asked: true }) : null; if (n) leadS.name = n; return null; } });
-    if (name === 'skip-name') name = null; else name = leadS.name;
-    if (!pick){ step('PICK'); s16Bar('pick');
-      pick = await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16quiet', onKid: (t, her) => t ? s16Pick(t) : s16Echo(her) }); }
-    s16Bar(null); leadS.pick = pick; log('lead', 's16 pick ' + pick + ' (name ' + (name || '-') + ')');
-    { const tw = performance.now(); while (performance.now() - tw < 1500 && !herV.on) await sleep(40);       // her live cheer starts...
-      while (herV.on && performance.now() - tw < 7000) await sleep(40); }                                     // ...and is heard to the end
+    const rN = await s16Wait(() => leadS.name || s16.tap, { step: 'NAME', nudge: 's16quiet',
+      onKid: t => { const p = s16Pick(t); if (p) return p; const n = !/\?\s*$/.test(t) ? catchName(t, { asked: true }) : null; if (n) leadS.name = n; return n; },
+      onHer: h => s16Both(h) ? 'offered' : null });
+    name = leadS.name || null; if (rN.v === 'freeze' || rN.v === 'energy'){ pick = rN.v; via = rN.via; }
+    log('lead', 's16 name step done: ' + JSON.stringify({ name, how: rN.via, v: rN.v === name ? 'name' : rN.v }));
+    if (!pick && rN.via === 'kid'){                         // her "cool name! two games..." is said under the NAME goal and heard to the end
+      const k0 = kid.textAt; await s16HerLine();            // BEFORE her goal changes (a goal swapped under her answer would skip the two games)
+      if (kid.textAt > k0){ const p = s16Pick(kid.text); if (p){ pick = p; via = 'kid'; await s16HerLine(); } } }   // he picked while she was still offering
+    if (!pick){ step('PICK', name); s16Bar('pick');
+      /* SAFETY NET in code, not in her prompt (real model 2026-12-17, 1 run in 8: she loved the name and asked "do you dance at home?"
+         instead of offering the games): the two games are ALWAYS offered - if her own line did not name both, the page asks for the line. */
+      if (!s16Both(leadS.her.text) || rN.via !== 'kid' && rN.via !== 'her'){ log('lead', 's16: her line did not offer the two games - the offer line goes out');
+        await s16Exact('offer', "I've got two games - Freeze, or Energy Groove! Which one do you wanna try?", 9000); }
+      const rP = await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16pickq', onKid: s16Pick, onHer: s16Echo }); pick = rP.v; via = rP.via; }
+    s16Bar(null); leadS.pick = pick; log('lead', 's16 pick ' + pick + ' via ' + via + ' (name ' + (name || '-') + ')');
+    if (via === 'tap') await s16Exact('pick', S16_SHORT[pick] + ' it is! Woo!', 7000);      // a tap is never silent
+    else if (via === 'kid') await s16HerLine();                                             // her live cheer starts... and is heard to the end
+    /* via 'her': the cheer the page just read IS her line - it is heard to the end below */
+    { const tw = performance.now(); while (herV.on && performance.now() - tw < 7000) await sleep(40); }
     if (pick !== S16_GAME){                                  // the other game's page: a clean scene change AFTER her cheer, never mid-talk
       s16Count((pick === 'energy' ? '⚡ ' : '❄️ ') + S16_NAME[pick]);
       const u = new URL(location.href); u.pathname = u.pathname.replace(/(freeze4|energy7)(\.html)?$/, pick === 'energy' ? 'energy7' : 'freeze4');
-      u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); if (name) u.searchParams.set('kidname', name);
+      u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); u.searchParams.delete('kidname');
+      try { if (name) sessionStorage.setItem('s16kid', JSON.stringify({ name, at: Date.now() })); else sessionStorage.removeItem('s16kid'); } catch (e) {}
       log('lead', 's16: opening the ' + pick + ' game ' + u.pathname); await sleep(900); location.href = u.toString(); await new Promise(() => {}); }
   }
   leadS.name = name; leadS.pick = pick;
-  /* CHOICE: a little challenge first, or straight into the game (voice, her echo, or a button) */
-  step('CHOICE'); s16Bar('choice');
-  await s16Exact('choice', (name ? name + ", wanna" : "Wanna") + " try a little challenge first, or jump right into the game?", 12000);
-  const choice = await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: (t, her) => t ? s16Choice(t) : s16ChoiceEcho(her) });
-  s16Bar(null); log('lead', 's16 choice ' + choice);
-  if (choice === 'challenge'){ const tw = performance.now(); while (herV.on && performance.now() - tw < 5000) await sleep(40);
-    leadS.challenge = await s16Challenge(); }
-  /* GO: never a timer - his voice or the button */
-  step('READY'); s16Bar('go');
-  await s16Exact('ready', "Ready for the game? Say go, or tap Go!", 9000);
-  await s16Wait(() => s16.go, { step: 'READY', nudge: 's16go', onKid: (t) => t && s16Go(t) ? (s16.go = true) : null });
-  s16Bar(null); leadStep('GO');
-  await s16Exact('fun3', "Woo! Let's get ready!", 8000);
-  leadStep('GAME'); leadS.step = 'GAME'; log('lead', 's16 done: greeting -> game ' + Math.round(performance.now() - tAsk) + ' ms, pick ' + pick + ', choice ' + choice + ', name ' + (name || '-'));
+  /* CHOICE: a little challenge first, or the game (words, her echo, or a tap) */
+  step('CHOICE', name); s16Bar('choice');
+  if (!S16_PICK0) await s16Exact('choice', s16ChoiceQ(name, pick), 12000);                  // (the arriving page already asked it as its first line)
+  const rC = await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: s16Choice, onHer: s16ChoiceEcho });
+  const choice = rC.v; s16Bar(null); log('lead', 's16 choice ' + choice + ' via ' + rC.via);
+  if (rC.via === 'kid') await s16HerLine(); else { const tw = performance.now(); while (herV.on && performance.now() - tw < 6000) await sleep(40); }
+  if (choice === 'challenge'){
+    if (rC.via === 'tap') await s16Exact('chgo', "Challenge! Let's go!", 6000);
+    /* LIVE FIRST (Refael 01:27: "if a challenge causes a problem, ditch it - the script is secondary to the live"):
+       the challenge can never hold her. An error or 40 s without an end = it is dropped, logged, and she simply goes on talking. */
+    let res = 'dropped';
+    try { res = await Promise.race([s16Challenge(), sleep(40000).then(() => 'dropped')]); }
+    catch (e) { log('lead', 's16 CHALLENGE DROPPED (error): ' + String(e && e.message || e).slice(0, 120)); }
+    if (res === 'dropped'){ log('lead', 's16 challenge dropped - live goes on'); try { s16ChallengeOff(); } catch (e) {} }
+    leadS.challenge = res;
+    /* HER REACTION, live, two beats (Refael 01:26: "she never waits for the judge"):
+       beat 1 goes out the moment the challenge ends - a happy general line that needs no verdict;
+       beat 2 is the verdict in HER words - did it: an amazing freeze / did not: a nice freeze, almost a statue (praise both ways,
+       never a negative word) / not seen: no verdict at all - and it ends with the invitation to the game. He answers by voice or the button. */
+    const kindR = /^(held|win)$/.test(res) ? 's16chwin' : /^(noshow|nobar)$/.test(res) ? 's16chunseen' : res === 'dropped' ? 's16chskip' : 's16chnice';
+    log('lead', 's16 challenge result ' + res + ' -> ' + kindR);
+    step('READY', name);
+    if (res !== 'dropped') await leadPlayed(leadMake('s16chdone', { step: 'READY' }), 7000);                        // beat 1, at once (heard to the end: beat 2 never cuts it)
+    s16Bar('go');
+    await leadPlayed(leadMake(kindR, { name: name || undefined, step: 'READY' }), 12000);    // beat 2: the verdict + "ready? say go!"
+    const rG = await s16Wait(() => s16.go, { step: 'READY', nudge: 's16go', onKid: t => s16Go(t), onHer: h => s16GoEcho(h) });
+    s16Bar(null); if (rG.via === 'kid') await s16HerLine();
+    leadStep('GO'); leadS.step = 'GO';
+    await s16Exact('fun3', "Woo! Let's get ready!", 8000);
+  } else {                                                  // "the game": his choice IS the go
+    leadStep('GO'); leadS.step = 'GO';
+    await s16Exact('fun3', rC.via === 'tap' ? "Game time! Let's get ready!" : "Let's get ready!", 8000);
+  }
+  leadStep('GAME'); leadS.step = 'GAME'; log('lead', 's16 done: first line -> game ' + Math.round(performance.now() - tAsk) + ' ms, pick ' + pick + ', choice ' + choice + ', name ' + (name || '-'));
   return 'pass';
 }
 async function leadIntro(tAsk){
@@ -2031,11 +2103,11 @@ async function begin(){
      longer than the entrance 1.1 s + her calm 0.6 s, so she is still seen calm before her first word; her voice is ungated at the
      reveal as before). Saves ~1.7 s of dead wait. */
   let greetAsked = false;
-  const askGreet = () => { greetAsked = true; tAsk = performance.now(); leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (as her entrance starts)'); };
+  const askGreet = () => { greetAsked = true; tAsk = performance.now(); leadStep(S16 ? S16_STEP0 : 'NAME', S16 ? S16_KID0 : null); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (as her entrance starts)'); };
   if (!await leadReveal(tReady0, 'first', askGreet)) return refuse([TXT.noFace]);
   for (;;){
     if (!greetAsked){ tAsk = performance.now();
-    leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (Nova is shown, sharp and silent)'); }
+    leadStep(S16 ? S16_STEP0 : 'NAME', S16 ? S16_KID0 : null); leadLine('greet', LEAD_L.greet, { step: 'GREET' }); log('lead', 'step GREET 0'); log('greeting', 'asked (Nova is shown, sharp and silent)'); }
     greetAsked = false;
     if (!await waitVoiceStart(GREET_WAIT_MS, tAsk)) return refuse([TXT.noGreet]);
     log('greeting', 'first sound after ' + Math.round(performance.now() - tAsk) + ' ms');
