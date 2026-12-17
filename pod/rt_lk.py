@@ -622,7 +622,8 @@ S16_GEN = {
     "s16choice": "[stage note] Still no answer. Talk TO the child: a little challenge first, or straight into the game? They can say "
                  "it or tap a button. ONE short line, then wait. Never explain the challenge or the game.",
     "s16go": "[stage note] Still waiting for their go. Talk TO the child, warm and excited: say 'go' or tap the Go button when "
-             "you're ready! ONE short line, then wait. Never explain the game.",
+             "you're ready! ONE short line, then wait. Never explain the game. NEVER say only 'Go!' or 'Let's go!' yourself - "
+             "the game has not started; you are ASKING them to say it (robot 2026-12-17: she said 'Go!' four times and nothing started).",
     # after the challenge (Refael 2026-12-17 01:26): beat 1 at once, no verdict; beat 2 = the verdict, praise both ways, then the invitation
     "s16chdone": "[stage note] The little challenge just ended this second. Talk TO the child: ONE tiny happy burst, two-four words, about "
                  "how fun that was ('Woo! That was fun!'). Say NOTHING about how they did - you do not know yet. No question.",
@@ -1326,7 +1327,12 @@ async def feed_engine(sess, wav_bytes):
     except Exception as e:
         print("feed_engine err", e, flush=True)
 
+RT_PAGES = {"n": 0}                     # pages connected now (any route) - 2026-12-17 back-to-wide after the last page left
 async def relay(request):
+  RT_PAGES["n"] += 1
+  try: return await _relay(request)
+  finally: RT_PAGES["n"] -= 1
+async def _relay(request):
     ws_client = web.WebSocketResponse(max_msg_size=16*1024*1024)
     await ws_client.prepare(request)
     http = aiohttp.ClientSession()
@@ -1584,7 +1590,7 @@ async def relay(request):
     def is_garble(t):
         t = (t or "").strip()
         # VOICE-DEAF FIX 2026-08-28: "hi" was eaten by the len<3 rule — tiny REAL words pass
-        if t.lower().strip("!.?,") in ("hi", "ok", "no", "yes", "ya", "yo", "hey"): return False
+        if t.lower().strip("!.?,") in ("hi", "ok", "no", "yes", "ya", "yo", "hey", "go", "me"): return False   # 2026-12-17 s16 robot: a typed "go" (the game's start word) was dropped as garble
         # HEBREW MODE: tiny real Hebrew words pass too (כן/לא are 2 chars — the len rule ate them)
         if t.strip("!.?, ") in ("כן", "לא", "היי", "די", "עוד", "קפוא", "סבבה", "מוכן",
                                  "מוכנה", "יאללה", "אוקיי",
@@ -4318,6 +4324,19 @@ async def relay(request):
             await delayed_q.put(None)
             try: await delayed_worker
             except Exception: pass
+        if FACE_DUAL and not iface["on"]:
+            # 2026-12-17 s16 robot (pod b3tsfe5xsh5w0d): a page that LEFT IN THE GAME (the small SoulX face, mode pip) left the pod on pip,
+            # and the next child's page waited 40 s for her body picture that never came (wide 0x0, two scenarios lost). When the last page
+            # has gone (3 s, so a quick reconnect of the same page keeps its game face), the pod goes back to her wide body.
+            async def _back_wide():
+                await asyncio.sleep(3.0)
+                if RT_PAGES["n"] > 0: return
+                try:
+                    async with aiohttp.ClientSession() as _h:
+                        async with _h.get(ENGINE + "/face_mode?m=wide", timeout=aiohttp.ClientTimeout(total=3)) as _r:
+                            print("[FACE-DUAL] last page left: face_mode wide ->", _r.status, flush=True)
+                except Exception as _e: print("[FACE-DUAL] back-to-wide err", _e, flush=True)
+            asyncio.get_event_loop().create_task(_back_wide())
         if FACE_DUAL and iface["on"]:           # INTRO A/B: the next page finds the pod as a dual pod starts (the Ditto body)
             try:
                 async with http.get(ENGINE + "/face_mode?m=wide", timeout=aiohttp.ClientTimeout(total=3)) as _r:

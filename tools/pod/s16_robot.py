@@ -59,8 +59,8 @@ def quiet(s, sec=1.0): return (not s["herOn"]) and s["herQuietS"] >= sec and s["
 COND = {
     "greeted":     lambda s: s["first"] and s["step"] == "NAME" and quiet(s),
     "pick_open":   lambda s: s["step"] == "PICK" and "Freeze" in s["bar"] and quiet(s),
-    "choice_open": lambda s: s["step"] == "CHOICE" and "Challenge" in s["bar"] and quiet(s, 1.2),
-    "go_open":     lambda s: s["step"] == "READY" and "GO" in s["bar"] and quiet(s, 1.2),
+    "choice_open": lambda s: s["step"] == "CHOICE" and "Challenge" in s["bar"] and quiet(s, 3.0),
+    "go_open":     lambda s: s["step"] == "READY" and "GO" in s["bar"] and quiet(s, 3.5),   # her verdict line starts ~2.5 s after it is asked
 }
 def stats(v):
     v = sorted(v); n = len(v)

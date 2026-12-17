@@ -42,7 +42,7 @@ async function s16FreezeChallenge(){
   } catch (e) { fail = fail || String(e && e.message || e); } } });
   window.__s16fz = (frame, t) => { try { mini.feed(frame, t); } catch (e) { fail = fail || String(e && e.message || e); } };   // his real body, every camera frame
   mini.start(performance.now() / 1000);                                                 // the judge learns his still body while she explains
-  await s16Exact('ch1', "Here's the challenge: dance with the music! When I count three, two, one - freeze like a statue!");
+  await s16Exact('ch1', "Here's the challenge: dance with the music! When I count three, two, one - freeze like a statue!", 16000);   // robot 2026-12-17: 10 s was too short (reply delay + a 6 s line) -> a backup fired
   const iv = setInterval(() => { try { mini.tick(performance.now() / 1000); if (fzAt && !out) ring(Math.min(1, (performance.now() - fzAt) / 2500), false); }
     catch (e) { fail = fail || String(e && e.message || e); } }, 50);
   try { const t0 = performance.now(); while (!over && !fail && performance.now() - t0 < 20000) await sleep(40); }
