@@ -29,7 +29,7 @@ def sh(cmd, env=None):
 def preflight(sha):
     if subprocess.run([sys.executable, os.path.join(HERE, "s16_check.py")]).returncode != 0: sys.exit("PREFLIGHT: laws broken - no pod")
     st, body = http(f"https://raw.githubusercontent.com/dsbeauty01-web/dance-project/{sha}/beta/freeze4.html", 30)
-    if st != 200 or "SCRIPT16 v3 (Refael" not in body: sys.exit("PREFLIGHT: that sha is not on GitHub with the v3 intro - push first")
+    if st != 200 or "v4 logic pass" not in body or "createFreezeGame({ tune, pace: { rounds: 1" not in body: sys.exit("PREFLIGHT: that sha is not on GitHub with the tested v4 intro - push first")
     print("PREFLIGHT: laws pass, sha on GitHub with v3")
 def up():
     sha = sh(["git", "rev-parse", "HEAD"])
@@ -50,7 +50,7 @@ def check(pod, cap_s=1500):
             m = re.search(r"'wide_chunks_late': (\d+)", stages)
             if m and int(m.group(1)) > 2: sys.exit("CHECK: lips fell behind (%s late chunks) - NO LINK" % m.group(1))
         st, page = http(f"https://{pod}-8765.proxy.runpod.net/beta/freeze4")
-        if len(seen) == len(need) and st == 200 and "SCRIPT16 v3 (Refael" in page:
+        if len(seen) == len(need) and st == 200 and "v4 logic pass" in page and "createFreezeGame({ tune, pace: { rounds: 1" in page:
             print("OK   page serves the v3 live intro\n\nVERIFIED - the links:")
             for g in ("freeze4", "energy7"): print(f"  https://{pod}-8765.proxy.runpod.net/beta/{g}?lang=en&script=16")
             print("\nafter the play: python3 nova_go.py report " + pod); return
@@ -80,12 +80,27 @@ def report(pod):
     for t, who, txt, played, reply in rows: print(f"{(t - t0) / 1000:6.1f}  {who:4} {txt:<70} {played:12} {reply}")
     print("\nFAILED-AUDIO lines: %d %s" % (len(fails), fails[:3]))
 def stop(pod):
+    """Kill the pod and PROVE it. nova_play's terminate printed 'Terminated' twice while a pod kept running (2026-12-17), so the
+       direct RunPod v2 DELETE is ALWAYS sent too, and the pod only counts as dead when the API says 404 and the page is gone."""
+    import urllib.request, urllib.error, ssl, os
+    key = (os.environ.get("RUNPOD_API_KEY") or "").replace("\r", "").strip()     # never printed
+    if not key:
+        for ln in open(os.environ.get("FREEZE4_ENV", "/root/.maya/nova.env"), encoding="utf-8"):
+            if ln.startswith("RUNPOD_API_KEY="): key = ln.split("=", 1)[1].strip().strip('"').replace("\r", "")
+    ctx = ssl.create_default_context(cafile="/root/.ccr/ca-bundle.crt" if os.path.exists("/root/.ccr/ca-bundle.crt") else None)
+    def api(method):
+        rq = urllib.request.Request("https://api.runpod.io/v2/pods/" + pod, method=method, headers={"Authorization": "Bearer " + key, "User-Agent": "maya-launch/0.1"})
+        try: return urllib.request.urlopen(rq, timeout=30, context=ctx).status
+        except urllib.error.HTTPError as e: return e.code
+        except Exception as e: return 0
     for i in range(6):
-        sh([sys.executable, "nova_play.py", "terminate", pod])
-        time.sleep(20)
+        try: sh([sys.executable, "nova_play.py", "terminate", pod])
+        except BaseException as e: print("STOP: nova_play terminate failed (%s) - the direct DELETE goes anyway" % str(e)[:60])
+        d = api("DELETE"); time.sleep(10); g = api("GET")
         st, _ = http(f"https://{pod}-8765.proxy.runpod.net/beta/freeze4", 10)
-        if st in (0, 404, 502): print("STOP: pod really dead (page %s)" % st); return
-        print("STOP: pod STILL ALIVE after terminate #%d - retrying" % (i + 1))
+        print("STOP #%d: direct DELETE http=%s, GET http=%s, page http=%s" % (i + 1, d, g, st))
+        if g == 404 and st in (0, 404, 502): print("STOP: pod really dead (API 404, page %s)" % st); return
+        time.sleep(10)
     sys.exit("STOP: COULD NOT KILL THE POD - do it in the RunPod console NOW")
 if __name__ == "__main__":
     a = sys.argv[1:] or ["help"]

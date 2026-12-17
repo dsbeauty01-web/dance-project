@@ -4,6 +4,7 @@
 import re, sys, pathlib
 R = pathlib.Path(__file__).resolve().parents[2]
 ok = True
+import subprocess, sys as _sys
 def law(name, cond):
     global ok
     print(("PASS  " if cond else "FAIL  ") + name)
@@ -30,8 +31,10 @@ for pg in ("beta/freeze4.html", "beta/energy7.html"):
     law(pg + ": the game starts ONLY by voice 'go' or the Go button", "s16.go" in blk and "s16Go(" in blk and "s16GoEcho(" in blk)
     law(pg + ": the other game's page opens only AFTER her cheer is heard", blk.index("is heard to the end") < blk.index("location.href"))
     law(pg + ": nudges: quiet / choice / go", "'s16quiet'" in blk and "'s16pickq'" in blk and "'s16choice'" in blk and "'s16go'" in blk)
-law("freeze challenge = the game's own judge on his body (createJudges + Hold + frame hook)",
-    "import { createJudges }" in (R / "beta/freeze4.html").read_text() and "window.__s16fz && k" in (R / "beta/freeze4.html").read_text())
+_fz = (R / "beta/freeze4.html").read_text()
+law("freeze challenge = ONE REAL ROUND of the game engine on his body (createFreezeGame + raw-frame hook)", "createFreezeGame({ tune, pace: { rounds: 1" in _fz and "if (window.__s16fz) window.__s16fz(frame, t);" in _fz and "mini.feed(frame, t)" in _fz and "new Hold(J, t0" not in _fz)
+_f = subprocess.run(["node", str(R / "tools/pod/s16/test_freeze.mjs")], capture_output=True, text=True) if True else None
+law("freeze challenge: the real-engine test passes (" + (_f.stdout.strip().splitlines() or ["no output"])[-1] + ")", _f.returncode == 0)
 law("energy challenge = the gold bar (placeBar + createLowBeat + DROP)", "placeBar()" in (R / "beta/energy7.html").read_text().split("SCRIPT16 v3 (Refael 2026-12-17 01:00")[1])
 law("flicker: a stutter holds her last frame (fallback only under 2 fps / 3 s)", "badFps: 2, freezeMs: 3000" in (R / "shared/live-steady.js").read_text())
 law("brain: v3 goals CHOICE + READY exist", '"CHOICE":' in brain_now and '"READY":' in brain_now)
@@ -39,7 +42,6 @@ law("brain: nudges never explain rules", "NEVER " in brain_now.split("S16_GEN = 
 law("brain: her intro answer goes out at once (no 0.6 s page wait)", "0.05 if _s16 else LEAD_VERDICT_S" in brain_now)
 law("page: one S16 declaration per page (no duplicate block)", all((R / p).read_text().count("const S16 =") == 1 for p in ("beta/freeze4.html", "beta/energy7.html")))
 # v4 (2026-12-17): the intro has ONE source and its own tests - a page edited by hand, or a failing flow test, blocks the pod
-import subprocess, sys as _sys
 law("page: both pages carry exactly the tested source (tools/pod/s16/build.py --check)", subprocess.run([_sys.executable, str(R / "tools/pod/s16/build.py"), "--check"], capture_output=True).returncode == 0)
 _t = subprocess.run(["node", str(R / "tools/pod/s16/test.mjs")], capture_output=True, text=True)
 law("flow: the offline test of the whole intro passes (" + (_t.stdout.strip().splitlines() or ["no output"])[-1] + ")", _t.returncode == 0)

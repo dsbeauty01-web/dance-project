@@ -16,6 +16,9 @@ for pg in ("beta/freeze4.html", "beta/energy7.html"):
     # the page boot asks for the first line under the right goal (NAME, or CHOICE on the page he was sent to)
     out2 = out.replace("leadStep('NAME'); leadLine('greet', LEAD_L.greet, { step: 'GREET' })", "leadStep(S16 ? S16_STEP0 : 'NAME', S16 ? S16_KID0 : null); leadLine('greet', LEAD_L.greet, { step: 'GREET' })")
     assert "leadStep('NAME'); leadLine('greet'" not in out2, pg + ": boot greeting"
+    # the camera hands the challenge the RAW frame (the engine gates the joints itself, like the game)
+    out2 = out2.replace("if (window.__s16fz && k) window.__s16fz(k, t);", "if (window.__s16fz) window.__s16fz(frame, t);")
+    assert "window.__s16fz(k, t)" not in out2, pg + ": frame hook"
     if out2 != s:
         if "--check" in sys.argv: print("DIFFERS:", pg); bad = 1
         else: p.write_text(out2); print("spliced", pg, len(new), "chars")
