@@ -23,6 +23,10 @@ SCEN = [
          steps=[("greeted", ("say", "Dana")), ("pick_open", ("say", "freeze")), ("choice_open", ("say", "play the game"))]),
     dict(name="4 the other game: energy picked on the Freeze page", page="freeze4", replay="frozen-body", expect_challenge=None, other="energy7",
          steps=[("greeted", ("say", "Rafi")), ("pick_open", ("say", "energy groove")), ("choice_open", ("say", "play the game"))]),
+    # 2026-12-17 polish: the Energy challenge (gold bar) on its own page. The recorded child dances and may or may not get under the
+    # bar in time - either measured result is fine; what is proven is that the challenge runs, ends, she reacts, and the game starts.
+    dict(name="5 energy: challenge (gold bar), go by voice", page="energy7", replay="dance-hype", expect_challenge=r"win|pass|nobar|dropped",
+         steps=[("greeted", ("say", "Rafi")), ("pick_open", ("say", "energy groove")), ("choice_open", ("say", "challenge")), ("go_open", ("say", "go"))]),
 ]
 STATE = """() => { const L = window.freeze4Log || [], now = (performance.now() - (window.freeze4T0 || 0)) / 1000;
   const last = k => L.filter(e => e.kind === k).slice(-1)[0], lead = L.filter(e => e.kind === 'lead').map(e => String(e.detail));
@@ -131,6 +135,10 @@ def run(p, i, sc):
             except Exception: pass
             try: F.dump(pg, logs, f"s16_robot_{i}b")                                    # (the first page's log went with it; the second starts here)
             except Exception: pass
+        if hopped and s["first"] and "jump_s" not in res and res.get("t_pick"):
+            res["jump_s"] = round(time.time() - res["t_pick"], 1); ev("JUMP: his pick -> her first line heard to the end on the new page:", res["jump_s"], "s")
+            try: res["jump_timeline"] = pg.evaluate("() => (window.freeze4Log || []).filter(e => !/^(fps|kid-level|judge)$/.test(e.kind)).slice(0, 45).map(e => [+e.t.toFixed(1), e.kind, String(e.detail).slice(0, 70)])")
+            except Exception: pass
         if s["step"] != last_step: last_step = s["step"]; ev("step", s["step"], "buttons:", s["bar"])
         if s["banner"]: ev("RED BANNER", s["banner"], s["refused"]); res["banner"] = (s["banner"] + " | " + s["refused"])[:300]; break
         if not s["first"] and time.time() - t_pic > 4 + 40 and s["wideWH"] in ("0x0", "none") and not res.get("no_picture"):
@@ -142,6 +150,7 @@ def run(p, i, sc):
             if COND[cond](s) or (cond == "choice_open" and hopped and s["first"] and s["step"] == "CHOICE" and quiet(s, 1.2)):
                 if how == "say":
                     pg.fill(".kin input", what); pg.press(".kin input", "Enter"); ev("child says", what)
+                    if cond == "pick_open": res["t_pick"] = time.time()
                 else:
                     pg.click(f"#s16pick button:has-text('{what}')"); ev("child taps", what)
                 k += 1; time.sleep(0.6)
@@ -184,7 +193,7 @@ def main():
                 r2["first_try"] = {k: r.get(k) for k in ("banner", "no_picture", "face_start", "face_end")}; r = r2
             allr.append(r)
             print("RESULT", json.dumps({k: r.get(k) for k in ("name", "pass", "reached_game", "steps", "pick", "choice", "challenge", "replies", "fps_wide_talking", "fps_wide_listening",
-                                                              "fps_seconds_under_15_talking", "wide_res", "steady_swaps", "backups", "page_errors", "her_lines", "crash", "banner", "no_picture", "published_wide_fps", "face_start", "face_end", "first_try")}), flush=True)
+                                                              "fps_seconds_under_15_talking", "wide_res", "steady_swaps", "backups", "page_errors", "her_lines", "exact_lines", "published_wide_fps", "jump_s", "jump_timeline", "crash", "banner", "no_picture", "published_wide_fps", "face_start", "face_end", "first_try")}), flush=True)
             json.dump({"warm": warm, "runs": allr}, open(os.path.join(OUT, "s16_robot.json"), "w"), indent=1)
             time.sleep(3)
     good = sum(1 for r in allr if r.get("pass"))

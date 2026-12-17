@@ -55,5 +55,7 @@ for pg in ("beta/freeze4.html", "beta/energy7.html"):
 law("brain: her reaction notes exist; the 'almost' one is praise only", all(k in brain_now for k in ('"s16chdone"', '"s16chwin"', '"s16chnice"', '"s16chunseen"', '"s16chskip"', '"s16pickq"')) and "Praise only, never a" in brain_now)
 law("brain: after the name step her goal carries the caught name", "Never ask their name again." in brain_now)
 law("page: her question can never be read as his decision (a real '?' anywhere = still asking)", "const s16Asks = t =>" in (R / "beta/freeze4.html").read_text() and "if (s16Asks(t)) return null;" in (R / "beta/freeze4.html").read_text())
+law("page: the invitation after a challenge is the exact line 'Ready for the real game? Say go, or tap Go!' (she never says a bare 'Go!')", all("Ready for the real game? Say go, or tap Go!" in (R / p).read_text() for p in ("beta/freeze4.html", "beta/energy7.html")))
+law("brain: her challenge verdicts carry no invitation and never the word 'go'", all("never the word 'go'" in brain_now.split('"%s":' % k)[1][:520] for k in ("s16chwin", "s16chnice", "s16chunseen", "s16chskip")))
 print("ALL LAWS PASS" if ok else "LAWS BROKEN - NO POD")
 sys.exit(0 if ok else 1)

@@ -55,10 +55,11 @@ CASES = [
  (K, "s16choice", "Rafi", None, "challenge or game, no rules", lambda t: norules(t) and "challenge" in t.lower() and "game" in t.lower() and words(t) <= 24),
  (K, "s16go", "Rafi", None, "say go / tap, no rules", lambda t: norules(t) and "go" in t.lower() and words(t) <= 20),
  (K, "s16chdone", None, None, "tiny happy burst, no verdict, no question", lambda t: words(t) <= 7 and not q(t) and not re.search(r"freeze|statue|did it|nailed|perfect|amazing|almost", t, re.I)),
- (K, "s16chwin", "Rafi", None, "amazed + ready? say go", lambda t: not NEG.search(t) and "go" in t.lower() and words(t) <= 20),
- (K, "s16chnice", "Rafi", None, "praise only, never negative + say go", lambda t: not NEG.search(t) and "go" in t.lower() and words(t) <= 22),
- (K, "s16chunseen", None, None, "no verdict, step back, say go", lambda t: not NEG.search(t) and "back" in t.lower() and "go" in t.lower()),
- (K, "s16chskip", None, None, "nothing about the challenge, say go", lambda t: not re.search(r"challenge|sorry|skip", t, re.I) and "go" in t.lower()),
+ (K, "s16chwin", "Rafi", None, "amazed, no invitation, no 'go'", lambda t: not NEG.search(t) and not re.search(r"\bgo\b", t, re.I) and not asks(t) and words(t) <= 12),
+ (K, "s16chnice", "Rafi", None, "praise only, no invitation, no 'go'", lambda t: not NEG.search(t) and not re.search(r"\bgo\b", t, re.I) and not asks(t) and words(t) <= 14),
+ (K, "s16chunseen", None, None, "no verdict, step back, no 'go'", lambda t: not NEG.search(t) and "back" in t.lower() and not re.search(r"\bgo\b", t, re.I)),
+ (K, "s16chskip", None, None, "nothing about the challenge, tiny burst, no 'go'", lambda t: not re.search(r"challenge|sorry|skip|\bgo\b", t, re.I) and words(t) <= 7),
+ (S, "CHOICE", "Rafi", "play the game", "starts 'Game time!', does not quote him", lambda t: cecho(t) == "game" and "play the game" not in t.lower() and words(t) <= 9),
 ]
 PREV = {"NAME": "Hi! I'm Nova, your AI dance teacher! What's your name?", "PICK": "Rafi! Cool name! I've got two games - Freeze, or Energy Groove - which one?",
         "CHOICE": "Rafi, wanna try a little Freeze challenge first, or play the game?", "READY": "Wow, amazing freeze! Ready for the real game? Say go!"}

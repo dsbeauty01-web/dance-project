@@ -16,9 +16,9 @@ _CA = os.environ.get("SSL_CERT_FILE") or "/root/.ccr/ca-bundle.crt"      # the s
 _CTX = ssl.create_default_context(cafile=_CA) if os.path.exists(_CA) else ssl.create_default_context()
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = dict(NF_MIN_VCPU=os.environ.get("NF_MIN_VCPU", "16"), NF_LIVE2="1", NF_LEAD="1", NF_SKIP_W="1", NF_SKIP_A="1", NF_WATCH_MIN="55",
-             NF_VOLUME="pqbavl4mct", NF_VOLUME_DC="EU-RO-1", NF_BRANCH="nova-e7-script", NF_FLOOR="0.2")
+             NF_VOLUME="pqbavl4mct", NF_VOLUME_DC="EU-RO-1", NF_BRANCH=os.environ.get("NF_BRANCH", "nova-polish"), NF_FLOOR="0.2")
 # the robot child (tools/pod/s16_robot.py): NF_S16_ROBOT=1 nova_go.py up -> the pod plays the intro itself and measures her before any human does
-FLAGS.update({k: os.environ[k] for k in ("NF_S16_ROBOT", "S16_ROBOT_ONLY", "NF_WATCH_MIN") if k in os.environ})
+FLAGS.update({k: os.environ[k] for k in ("NF_S16_ROBOT", "S16_ROBOT_ONLY", "NF_WATCH_MIN", "FACE_ENC_FIX", "FACE_VIDEO_CODEC", "WIDE_MAX_BITRATE", "FACE_MAX_BITRATE") if k in os.environ})
 UA = {"User-Agent": "nova-final/1.0"}
 def http(url, t=15, head=None):
     head = dict(UA, **(head or {}))                                   # the RunPod proxy 403s python's default name (known trap)
