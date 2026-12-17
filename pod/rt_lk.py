@@ -2366,6 +2366,11 @@ async def _relay(request):
                         resp["killed"] = True; audio_buf.clear(); await cancel_speech("lead: led line"); await lead_idle(1.0)
                     await lead_apply_step()
                     boundary["on"] = True; boundary["why"] = "lead-gen"
+                    if kind in ("s16chwin", "s16chnice"):
+                        # 2026-12-17 robot (pods b3tsfe5xsh5w0d, xswjlybqj2xo7o): her "Wow, amazing freeze!" was killed by the truth gate
+                        # ("pre-synth blocked (no fact)") and replaced by "Let's GO!" - but this verdict IS a fact: the game's own judge
+                        # measured it and the page names only that kind. It counts as a detection fact for the gate's window.
+                        facts["last_ts"] = time.time()
                     tr("lead.gen", step or "?", kind); print("[LEAD] led line (" + (step or "?") + ", " + kind + ") - her own words", flush=True)
                     _gt = lead_gen_text(kind, lead["variant"])
                     if lead["variant"] == "energy6" and kind == "win":   # 2026-12-12 v6 (pods lh2k19moiliaom / wkol8wmn4z51ze: she cheered "Shooky")

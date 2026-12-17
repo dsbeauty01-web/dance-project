@@ -114,7 +114,7 @@ def run(p, i, sc):
     ev = lambda *a: (res["events"].append([round(time.time() - t0, 1)] + list(a)), print("S%d" % i, round(time.time() - t0, 1), *a, flush=True))
     url = f"{F.BASE}/beta/{sc['page']}?replay={sc['replay']}&checked=1&facewait=40&lang=en&script=16&fpsprobe=1"
     res["face_start"] = face_counters()
-    t0 = time.time(); pg.goto(url); time.sleep(4)
+    t0 = t_pic = time.time(); pg.goto(url); time.sleep(4)
     try: pg.click("#go", timeout=15000)
     except Exception as e: ev("no Play button", str(e)[:80])
     k = 0; ok = False; hopped = False; t_end = time.time() + 170; last_step = None; pages = [sc["page"]]
@@ -123,12 +123,12 @@ def run(p, i, sc):
         except Exception as e: time.sleep(0.5); continue                      # the page is changing (the other game)
         cur = "energy7" if "energy7" in s["path"] else "freeze4"
         if cur != pages[-1]:
-            pages.append(cur); hopped = True; ev("page changed to", cur)
+            pages.append(cur); hopped = True; ev("page changed to", cur); t_pic = time.time()      # the new page gets its own 40 s for her picture
             try: F.dump(pg, logs, f"s16_robot_{i}b")                                    # (the first page's log went with it; the second starts here)
             except Exception: pass
         if s["step"] != last_step: last_step = s["step"]; ev("step", s["step"], "buttons:", s["bar"])
         if s["banner"]: ev("RED BANNER", s["banner"], s["refused"]); res["banner"] = (s["banner"] + " | " + s["refused"])[:300]; break
-        if not s["first"] and time.time() - t0 > 4 + 40 and s["wideWH"] in ("0x0", "none") and not res.get("no_picture"):
+        if not s["first"] and time.time() - t_pic > 4 + 40 and s["wideWH"] in ("0x0", "none") and not res.get("no_picture"):
             res["no_picture"] = True; ev("NO PICTURE after 40 s: her wide video is", s["wideWH"], "face server:", json.dumps(face_counters())[:300]); break
         if s["done"]: ok = True; ev("reached the game"); break
         if k < len(sc["steps"]):
