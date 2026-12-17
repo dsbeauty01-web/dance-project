@@ -730,7 +730,14 @@ const Live = {
     try{
       const LK=window.LivekitClient||window.LiveKitClient;
       const r=await (await fetch(SARAY_BASE+'token')).json();
-      const room=new LK.Room({adaptiveStream:false,dynacast:false});
+      /* CHOPPY-FIX (2026-10-21): adaptiveStream lets the client subscribe to the simulcast
+         layer that fits its bandwidth instead of forcing the top layer and stuttering on a
+         long/weak path. Default ON. ?adapt=0 forces it off (SFU-only degrade) for A/B testing.
+         WARNING tracked in the report: adaptiveStream picks the layer from the video element's
+         rendered size, so a small Nova panel can lock to a low layer and undo 1080p sharpness —
+         the test logs which layer is actually received. */
+      const _adapt = Q0('adapt')!=='0';
+      const room=new LK.Room({adaptiveStream:_adapt, dynacast:_adapt});
       this.room=room;
       room.on(LK.RoomEvent.TrackSubscribed,(track,pub,p)=>{
         if(p.identity!=='nova-avatar')return;
@@ -1042,10 +1049,16 @@ let CUR_TIER = 'calm';
 /* MACHINE-CERTIFY G6 body-map law: TALK body (intro/ending, lips on) = nova_idle2.
    Bake verified present on volume 1ditrne6cb (ls avatars/ 2026-08-30) before switching —
    after the body-identity saga, no body name changes without checking the volume. */
-const TALK_BODY = 'nova_idle2';
 /* FREEZE-FIX-GROOVE-START (2026-09-10): the GAME body, named once — same volume-verified
    bake the switch point already used (idlegroove_v2, founder ruling 2026-08-29). */
-const GROOVE_BODY = 'nova_idlegroove_v2';
+const GROOVE_BODY_V2 = 'nova_idlegroove_v2';         // pre-1080 game body (kept on the volume, unused here)
+/* GROOVE-1080 ONE-BODY (2026-10-21): the game runs on a SINGLE 1080p groove body from beat one
+   to the medal — NO mid-game setAvatar, no A/B swap, no seam logic (that one swap was a hitch;
+   gone). nova_groove_a_1080 = subtle groove + foot taps (beta/sources/groove-1080, bake_verify
+   PASS). B and C bakes stay on the volume, unused. Intro/ending keep nova_idle2 (lips greeting). */
+const GROOVE_BODY = 'nova_groove_a_1080';             // the ONE game body (?body= overrides for testing)
+const GAME_BODY   = Q0('body') || GROOVE_BODY;
+const TALK_BODY   = 'nova_idle2';                      // intro/ending only, lips on
 
 /* ═══ THE PHASE MACHINE (READY.md PART 0, 2026-08-27) — the spine ═══
    INTRO/ENDING → voice through the ENGINE (lips ON, calm body nova_idle)
@@ -1064,12 +1077,11 @@ function setPhase(p){
   PHASE=p; try{ console.log('[PHASE]', p); }catch(_){}
   if(p===PH.INTRO || p===PH.ENDING) routeVoice('engine');
   else if(p===PH.GAME){             routeVoice('air');
-    /* FREEZE-FIX-GROOVE-START: ANY path into GAME guarantees the groove body — round 1
-       must never run on the calm idle (founder-observed, last playthrough). No-op when
-       the body is already groove, so the per-round endFreeze→GAME hop never re-sends
-       /set_avatar and the NEUTRAL loop clock only re-stamps on a real switch. */
-    if(Live.on && Live._body!==GROOVE_BODY){
-      try{ Live.setAvatar(GROOVE_BODY); NEUTRAL.setT=performance.now(); }catch(_){} } }
+    /* ONE-BODY: set the single groove body ONCE, on the first entry into GAME. Every later
+       endFreeze→GAME hop is a no-op (body already groove), so there is NO mid-game setAvatar
+       and NO swap hitch — the whole round rides one baked body. */
+    if(Live.on && Live._body!==GAME_BODY){
+      try{ Live.setAvatar(GAME_BODY); NEUTRAL.setT=performance.now(); }catch(_){} } }
   else                              routeVoice('mute');
 }
 /* ═══ Nova facade — the game calls these; they route live-avatar vs clip-bank.
@@ -1248,6 +1260,13 @@ const NEUTRAL = {
   loopDur: 22.76, mirror: true,                       // engine ping-pongs: period = 2*loopDur
   times: [0.8, 2.32, 4.36, 6.4, 7.68, 8.72, 12.0, 13.76, 15.6, 16.64, 19.6, 21.64],
   arrivals: { bear:1.37, frog:4.28, flamingo:1.24, star:1.07 },  // clip in-points: she LANDS into the pose
+  /* GROOVE-1080 per-body data: tools/find_neutrals.py on the Kling sources (24fps), scaled to the
+     engine's 25fps (×0.96). Both loops are 242 frames = 9.68s. */
+  bodies: {
+    nova_groove_a_1080: { loopDur: 9.68, times: [0.68, 1.68, 2.76, 3.76, 5.56, 7.16, 8.16, 9.16] },
+    nova_groove_b_1080: { loopDur: 9.68, times: [0.68, 2.56, 3.6, 5.52, 6.6, 8.36, 9.32] },
+  },
+  use(id){ const b=this.bodies[id]; if(b){ this.loopDur=b.loopDur; this.times=b.times; } },
   setT: 0,                                            // performance.now() when the groove avatar was set
   NET_LAG: 0.45,                                      // est. engine→browser latency (phase offset)
   loopTime(){                                         // current position inside the loop (est. ±0.5s)
@@ -1712,7 +1731,7 @@ function endFreeze(){
   const name=ASSETS.clips[f.def.clip].name, secs=(f.stillMs/1000).toFixed(1), pct=Math.round(frac*100);
   const froze = !noshow && !f.broken && frac>=FULL_AT, moved = !noshow && (f.broken || frac<MOVE_AT);
   try{ console.log('[FREEZE] round',f.idx+1,name,'seen',Math.round(seenFrac*100)+'%','held',pct+'%','thr',Pose.stillThr.toFixed(2),'motionNow',Pose.motion.toFixed(2),'broken',!!f.broken, noshow?'NOSHOW':froze?'HELD':moved?'MOVED':'ALMOST'); }catch(_){}
-  setPhase(PH.GAME);                                   // gap: voice routes to AIR again
+  setPhase(PH.GAME);                                   // gap: voice routes back to AIR (one body, no swap)
   if(noshow){
     Nova.melt(); Flash.fire();
     FX.frostOff(); FX.badgeOff(); ring.classList.remove('show');
@@ -2080,6 +2099,28 @@ if(TEST_MODE){
     else if(d.type==='kid-said') console.log('[KID-SAID]', d.text||'');
   }catch(_){} });
   console.log('[TEST] harness armed (?test=1) — window.__test ready');
+}
+
+/* ═══ ?report LIVE STREAM READOUT (2026-10-21) — on-screen so the founder reads it himself:
+   which simulcast layer actually arrives + freezes + fps, polled from the received video track. */
+if(Q0('report')!==null){
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;left:6px;bottom:6px;z-index:999;font:600 12px/1.4 ui-monospace,Menlo,monospace;'+
+    'color:#8ef;background:rgba(0,0,0,.72);padding:6px 9px;border-radius:7px;white-space:pre;pointer-events:none;max-width:92vw';
+  box.textContent='stream: waiting…'; document.body.appendChild(box);
+  let b0=null,t0=null;
+  setInterval(async()=>{ try{
+    const r=(typeof Live!=='undefined'&&Live.room)||null; if(!r){ box.textContent='stream: no room yet'; return; }
+    for(const [,pp] of r.remoteParticipants){ for(const [,pub] of pp.trackPublications){ const t=pub.track; if(!t||t.kind!=='video') continue;
+      const st=await t.receiver.getStats(); let o=null; st.forEach(x=>{ if(x.type==='inbound-rtp') o=x; });
+      if(!o) continue;
+      let kbps=''; if(b0!=null && o.timestamp>t0){ kbps=Math.round((o.bytesReceived-b0)*8/((o.timestamp-t0)/1000)/1000)+'kbps'; } b0=o.bytesReceived; t0=o.timestamp;
+      box.textContent='LAYER '+(o.frameWidth||'?')+'×'+(o.frameHeight||'?')+'  '+(o.framesPerSecond||0)+'fps  '+kbps+
+        '\nfreezes '+(o.freezeCount||0)+' ('+(+(o.totalFreezesDuration||0)).toFixed(1)+'s)  dropped '+(o.framesDropped||0);
+      return;
+    } }
+    box.textContent='stream: connecting…';
+  }catch(e){ box.textContent='stream: '+String(e).slice(0,40); } }, 1000);
 }
 </script>
 <script>

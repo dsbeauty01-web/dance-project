@@ -1,0 +1,31 @@
+// test/nova_session_test.mjs - NOVA-MULTI (docs/NOVA-MULTI-2026-12-03.md): shared/nova-session.js, the page's seat picker.
+// Run: node test/nova_session_test.mjs
+import { pickSession, originFor, sessionWords } from '../shared/nova-session.js';
+let ok = true; const check = (name, cond, detail = '') => { ok = ok && !!cond; console.log((cond ? 'PASS ' : 'FAIL ') + name, detail); };
+const pod = (host, port = '') => ({ protocol: 'https:', hostname: host, host, port, pathname: '/beta/freeze4', search: '?lang=en&s=auto', hash: '' });
+const seats = (me, states) => async () => ({ ok: true, json: async () => ({ n: states.length, me, sessions: states.map((st, i) => ({ s: i + 1, port: 8765 + i, state: st })) }) });
+const P = pod('abc123-8765.proxy.runpod.net');
+check('RunPod address: seat 2 = the same pod, port 8766', originFor(P, 8765, 8766) === 'https://abc123-8766.proxy.runpod.net');
+check('plain host: port swap', originFor({ protocol: 'http:', hostname: '127.0.0.1', port: '8765' }, 8765, 8767) === 'http://127.0.0.1:8767');
+check('an address that carries no port = no guess', originFor(pod('nova.example.com'), 8765, 8766) === null);
+let r = await pickSession('auto', { base: 'x/', loc: P, fetcher: seats(1, ['free', 'free', 'free']) });
+check('auto on a free pod: stay on my own seat', r.ok && r.s === 1 && !r.redirect);
+r = await pickSession('auto', { base: 'x/', loc: P, fetcher: seats(1, ['busy', 'busy', 'free']) });
+check('auto, seats 1-2 taken: move to seat 3, link kept (s=auto)', r.ok && r.redirect === 'https://abc123-8767.proxy.runpod.net/beta/freeze4?lang=en&s=auto', r.redirect);
+r = await pickSession('auto', { base: 'x/', loc: P, fetcher: seats(1, ['busy', 'busy', 'busy']) });
+check('auto on a full pod: refused as full', !r.ok && r.why === 'full');
+r = await pickSession('auto', { base: 'x/', loc: P, fetcher: seats(1, ['down', 'down', 'down']) });
+check('auto, nothing ready: refused as down', !r.ok && r.why === 'down');
+r = await pickSession('2', { base: 'x/', loc: P, fetcher: seats(1, ['free', 'busy', 'free']) });
+check('a named seat that is taken: refused as busy (never another seat)', !r.ok && r.why === 'busy');
+r = await pickSession('7', { base: 'x/', loc: P, fetcher: seats(1, ['free', 'free', 'free']) });
+check('a seat the pod does not have: refused as missing', !r.ok && r.why === 'missing');
+r = await pickSession('abc', { base: 'x/', loc: P, fetcher: seats(1, ['free']) });
+check('a seat that is not a number: refused as missing', !r.ok && r.why === 'missing');
+r = await pickSession('1', { base: 'x/', loc: P, fetcher: async () => ({ ok: false, status: 404 }) });
+check('a one-child pod (no /sessions): refused, said', !r.ok && r.why === 'none');
+r = await pickSession('2', { base: 'x/', loc: pod('nova.example.com'), fetcher: seats(1, ['free', 'free']) });
+check('a free seat on an address that cannot be turned into its port: refused, said', !r.ok && r.why === 'route');
+const NEG = /\b(no|not|can't|cannot|sorry|error|fail|wrong|bad|busy|full|unavailable|problem)\b/i;
+for (const why of ['full', 'busy', 'missing', 'down', 'none', 'route']) check('child words for "' + why + '" carry no negative word', sessionWords('en', why).lines.every(l => !NEG.test(l)), sessionWords('en', why).lines.join(' / '));
+console.log('NOVA-MULTI seat picker:', ok ? 'all green' : 'FAILED'); process.exit(ok ? 0 : 1);

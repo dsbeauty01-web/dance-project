@@ -46,3 +46,14 @@ PART 4 ("Never weaken a grader; a grader change = [CLI-FILL] logged with reason"
 13. **G5 noise outcomes** — noise that never transcribes (zero mid-game [KID-SAID]) is a
     PASS equal to an [INPUT-LOCK] drop; only a noise-triggered RESPONSE fails.
 14. **NAME variant "shaky"** — Whisper spelling of the SAPI kid voice saying Shuki (en-17 goodbye graded on echo, same class as shooki/shuky per #6).
+
+## 2026-11-29 Freeze commercial game (plan docs/NOVA-FREEZE-COMMERCIAL-PLAN-2026-11-29.md) — gaps filled, for Refael's ear/eye
+15. **Trick animal = statue** (no card, no warning: freeze as you are) — shared/music-engine.js FREEZE_TIMELINE #6.
+16. **resultS 0.3 s under music2** — plan §2 "T + hold + 0.3 s: Dance!"; the star caption shows 0.3 s, the burst/sparkles run their own lifetimes.
+17. **Director estimate 3.2 s** (a line asked -> out) — a line is started only with >= 3.2 s of window left; the brain also drops a line whose voice would end after the window (HEAR_PIP_LAT_S + its length).
+18. **Lines after freezes 1, 2, 4, 6, 8, 10; funny silent holds 3, 7, 9** — plan C's own [CLI-FILL]; the line wording (dirLine in beta/freeze4.html) is mine, <= 6 words, fact-fed.
+19. **Music bed ducks to 0.55 while she talks in a window** — gBed only; the freeze automation is untouched.
+20. **Card tick pulse 1.16 -> 1, 320 ms easeOutCubic; ice rim + 120 ms pulse at the end of the 0.6 s grace; star ding rises a semitone per star in a row (C6 = 1046.5 Hz); silver chime G5 784 Hz; crack = 90 ms synthesized noise + 2.6->0.9 kHz chirp.**
+21. **PiP face moves (lean / still / smile / funny wobble)** — CSS on the tile only; the SoulX face takes no expression commands. QUESTION: is a tile move enough, or should the face server get an expression hook?
+22. **Live bar for the visual freeze event: 100 ms after the audio cut** (test/hear_rig/game_check.py); the audio cut itself is sample-exact (test/music_render_test.py: 0.0-0.02 ms lag at all 11 cuts).
+23. **Music.t() = context time minus outputLatency** (what the speaker plays now), so cards/ticks/judge sit on the heard sound.

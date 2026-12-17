@@ -8,6 +8,7 @@ export class Hold {
     this.J = J; this.t0 = t0; this.dur = dur; this.T = T;
     this.graceEnd = t0 + T.stopGraceS;              // a real child needs ~0.6s to STOP after the music cuts
     this.moveSince = null; this.brokeAt = null; this.seen = 0; this.frames = 0; this.result = null; this.maxE = 0;
+    this.tightSince = null; this.tightAt = null; this.edgeHit = null; this.e0 = J.st.edges || 0;
   }
   feed(k, t){
     if (this.result) return this.result;
@@ -15,17 +16,30 @@ export class Hold {
     if (this.J.sw(k)) this.seen++;
     if (t >= this.graceEnd && this.J.sw(k)){
       this.maxE = Math.max(this.maxE, this.J.st.energy);
+      if (!this.trace) { this.trace = []; this.traceAt = -1; }                 // 2026-11-30: the energy at ~10 Hz, logged per hold (a replay without the video)
+      if (t - this.traceAt >= 0.1){ this.traceAt = t; this.trace.push(+this.J.st.energy.toFixed(2)); }
       const moving = this.J.st.energy > this.J.st.thr.move;       // a clear movement, not a fidget
       if (moving){ this.moveSince ??= t; if (!this.brokeAt && t - this.moveSince >= this.T.breakHoldS) this.brokeAt = this.moveSince; }
       else this.moveSince = null;
+      /* 2026-11-30 GRADED: over the tight (gold) line for the same breakHoldS, or an elbow/wrist that came or went after the
+         grace (judges.js EDGE) = not gold. Under the old line it is SILVER, never a miss (never-negative, a wobbling child) */
+      /* the energy filter still carries the dance for a few frames after the grace (3.8 -> 0.45 takes ~0.5 s at 15 fps): the
+         gold line counts only once the energy has been under it after the grace, or T.tightSettleS after the grace at most */
+      const tight = this.J.st.thr.tight ?? this.J.st.thr.move;
+      if (!this.tightArmed && (this.J.st.energy <= tight || t >= this.graceEnd + (this.T.tightSettleS ?? 0))) this.tightArmed = true;
+      if (this.tightArmed && this.J.st.energy > tight){ this.tightSince ??= t; if (this.tightAt == null && t - this.tightSince >= this.T.breakHoldS) this.tightAt = this.tightSince; }
+      else this.tightSince = null;
+      if (this.edgeHit == null && (this.J.st.edges || 0) > this.e0 && this.J.st.edgeAt >= this.graceEnd) this.edgeHit = this.J.st.edgeAt;
     }
+    if (t < this.graceEnd) this.e0 = this.J.st.edges || 0;            // a hand that leaves the frame while the child strikes the pose is settling, not moving
     if (t >= this.t0 + this.dur) return this.finish();
     return null;
   }
   finish(){
     if (this.result) return this.result;
     if (this.frames === 0 || this.seen / this.frames < this.T.seenMin) return (this.result = 'noshow');   // out of frame: never judged
-    if (!this.brokeAt) return (this.result = 'held');
+    if (!this.brokeAt){ if (this.tightAt != null || this.edgeHit != null){ this.silverWhy = this.tightAt != null ? 'over the gold line' : 'a hand came or went'; return (this.result = 'almost'); }
+      return (this.result = 'held'); }
     const into = (this.brokeAt - this.t0) / this.dur;
     return (this.result = into >= this.T.almostFrom ? 'almost' : 'missed');
   }

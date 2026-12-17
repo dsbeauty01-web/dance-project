@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><title>music engine offline render (test)</title>
+<script type="module">
+/* test/music_render_test.py opens this page: shared/music-engine.js renders the whole song into an OfflineAudioContext
+   (the SAME scheduling code the game runs live), and hands the samples back for comparison with tools/render_freeze_ticks.py */
+import { createMusic, SONG } from '../shared/music-engine.js';
+window.render = async (crack = false) => {
+  const sr = 44100, ctx = new OfflineAudioContext(1, Math.ceil(SONG.lengthS * sr), sr);
+  const M = createMusic({ ctx, base: '../', crack }).init(); const r = await M.ready();
+  if (!r.ok) return { error: r.missing };
+  M.start(0); const buf = await ctx.startRendering(), d = buf.getChannelData(0);
+  const i16 = new Int16Array(d.length); for (let i = 0; i < d.length; i++) i16[i] = Math.max(-32767, Math.min(32767, Math.round(d[i] * 32767)));
+  let bin = ''; const u8 = new Uint8Array(i16.buffer); for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return { sr, n: d.length, b64: btoa(bin), sched: M.sched };
+};
+window.ready = true;
+</script>

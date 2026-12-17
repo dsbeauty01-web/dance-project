@@ -7,8 +7,8 @@
    Names follow MoveNet's own labels (left_shoulder → lShoulder). Which side of the PLAYER that is was measured,
    not assumed — see test/clips/README.md "Mirror proof" and OWN below. */
 
-export const NAMES = ['nose','lShoulder','rShoulder','lElbow','rElbow','lWrist','rWrist','lHip','rHip','lKnee','rKnee','lAnkle','rAnkle'];
-const MN = { nose:0, lShoulder:5, rShoulder:6, lElbow:7, rElbow:8, lWrist:9, rWrist:10, lHip:11, rHip:12, lKnee:13, rKnee:14, lAnkle:15, rAnkle:16 };
+export const NAMES = ['nose','lEye','rEye','lEar','rEar','lShoulder','rShoulder','lElbow','rElbow','lWrist','rWrist','lHip','rHip','lKnee','rKnee','lAnkle','rAnkle'];
+const MN = { nose:0, lEye:1, rEye:2, lEar:3, rEar:4, lShoulder:5, rShoulder:6, lElbow:7, rElbow:8, lWrist:9, rWrist:10, lHip:11, rHip:12, lKnee:13, rKnee:14, lAnkle:15, rAnkle:16 };
 
 /* Law 7 (6-hour mission): keypoint < 0.30 = absent; ankles < 0.45 = absent. */
 export const GATE = { min: 0.30, ankle: 0.45 };
