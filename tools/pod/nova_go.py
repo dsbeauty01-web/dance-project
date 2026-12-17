@@ -11,14 +11,17 @@ Every rule that was once a choice is now CODE:
               kept serving; only a direct v2 DELETE killed it - so stop() polls until the proxy really dies).
 Needs: RUNPOD_API_PY (runpod_api.py path) + FREEZE4_ENV/.maya keys for up/stop. check/report need only the network.
 """
-import json, os, re, subprocess, sys, time, urllib.request
+import json, os, re, ssl, subprocess, sys, time, urllib.request
+_CA = os.environ.get("SSL_CERT_FILE") or "/root/.ccr/ca-bundle.crt"      # the session proxy's CA: curl knows it, python must be told
+_CTX = ssl.create_default_context(cafile=_CA) if os.path.exists(_CA) else ssl.create_default_context()
 HERE = os.path.dirname(os.path.abspath(__file__))
 FLAGS = dict(NF_LIVE2="1", NF_LEAD="1", NF_SKIP_W="1", NF_SKIP_A="1", NF_WATCH_MIN="55",
              NF_VOLUME="pqbavl4mct", NF_VOLUME_DC="EU-RO-1", NF_BRANCH="nova-e7-script", NF_FLOOR="0.2")
 UA = {"User-Agent": "nova-final/1.0"}
 def http(url, t=15, head=None):
+    head = dict(UA, **(head or {}))                                   # the RunPod proxy 403s python's default name (known trap)
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=head or {}), timeout=t) as r: return r.status, r.read().decode("utf-8", "replace")
+        with urllib.request.urlopen(urllib.request.Request(url, headers=head or {}), timeout=t, context=_CTX) as r: return r.status, r.read().decode("utf-8", "replace")
     except Exception as e: return 0, str(e)[:80]
 def sh(cmd, env=None):
     e = dict(os.environ); e.update(env or {})
