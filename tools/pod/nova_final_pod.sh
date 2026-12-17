@@ -541,6 +541,13 @@ if [ "${NOVA_REC:-0}" = 1 ] && [ "${NF_SKIP_A:-0}" != 1 ]; then
   stage "player recording sound: $(cat $OUT/play_volume.txt | cut -c1-160)"
 fi
 
+# 6a) SCRIPT16 ROBOT CHILD (2026-12-17, NF_S16_ROBOT=1): the pod's own Chrome plays the whole intro (typed turns + taps, a recorded child as
+# the camera) and measures her reply times, the pictures the browser really presented while she talks, every live<->clip swap.
+if [ "${NF_S16_ROBOT:-0}" = 1 ]; then
+  cd $R/tools/pod && timeout 900 $PY s16_robot.py > $OUT/s16_robot.log 2>&1; stage "S16 ROBOT exit $? $(tail -1 $OUT/s16_robot.log | cut -c1-120)"
+  curl -s -m5 http://127.0.0.1:8010/ > $OUT/S16_face.json; curl -s -m120 -X POST "http://127.0.0.1:8010/finish?tag=S16" > $OUT/S16_finish.json
+fi
+
 # 6b) G — every other converted game: a short real run each (the child = her own reference clip as a fake camera)
 for g in ${NF_GAMES:-wave upperbody}; do
   src=/workspace/media/$g-ref.mp4; [ $g = novasays ] && src=/workspace/media/wave-ref.mp4; [ $g = upgroove ] && src=$P/nova-joined-small.mp4
