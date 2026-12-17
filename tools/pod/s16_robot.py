@@ -11,6 +11,7 @@ import json, os, re, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import freeze4_proof as F                                               # noqa: E402
 from playwright.sync_api import sync_playwright                         # noqa: E402
+from nova_final_proof import KIDMIC                                    # noqa: E402  (the proof's stand-in microphone)
 OUT = F.OUT
 # what the child does: (wait-for, action). wait-for = a named condition below; action = ("say", text) | ("tap", button label part)
 SCEN = [
@@ -105,6 +106,11 @@ def analyse(data):
     return out
 def run(p, i, sc):
     b = F.browser(p); ctx, pg, logs = F.page_of(b); res = {"name": sc["name"], "events": []}
+    # the pod's Chrome has NO camera / microphone when the boot runs the recording proof (NF_REC_PROOF=1: no fake devices, see
+    # freeze4_proof.browser) - pod dnx56g00oxembj: every scenario refused at once, "NotFoundError" for both. Same stand-ins as proof A:
+    # a synthetic camera + a living microphone (the ?replay= clip is the child the game watches; the typed turns are his words).
+    if os.environ.get("NF_REC_PROOF") == "1": ctx.add_init_script("window.__SYNTH_MEDIA = 1;")
+    ctx.add_init_script(KIDMIC)
     ev = lambda *a: (res["events"].append([round(time.time() - t0, 1)] + list(a)), print("S%d" % i, round(time.time() - t0, 1), *a, flush=True))
     url = f"{F.BASE}/beta/{sc['page']}?replay={sc['replay']}&checked=1&facewait=40&lang=en&script=16&fpsprobe=1"
     res["face_start"] = face_counters()
