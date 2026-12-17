@@ -42,8 +42,14 @@ export const PoseEngine = {
     if (!window.tf) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js');
     if (!window.poseDetection) await loadScript('https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js');
     await tf.setBackend('webgl');
-    this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
-      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING });
+    /* Our own copy of the model (media/models/movenet-lightning-4 = tfhub movenet/singlepose/lightning/4, fetched 2026-12-16): on Refael's
+       Android phone the Google download (tfhub.dev -> Kaggle) failed ("Failed to parse model JSON"), so the camera was off. Google's
+       address stays as the backup. */
+    const own = new URL('../media/models/movenet-lightning-4/model.json', import.meta.url).href;
+    try { this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
+      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING, modelUrl: own }); }
+    catch (e) { console.warn('[pose] own model failed, trying Google', e); this._movenet = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet,
+      { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }); }
     return 'movenet';
   },
 
@@ -71,7 +77,7 @@ export const PoseEngine = {
     const tick = async () => {
       if (!this._running) return;
       try {
-        if (videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoT) {
+        if (!this._paused && videoEl.readyState >= 2 && videoEl.currentTime !== lastVideoT) {   // paused = no model work at all (frees the page)
           lastVideoT = videoEl.currentTime;
           let result;
           if (this.engine === 'mediapipe') {
@@ -97,6 +103,11 @@ export const PoseEngine = {
   },
 
   stop() { this._running = false; },
+  /* pause/resume (2026-12-15, Nova intro): the camera is needed ~4 s; between checks the model must not run, so the page stays free
+     for her voice. Additive: pages that never call pause() are unchanged. */
+  _paused: false,
+  pause() { this._paused = true; },
+  resume() { this._paused = false; },
 };
 
 // startPose(video, cb) — the per-game entry the pages use: start the engine and hand each
