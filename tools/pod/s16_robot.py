@@ -124,6 +124,11 @@ def run(p, i, sc):
         cur = "energy7" if "energy7" in s["path"] else "freeze4"
         if cur != pages[-1]:
             pages.append(cur); hopped = True; ev("page changed to", cur); t_pic = time.time()      # the new page gets its own 40 s for her picture
+            time.sleep(6)                                                                            # a Play screen still showing = what a child would see: log it, tap it
+            try:
+                if pg.evaluate("() => { const g = document.getElementById('go'); return !!g && !g.disabled && g.offsetParent !== null; }"):
+                    res["second_play_tap"] = True; ev("the new page shows its Play button - the child taps it"); pg.click("#go", timeout=5000)
+            except Exception: pass
             try: F.dump(pg, logs, f"s16_robot_{i}b")                                    # (the first page's log went with it; the second starts here)
             except Exception: pass
         if s["step"] != last_step: last_step = s["step"]; ev("step", s["step"], "buttons:", s["bar"])
@@ -158,7 +163,7 @@ def run(p, i, sc):
     ch = res.get("challenge") or ""
     res["challenge_ok"] = (exp is None and not ch) or (exp is not None and bool(re.search(exp, ch)))
     res["other_ok"] = (sc.get("other") is None) or (pages[-1] == sc["other"] and not any("What's your name" in x for x in (res.get("exact_lines") or [])))
-    res["pass"] = bool(ok and res["challenge_ok"] and res["other_ok"] and not res["page_errors"])
+    res["pass"] = bool(ok and res["challenge_ok"] and res["other_ok"] and not res["page_errors"] and not res.get("second_play_tap"))
     try: b.close()
     except Exception: pass
     return res

@@ -17,6 +17,7 @@ async function script16Intro(tAsk){
     if (!pick){ step('PICK', name); s16Bar('pick');
       /* SAFETY NET in code, not in her prompt (real model 2026-12-17, 1 run in 8: she loved the name and asked "do you dance at home?"
          instead of offering the games): the two games are ALWAYS offered - if her own line did not name both, the page asks for the line. */
+      { const tw = performance.now(); while (!s16Both(leadS.her.text) && performance.now() - tw < 2500) await sleep(60); }   // her words arrive just after her voice (robot 2026-12-17: the offer went out twice)
       if (!s16Both(leadS.her.text) || rN.via !== 'kid' && rN.via !== 'her'){ log('lead', 's16: her line did not offer the two games - the offer line goes out');
         await s16Exact('offer', "I've got two games - Freeze, or Energy Groove! Which one do you wanna try?", 9000); }
       const rP = await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16pickq', onKid: s16Pick, onHer: s16Echo }); pick = rP.v; via = rP.via; }
@@ -28,7 +29,7 @@ async function script16Intro(tAsk){
     if (pick !== S16_GAME){                                  // the other game's page: a clean scene change AFTER her cheer, never mid-talk
       s16Count((pick === 'energy' ? '⚡ ' : '❄️ ') + S16_NAME[pick]);
       const u = new URL(location.href); u.pathname = u.pathname.replace(/(freeze4|energy7)(\.html)?$/, pick === 'energy' ? 'energy7' : 'freeze4');
-      u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); u.searchParams.delete('kidname');
+      u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); u.searchParams.set('autostart', '1');   // robot 2026-12-17: the new page sat on its Play screen - no second tap u.searchParams.delete('kidname');
       try { if (name) sessionStorage.setItem('s16kid', JSON.stringify({ name, at: Date.now() })); else sessionStorage.removeItem('s16kid'); } catch (e) {}
       log('lead', 's16: opening the ' + pick + ' game ' + u.pathname); await sleep(900); location.href = u.toString(); await new Promise(() => {}); }
   }
