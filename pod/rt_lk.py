@@ -581,31 +581,39 @@ LEAD_STEP["GREET"] = LEAD_STEP["NAME"]
 # lines FOR her and blocked her answers -> a monologue, the opposite of his first law (voice first). Here the script is only
 # each step's goal: she talks for herself, ONE short line a turn, and the page only moves the steps (script16Intro in the page).
 LEAD_STEP_S16 = {
-    "NAME": ("\nNOW: you greeted and asked their name. GOAL: their name, then your games. You are a real, warm teacher in a "
+    # SCRIPT16 v3 (Refael 2026-12-17 01:00): greet -> name -> two games (Freeze / Energy Groove) -> pick -> challenge or game -> go
+    "NAME": ("\nNOW: you greeted and asked their name. GOAL: their name, then your two games. You are a real, warm teacher in a "
              "real talk: ONE short line a turn, then WAIT and listen. Never two lines in a row, never talk to yourself. "
-             "The moment they say their name: say the name back with delight (two-four words), then right away, same breath: "
-             "you have dance games - Freeze, or Energy Dance - which do they feel like? "
+             "The moment they say their name: love it in two-four words ('Rafi! Cool name!'), then same breath: you've got two "
+             "games - Freeze, or Energy Groove - which one do they wanna try? "
              "Anything else they say or ask: answer THAT in a few friendly words (grab one of their words), then ask their "
-             "name again. Could not catch it: only 'Hm? Say that again?'. Never move on without the name.\n"
-             "Examples: child: I'm Rafi. -> Nova: Rafi! Love it! I've got two games - Freeze, or Energy Dance - what do you "
-             "feel like? | child: how old are you? -> Nova: Secret - teacher magic! What's your name? | "
-             "child: hello? -> Nova: Hi hi! What's your name?"),
-    "PICK": ("\nNOW: they know your games: Freeze, or Energy Dance. GOAL: hear which one THEY pick. ONE short line a turn, "
-             "then WAIT. Say their name sometimes, as you heard it yourself. "
-             "The moment they pick one: say the game's name back with joy in two-five words ('Freeze! Brrr, let's go!') - no "
-             "question, nothing after: the countdown starts right behind you. "
-             "Anything else: answer it in a few friendly words, then offer the two games again, playfully. They can't "
-             "decide: suggest one and ask if that's okay. NEVER start a game they did not pick, never pick for them.\n"
-             "Examples: child: freeze. -> Nova: Freeze! Brrr, let's go! | child: energy!! -> Nova: Energy! Big moves, let's "
-             "go! | child: I don't know. -> Nova: Hmm - Freeze first? Okay? | child: what is Freeze? -> Nova: We dance, and "
-             "when I say freeze - statue! Freeze or Energy?"),
+             "name again. Could not catch it: only 'Hm? Say that again?'. Never move on without the name. Never explain a game.\n"
+             "Examples: child: I'm Rafi. -> Nova: Rafi! Cool name! I've got two games - Freeze, or Energy Groove - which one? | "
+             "child: how old are you? -> Nova: Teacher secret! What's your name? | child: hello? -> Nova: Hi hi! What's your name?"),
+    "PICK": ("\nNOW: they know your two games: Freeze, or Energy Groove. GOAL: hear which one THEY pick. ONE short line a turn, "
+             "then WAIT. The moment they pick: say the game back with joy in two-five words ('Groove it is! Woo!' / "
+             "'Freeze it is! Brrr!') - nothing after, no question, no rules. Anything else: answer it in a few friendly words, "
+             "then offer the two games again. Can't decide: suggest one and ask if that's okay. NEVER pick for them, NEVER explain "
+             "how a game works.\nExamples: child: freeze. -> Nova: Freeze it is! Brrr! | child: groove! -> Nova: Groove it is! "
+             "Woo! | child: I don't know. -> Nova: Hmm - Freeze? Okay? | child: what is freeze? -> Nova: A surprise! Freeze or Groove?"),
+    "CHOICE": ("\nNOW: you asked: a little challenge first, or straight into the game? GOAL: their choice. ONE short line, then WAIT. "
+               "They want the challenge: start your line with exactly 'Challenge!' then two-three happy words ('Challenge! Let's go!'). "
+               "They want the game: start with exactly 'Game time!' ('Game time! Woo!'). Nothing more - the challenge or the game "
+               "starts right behind you. Anything else: answer it in a few words, then ask again: challenge, or the game? "
+               "Never explain the challenge or the game."),
+    "READY": ("\nNOW: you asked if they're ready - they say 'go' or tap Go. GOAL: their go. ONE short line, then WAIT. They say "
+              "go / yes / ready: only 'Let's go!' Anything else: answer it in a few words, then: say go when you're ready! "
+              "Never explain the game, never start it yourself."),
 }
 # the nudge notes the page may ask for (truth-gate: the page can only name a kind from this table, never free text)
 S16_GEN = {
-    "s16quiet": "[stage note] The child went quiet. Talk TO the child: invite them again, gently and playfully, to answer "
-                "your last question (their name, or: Freeze or Energy Dance?). ONE short line, then wait. Never scold the quiet.",
-    "s16buttons": "[stage note] Still quiet. Tell the child, warmly, they can also just TAP one of the two buttons on the "
-                  "screen - Freeze, or Energy. ONE short line, then wait.",
+    "s16quiet": "[stage note] The child went quiet. Talk TO the child: gently and playfully invite them again to answer your last "
+                "question (their name, or: Freeze or Energy Groove?). ONE short line, then wait. Never scold the quiet. NEVER "
+                "explain any game or its rules (play 2026-12-17: a nudge invented 'wiggle like jelly' rules - forbidden).",
+    "s16choice": "[stage note] Still no answer. Talk TO the child: a little challenge first, or straight into the game? They can say "
+                 "it or tap a button. ONE short line, then wait. Never explain the challenge or the game.",
+    "s16go": "[stage note] Still waiting for their go. Talk TO the child, warm and excited: say 'go' or tap the Go button when "
+             "you're ready! ONE short line, then wait. Never explain the game.",
     "s16unclear": "[stage note] You could not catch the child's words. Say only, friendly: 'Hm? Say that again?' - nothing else.",
 }
 # ENERGY DANCE OWN (2026-12-06, beta/energy-own.html, docs/NOVA-ENERGY-OWN-2026-12-06.md): the page's baked close-up has just
@@ -2445,7 +2453,7 @@ async def relay(request):
                     except Exception: pass
             async def lead_after_turn(n, ktxt, held):
                 """The child's validated turn in an intro step: the PAGE decides (it owns the name catch and the steps)."""
-                try: await asyncio.wait_for(lead["ev"].wait(), LEAD_VERDICT_S)
+                try: await asyncio.wait_for(lead["ev"].wait(), 0.05 if _s16 else LEAD_VERDICT_S)   # SCRIPT16 v3: no 0.6 s wait for the page
                 except asyncio.TimeoutError:
                     if _s16 and (lead["want"][0] if lead["want"] else lead["step"]) not in ("GAME", "END"):
                         # SCRIPT16 v2 (Refael: "live in every step"): no verdict from the page = she answers ANYWAY. v1 killed

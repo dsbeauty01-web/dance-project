@@ -29,8 +29,8 @@ def sh(cmd, env=None):
 def preflight(sha):
     if subprocess.run([sys.executable, os.path.join(HERE, "s16_check.py")]).returncode != 0: sys.exit("PREFLIGHT: laws broken - no pod")
     st, body = http(f"https://raw.githubusercontent.com/dsbeauty01-web/dance-project/{sha}/beta/freeze4.html", 30)
-    if st != 200 or "SCRIPT16 v2" not in body: sys.exit("PREFLIGHT: that sha is not on GitHub with the v2 intro - push first")
-    print("PREFLIGHT: laws pass, sha on GitHub with v2")
+    if st != 200 or "SCRIPT16 v3 (Refael" not in body: sys.exit("PREFLIGHT: that sha is not on GitHub with the v3 intro - push first")
+    print("PREFLIGHT: laws pass, sha on GitHub with v3")
 def up():
     sha = sh(["git", "rev-parse", "HEAD"])
     preflight(sha)
@@ -50,8 +50,8 @@ def check(pod, cap_s=1500):
             m = re.search(r"'wide_chunks_late': (\d+)", stages)
             if m and int(m.group(1)) > 2: sys.exit("CHECK: lips fell behind (%s late chunks) - NO LINK" % m.group(1))
         st, page = http(f"https://{pod}-8765.proxy.runpod.net/beta/freeze4")
-        if len(seen) == len(need) and st == 200 and "SCRIPT16 v2" in page:
-            print("OK   page serves the v2 live intro\n\nVERIFIED - the links:")
+        if len(seen) == len(need) and st == 200 and "SCRIPT16 v3 (Refael" in page:
+            print("OK   page serves the v3 live intro\n\nVERIFIED - the links:")
             for g in ("freeze4", "energy7"): print(f"  https://{pod}-8765.proxy.runpod.net/beta/{g}?lang=en&script=16")
             print("\nafter the play: python3 nova_go.py report " + pod); return
         time.sleep(20)

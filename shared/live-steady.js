@@ -11,7 +11,10 @@ export const STEADY = { badFps: 10, freezeMs: 450, okFps: 14, backMs: 3000, ever
    canned clip up (no lips) for 3+ s. In this build a dip must LAST: under 7 pictures a second over 2 s, or none for 1 s; she comes
    back after 1.5 s steady at 12. [CLI-FILL] all numbers. */
 const S16 = typeof location !== 'undefined' && new URLSearchParams(location.search).get('script') === '16';
-if (S16) Object.assign(STEADY, { badFps: 7, freezeMs: 1000, okFps: 12, backMs: 1500, fpsWin: 2000 });
+if (S16) Object.assign(STEADY, { badFps: 2, freezeMs: 3000, okFps: 10, backMs: 1500, fpsWin: 2000 });
+/* SCRIPT16 v3 (Refael's play 2026-12-17 00:42: "she flickers, changes model"): her feed dips to 2-16 fps WHILE SHE TALKS and every dip
+   swapped her for the backup clip = a visible model change. A stuttering live picture just holds its last real frame (a video
+   element does that by itself); the backup clip now comes only for a real loss: under 2 pictures/s for 2 s, or none for 3 s. */
 
 export function createSteady({ video, log = () => {}, onSwitch = () => {}, active = () => true, P = STEADY } = {}) {
   const times = []; let mode = 'live', okSince = 0, since = performance.now(), switches = 0, lastWhy = '', grace = performance.now() + P.graceMs;
