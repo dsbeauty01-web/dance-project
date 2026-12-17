@@ -577,6 +577,37 @@ LEAD_STEP = {
            "with 'let's dance!'. No question, no rules."),
 }
 LEAD_STEP["GREET"] = LEAD_STEP["NAME"]
+# SCRIPT16 v2 (Refael 2026-12-16 19:32, after pod 8nyxrk3grd1o55: "live in every step - the script is her GOAL"). v1 said his
+# lines FOR her and blocked her answers -> a monologue, the opposite of his first law (voice first). Here the script is only
+# each step's goal: she talks for herself, ONE short line a turn, and the page only moves the steps (script16Intro in the page).
+LEAD_STEP_S16 = {
+    "NAME": ("\nNOW: you greeted and asked their name. GOAL: their name, then your games. You are a real, warm teacher in a "
+             "real talk: ONE short line a turn, then WAIT and listen. Never two lines in a row, never talk to yourself. "
+             "The moment they say their name: say the name back with delight (two-four words), then right away, same breath: "
+             "you have dance games - Freeze, or Energy Dance - which do they feel like? "
+             "Anything else they say or ask: answer THAT in a few friendly words (grab one of their words), then ask their "
+             "name again. Could not catch it: only 'Hm? Say that again?'. Never move on without the name.\n"
+             "Examples: child: I'm Rafi. -> Nova: Rafi! Love it! I've got two games - Freeze, or Energy Dance - what do you "
+             "feel like? | child: how old are you? -> Nova: Secret - teacher magic! What's your name? | "
+             "child: hello? -> Nova: Hi hi! What's your name?"),
+    "PICK": ("\nNOW: they know your games: Freeze, or Energy Dance. GOAL: hear which one THEY pick. ONE short line a turn, "
+             "then WAIT. Say their name sometimes, as you heard it yourself. "
+             "The moment they pick one: say the game's name back with joy in two-five words ('Freeze! Brrr, let's go!') - no "
+             "question, nothing after: the countdown starts right behind you. "
+             "Anything else: answer it in a few friendly words, then offer the two games again, playfully. They can't "
+             "decide: suggest one and ask if that's okay. NEVER start a game they did not pick, never pick for them.\n"
+             "Examples: child: freeze. -> Nova: Freeze! Brrr, let's go! | child: energy!! -> Nova: Energy! Big moves, let's "
+             "go! | child: I don't know. -> Nova: Hmm - Freeze first? Okay? | child: what is Freeze? -> Nova: We dance, and "
+             "when I say freeze - statue! Freeze or Energy?"),
+}
+# the nudge notes the page may ask for (truth-gate: the page can only name a kind from this table, never free text)
+S16_GEN = {
+    "s16quiet": "[stage note] The child went quiet. Talk TO the child: invite them again, gently and playfully, to answer "
+                "your last question (their name, or: Freeze or Energy Dance?). ONE short line, then wait. Never scold the quiet.",
+    "s16buttons": "[stage note] Still quiet. Tell the child, warmly, they can also just TAP one of the two buttons on the "
+                  "screen - Freeze, or Energy. ONE short line, then wait.",
+    "s16unclear": "[stage note] You could not catch the child's words. Say only, friendly: 'Hm? Say that again?' - nothing else.",
+}
 # ENERGY DANCE OWN (2026-12-06, beta/energy-own.html, docs/NOVA-ENERGY-OWN-2026-12-06.md): the page's baked close-up has just
 # asked "Okay... are you ready to dance?". The child's answer gets HER OWN live reaction (the page sends lead-answer).
 LEAD_STEP["READY"] = ("\nNOW: [stage note] you just asked the child 'are you ready to dance?' - the dance song starts right after "
@@ -842,6 +873,7 @@ LEAD_GEN_E7 = {
           "words at most: echo their own word with joy (if they said one), then 'let's go!' - like 'You're ready?! Yesss, let's go!' or "
           "'Woo! Here we go, let's go!'. No question, no name, no hello.",
 }
+LEAD_GEN.update(S16_GEN); LEAD_GEN_E7.update(S16_GEN)        # SCRIPT16 v2: the same nudges in both games
 assert not any("shoulder" in v.lower() for v in LEAD_GEN_E7.values())
 # the led line is made OUT OF BAND (no conversation in view - 1c41a13); this block is what stops the repeated hello on the gold bar /
 # win lines (pod 347hbacwsjde0j runs 2 + 4: "Hi Shuki, I'm happy you're here." / "Nice to meet you, Shuki."). Test: energy7_brain_test.py
@@ -858,7 +890,9 @@ def lead_e7_gen_payload(note, name=None, said=None):
 def lead_gen_text(kind, variant=""):
     if variant == "energy7": return LEAD_GEN_E7.get(kind)
     return (LEAD_GEN_E4 if variant in ("energy4", "energy5", "energy6") else LEAD_GEN).get(kind)
-def lead_instructions(step, name=None, ear=False, variant=""):
+def lead_instructions(step, name=None, ear=False, variant="", s16=False):
+    if s16 and step in LEAD_STEP_S16:                           # SCRIPT16 v2: his flow (name -> pick), live in every step
+        return (LEAD_CORE_E7 if variant == "energy7" else LEAD_CORE) + LEAD_STEP_S16[step]
     # v2: the name is never handed to her as text (the page's fast transcript mis-hears names: "Shaky", "Shaquille" for
     # "Shuki", rig 2026-11-26) - she heard it herself, natively, and says it as she heard it.
     if variant == "energy7": return LEAD_CORE_E7 + LEAD_STEP_E7.get(step, LEAD_STEP_E7["NAME"])
@@ -1657,7 +1691,8 @@ async def relay(request):
     try:
         async with http.ws_connect(RT_URL, headers={"Authorization": f"Bearer {KEY}"}, heartbeat=20) as oai:
             _intro = (request.query.get("intro") or "").strip().lower()
-            _s16 = (request.query.get("script") or "").strip() == "16"   # SCRIPT16 (Refael 2026-12-16): the page plays his exact intro; no fillers
+            _s16 = (request.query.get("script") or "").strip() == "16"   # SCRIPT16 v2: live steps (goals from LEAD_STEP_S16); no 13 s filler
+            lead["s16"] = _s16
             _voice = (request.query.get("voice") or "").strip() or None   # V2: ?voice=coral etc. for instant A/B
             _freeze_mode = (_intro in ("freeze", "freeze4") or _intro.startswith("page"))   # V2.1: page owns the game -> brain self-triggers OFF
             # b0.27 FREEZE4: the page owns EVERY beat, intro and ending included — it stages her welcome itself and starts
@@ -2186,7 +2221,7 @@ async def relay(request):
                     lead["guard"] += 1; print("[LEAD] guard: session.update held - a response is active", flush=True); return
                 st, nm = lead["want"]; lead["want"] = None
                 try:
-                    await oai.send_json({"type": "session.update", "session": {"type": "realtime", "instructions": lead_instructions(st, nm, lead["ear"], lead["variant"])}})
+                    await oai.send_json({"type": "session.update", "session": {"type": "realtime", "instructions": lead_instructions(st, nm, lead["ear"], lead["variant"], lead.get("s16", False))}})
                     lead["step"] = st; lead["name"] = nm
                     if nm: l2n["name"] = nm
                     tr("lead.step", st); print("[LEAD] step", st, "(name: " + (nm or "-") + ") - prompt swapped", flush=True)
@@ -2413,11 +2448,11 @@ async def relay(request):
                 try: await asyncio.wait_for(lead["ev"].wait(), LEAD_VERDICT_S)
                 except asyncio.TimeoutError:
                     if _s16 and (lead["want"][0] if lead["want"] else lead["step"]) not in ("GAME", "END"):
-                        # SCRIPT16 (Refael 2026-12-16: "she does not follow the script, she chats"): in the intro the page says his
-                        # exact lines; a child's turn gets NO free answer of hers unless the page asks for one (lead-answer).
-                        print("[LEAD] script16: intro turn - no answer of her own:", (ktxt or "")[:40], flush=True)
-                        await lead_kill_answer("script16: the page owns the intro"); return
-                    if lead_e6_hold(lead["variant"], lead["step"], lead.get("want")):
+                        # SCRIPT16 v2 (Refael: "live in every step"): no verdict from the page = she answers ANYWAY. v1 killed
+                        # her answer here and made a monologue (pod 8nyxrk3grd1o55, 2026-12-17) - never again.
+                        lead["verdict"] = "answer"
+                        print("[LEAD] script16: live - her own answer goes out:", (ktxt or "")[:40], flush=True)
+                    elif lead_e6_hold(lead["variant"], lead["step"], lead.get("want")):
                         # 2026-12-12 Energy v6 (pod wkol8wmn4z51ze: "Hi Shooky, I love that name!" went out before the page's confirmed name
                         # line): in GREET / NAME the page owns the child's turn - no verdict = no answer of her own; the page decides
                         # (its written name line, or leadAnswer for a turn without a name). Waits for the page as long as the turn is fresh.
@@ -2640,6 +2675,9 @@ async def relay(request):
                 # scored -0.00 .. -1.72 ("What happened?"). In the scripted intro a turn under -2.5 is noise. [CLI-FILL] -2.5
                 if _s16 and _drop is None and conf is not None and conf[0] < -2.5 and not sgate["on"]:
                     _drop = "script16 low-confidence %.2f" % conf[0]
+                if _s16 and _drop and len(_words) <= 4 and __import__("re").search(r"freeze|energ", ktxt or "", __import__("re").I):
+                    print("[LEAD] script16: keeping a game word the filter wanted to drop (", _drop, "):", ktxt[:30], flush=True)
+                    _drop = None                                    # SCRIPT16 v2: 'freeze'/'energy' beats every noise rule
                 if _hebrew and _drop is None:
                     if not _re.search(r"[א-ת]", ktxt) and not (len(_words) == 1 and _words[0].lower() in (
                             "yes", "yeah", "yep", "no", "ok", "okay", "ready", "sure", "hi", "hey",
