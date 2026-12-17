@@ -32,7 +32,28 @@ STATE = """() => { const L = window.freeze4Log || [], now = (performance.now() -
     first: lead.some(d => d.startsWith('first line played=')), step: (lead.filter(d => d.startsWith('s16 step ')).slice(-1)[0] || '').slice(9),
     done: lead.some(d => d.startsWith('s16 done')), bar: bar && bar.style.display !== 'none' ? Array.from(bar.querySelectorAll('button')).map(b => b.textContent).join('|') : '',
     banner: (() => { const b = document.getElementById('banner'); return b && !b.classList.contains('hidden') ? b.textContent.slice(0, 160) : ''; })(),
-    kin: !!document.querySelector('.kin input') }; }"""
+    kin: !!document.querySelector('.kin input'),
+    wideWH: (() => { const v = document.getElementById('novaWide'); return v ? v.videoWidth + 'x' + v.videoHeight : 'none'; })(),
+    refused: (L.filter(e => e.kind === 'refused').slice(-1)[0] || {}).detail || '' }; }"""
+import urllib.request
+def face_counters():
+    """the face server's own numbers (what the POD published) - compared with what the robot's browser presented"""
+    out = {}
+    try:
+        d = json.loads(urllib.request.urlopen("http://127.0.0.1:8010/", timeout=3).read())
+        out = {k: d.get(k) for k in ("ready", "room", "mode", "wide_frames_published", "frames_published", "wide_chunks", "wide_chunks_late", "underruns", "wide_render_ms_p50", "wide_render_ms_p95")}
+    except Exception as e: out["face_error"] = str(e)[:80]
+    try: out["ditto"] = {k: v for k, v in json.loads(urllib.request.urlopen("http://127.0.0.1:8031/health", timeout=3).read()).items() if k in ("ready", "fps", "chunk_frames")}
+    except Exception as e: out["ditto_error"] = str(e)[:80]
+    out["t"] = round(time.time(), 1); return out
+def wait_warm(max_s=240):
+    """(a) the face server says ready + in its room, and Ditto answers ready - before any child plays"""
+    t0 = time.time(); c = {}
+    while time.time() - t0 < max_s:
+        c = face_counters()
+        if c.get("ready") and c.get("room") and (c.get("ditto") or {}).get("ready"): break
+        time.sleep(3)
+    c["waited_s"] = round(time.time() - t0, 1); print("WARM", json.dumps(c), flush=True); return c
 def quiet(s, sec=1.0): return (not s["herOn"]) and s["herQuietS"] >= sec and s["lastAskS"] >= sec
 COND = {
     "greeted":     lambda s: s["first"] and s["step"] == "NAME" and quiet(s),
@@ -86,6 +107,7 @@ def run(p, i, sc):
     b = F.browser(p); ctx, pg, logs = F.page_of(b); res = {"name": sc["name"], "events": []}
     ev = lambda *a: (res["events"].append([round(time.time() - t0, 1)] + list(a)), print("S%d" % i, round(time.time() - t0, 1), *a, flush=True))
     url = f"{F.BASE}/beta/{sc['page']}?replay={sc['replay']}&checked=1&facewait=40&lang=en&script=16&fpsprobe=1"
+    res["face_start"] = face_counters()
     t0 = time.time(); pg.goto(url); time.sleep(4)
     try: pg.click("#go", timeout=15000)
     except Exception as e: ev("no Play button", str(e)[:80])
@@ -99,7 +121,9 @@ def run(p, i, sc):
             try: F.dump(pg, logs, f"s16_robot_{i}b")                                    # (the first page's log went with it; the second starts here)
             except Exception: pass
         if s["step"] != last_step: last_step = s["step"]; ev("step", s["step"], "buttons:", s["bar"])
-        if s["banner"]: ev("RED BANNER", s["banner"]); break
+        if s["banner"]: ev("RED BANNER", s["banner"], s["refused"]); res["banner"] = (s["banner"] + " | " + s["refused"])[:300]; break
+        if not s["first"] and time.time() - t0 > 4 + 40 and s["wideWH"] in ("0x0", "none") and not res.get("no_picture"):
+            res["no_picture"] = True; ev("NO PICTURE after 40 s: her wide video is", s["wideWH"], "face server:", json.dumps(face_counters())[:300]); break
         if s["done"]: ok = True; ev("reached the game"); break
         if k < len(sc["steps"]):
             cond, (how, what) = sc["steps"][k]
@@ -117,6 +141,11 @@ def run(p, i, sc):
         data = F.dump(pg, logs, tag); res.update(analyse(data))
         F.shot(pg, tag + "-end.png")
     except Exception as e: res["dump_error"] = str(e)[:120]
+    res["face_end"] = face_counters()
+    try:
+        a, b_ = res["face_start"], res["face_end"]; dt = b_["t"] - a["t"]
+        res["published_wide_fps"] = round((b_["wide_frames_published"] - a["wide_frames_published"]) / dt, 1) if dt > 0 and a.get("wide_frames_published") is not None and b_.get("wide_frames_published") is not None else None
+    except Exception: res["published_wide_fps"] = None
     res["page_errors"] = [l[:200] for l in logs if l.startswith("[pageerror]")][:8]
     res["reached_game"] = ok; res["pages"] = pages; res["steps_done"] = k
     exp = sc.get("expect_challenge")
@@ -130,15 +159,22 @@ def run(p, i, sc):
 def main():
     only = [int(x) for x in os.environ.get("S16_ROBOT_ONLY", "").split(",") if x.strip()]
     allr = []
+    warm = wait_warm()
     with sync_playwright() as p:
         for i, sc in enumerate(SCEN, 1):
             if only and i not in only: continue
             try: r = run(p, i, sc)
             except Exception as e: r = {"name": sc["name"], "pass": False, "crash": str(e)[:300]}
+            if i == 1 and (r.get("no_picture") or r.get("banner")) and not r.get("reached_game"):
+                print("RETRY scenario 1 once:", r.get("banner") or "no picture", "| face:", json.dumps(face_counters())[:300], flush=True)
+                wait_warm(90); time.sleep(5)
+                try: r2 = run(p, i, sc)
+                except Exception as e: r2 = {"name": sc["name"], "pass": False, "crash": str(e)[:300]}
+                r2["first_try"] = {k: r.get(k) for k in ("banner", "no_picture", "face_start", "face_end")}; r = r2
             allr.append(r)
             print("RESULT", json.dumps({k: r.get(k) for k in ("name", "pass", "reached_game", "steps", "pick", "choice", "challenge", "replies", "fps_wide_talking", "fps_wide_listening",
-                                                              "fps_seconds_under_15_talking", "wide_res", "steady_swaps", "backups", "page_errors", "her_lines", "crash")}), flush=True)
-            json.dump(allr, open(os.path.join(OUT, "s16_robot.json"), "w"), indent=1)
+                                                              "fps_seconds_under_15_talking", "wide_res", "steady_swaps", "backups", "page_errors", "her_lines", "crash", "banner", "no_picture", "published_wide_fps", "face_start", "face_end", "first_try")}), flush=True)
+            json.dump({"warm": warm, "runs": allr}, open(os.path.join(OUT, "s16_robot.json"), "w"), indent=1)
             time.sleep(3)
     good = sum(1 for r in allr if r.get("pass"))
     print("S16 ROBOT: %d of %d scenarios pass" % (good, len(allr)), flush=True); sys.exit(0 if good == len(allr) and allr else 1)
