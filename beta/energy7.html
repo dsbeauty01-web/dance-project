@@ -1130,6 +1130,8 @@ const s16Echo = t => { t = String(t || ''); if (/\?\s*$/.test(t)) return null;  
   const f = /free[sz]/i.test(t), e = /energ/i.test(t); return f === e ? null : (f ? 'freeze' : 'energy'); };
 async function script16Intro(tAsk){
   const step = st => { leadS.step = st; leadS.t[st] = Math.round(performance.now() - tAsk); leadStep(st); log('lead', 's16 step ' + st); };
+  if (Q.get('go') === '1'){ leadS.pick = S16_GAME; leadS.name = Q.get('kidname') || null; leadStep('GAME'); leadS.step = 'GAME';
+    log('lead', 's16 go=1: the countdown already happened on the other page - straight to the game'); return 'pass'; }
   let name = Q.get('kidname') || null;
   let pick = (Q.get('pick') === 'energy' || Q.get('pick') === 'freeze') ? Q.get('pick') : null;
   if (!pick){
@@ -1159,11 +1161,9 @@ async function script16Intro(tAsk){
       await sleep(60); }
     s16Buttons(false); }
   leadS.pick = pick; log('lead', 's16 pick ' + pick + ' (name ' + (name || '-') + ')');
-  if (pick !== S16_GAME){                                                                 // the other game lives on the other page
-    const u = new URL(location.href); u.pathname = u.pathname.replace(/(freeze4|energy7)(\.html)?$/, pick === 'energy' ? 'energy7' : 'freeze4');
-    u.searchParams.set('pick', pick); u.searchParams.set('rc', '1'); if (name) u.searchParams.set('kidname', name);
-    log('lead', 's16: ' + pick + ' is on the other page - opening ' + u.pathname); await sleep(400); location.href = u.toString(); await new Promise(() => {}); }
-  /* THE COUNTDOWN - the only word-for-word part (his law: exact), said in her own voice as led lines */
+  /* THE COUNTDOWN - the only word-for-word part (his law: exact), said in her own voice as led lines.
+     It ALWAYS runs on THIS page, even when the picked game lives on the other one: she stays on screen through
+     "Three, two, one..." and the page switch lands after "Let's get ready!", where a scene change feels natural. */
   step('GO'); const F = S16_FUN[pick];
   const sayExact = async (key, text, capMs) => { leadLine(key, text, { step: 'GO' }); return leadPlayed(text, capMs); };
   await sayExact('fun1', F[0], 12000);
@@ -1172,6 +1172,10 @@ async function script16Intro(tAsk){
   const T = []; ['3', '2', '1', F[2]].forEach((t, k) => T.push(setTimeout(() => s16Count(t), [0, 800, 1600, 2500][k])));
   await c; await sleep(900); T.forEach(clearTimeout); s16Count(null);
   await sayExact('fun3', "Woo! Let's get ready!", 8000);
+  if (pick !== S16_GAME){                                                                 // the picked game lives on the other page
+    const u = new URL(location.href); u.pathname = u.pathname.replace(/(freeze4|energy7)(\.html)?$/, pick === 'energy' ? 'energy7' : 'freeze4');
+    u.searchParams.set('pick', pick); u.searchParams.set('go', '1'); u.searchParams.set('rc', '1'); if (name) u.searchParams.set('kidname', name);
+    log('lead', 's16: countdown done - opening the ' + pick + ' game ' + u.pathname); await sleep(300); location.href = u.toString(); await new Promise(() => {}); }
   leadStep('GAME'); leadS.step = 'GAME'; log('lead', 's16 done: greeting -> game ' + Math.round(performance.now() - tAsk) + ' ms, pick ' + pick + ', name ' + (name || '-'));
   return 'pass';
 }
