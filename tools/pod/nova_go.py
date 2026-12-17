@@ -15,7 +15,7 @@ import json, os, re, ssl, subprocess, sys, time, urllib.request
 _CA = os.environ.get("SSL_CERT_FILE") or "/root/.ccr/ca-bundle.crt"      # the session proxy's CA: curl knows it, python must be told
 _CTX = ssl.create_default_context(cafile=_CA) if os.path.exists(_CA) else ssl.create_default_context()
 HERE = os.path.dirname(os.path.abspath(__file__))
-FLAGS = dict(NF_LIVE2="1", NF_LEAD="1", NF_SKIP_W="1", NF_SKIP_A="1", NF_WATCH_MIN="55",
+FLAGS = dict(NF_MIN_VCPU=os.environ.get("NF_MIN_VCPU", "16"), NF_LIVE2="1", NF_LEAD="1", NF_SKIP_W="1", NF_SKIP_A="1", NF_WATCH_MIN="55",
              NF_VOLUME="pqbavl4mct", NF_VOLUME_DC="EU-RO-1", NF_BRANCH="nova-e7-script", NF_FLOOR="0.2")
 UA = {"User-Agent": "nova-final/1.0"}
 def http(url, t=15, head=None):
