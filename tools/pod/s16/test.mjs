@@ -164,4 +164,10 @@ ok('14 an early go still starts the game, after her invitation line', r.res === 
 r = await run('15 the invitation is the exact line, once, after her verdict', { script: { brain: novaBrain(), kid: [
   { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'go' }] } });
 ok('15 order: verdict -> exact invitation -> his go', r.res === 'pass' && idx(r, 'her words: s16chwin') < idx(r, 'NOVA: Ready for the real game? Say go, or tap Go!') && r.said.filter(x => x.startsWith('NOVA: Ready for the real game?')).length === 1, r.said.join('|'));
+r = await run('16 he picks WHILE her offer line is still coming: not lost', { script: { brain: (t, st) => st === 'NAME' && /Shuki/.test(t) ? 'Whoa! Shuki! Hi, do you dance at home?' : novaBrain()(t, st), kid: [
+  { after: "What's your name?", say: 'Shuki' }, { after: 'do you dance at home?', delay: 3000, say: 'freeze' }, { after: 'or play the game?', say: 'game' }] } });
+ok('16 an early pick is taken: no second pick question, game reached', r.res === 'pass' && r.nudges.filter(x => x.startsWith('s16pickq')).length === 0 && r.logs.some(x => x.includes('s16 pick freeze via early')), r.err + ' ' + r.nudges.join() + ' ' + r.said.join('|'));
+r = await run('17 he chooses WHILE she is still asking challenge-or-game: not lost', { script: { brain: novaBrain(), kid: [
+  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'Freeze it is! Brrr!', delay: 300, say: 'play the game' }] } });
+ok('17 an early choice is taken: no second choice question, game reached', r.res === 'pass' && r.nudges.filter(x => x.startsWith('s16choice')).length === 0 && r.logs.some(x => x.includes('s16 choice game via early')), r.err + ' ' + r.nudges.join() + ' ' + r.said.join('|'));
 console.log('\n' + (fail ? fail + ' of ' + n + ' FAILED' : 'ALL ' + n + ' PASS')); process.exit(fail ? 1 : 0);

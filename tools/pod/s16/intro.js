@@ -14,7 +14,7 @@ async function script16Intro(tAsk){
     if (!pick && rN.via === 'kid'){                         // her "cool name! two games..." is said under the NAME goal and heard to the end
       const k0 = kid.textAt; await s16HerLine();            // BEFORE her goal changes (a goal swapped under her answer would skip the two games)
       if (kid.textAt > k0){ const p = s16Pick(kid.text); if (p){ pick = p; via = 'kid'; await s16HerLine(); } } }   // he picked while she was still offering
-    if (!pick){ step('PICK', name); s16Bar('pick');
+    if (!pick){ step('PICK', name); s16Bar('pick'); const kP0 = kid.textAt;      // a pick said while her offer line is still playing counts (robot 2026-12-18 pod kyefg16y6eknpy: it was lost, she asked 5 more times)
       /* 2026-12-17 polish: the other game's page is fetched NOW, while he thinks, so the jump after his pick loads from the cache */
       try { const o = S16_GAME === 'freeze' ? 'energy7' : 'freeze4'; for (const h of [o, o + '.html']){ const l = document.createElement('link'); l.rel = 'prefetch'; l.href = location.pathname.replace(/(freeze4|energy7)(\.html)?$/, h); document.head.appendChild(l); } } catch (e) {}
       /* SAFETY NET in code, not in her prompt (real model 2026-12-17, 1 run in 8: she loved the name and asked "do you dance at home?"
@@ -22,7 +22,8 @@ async function script16Intro(tAsk){
       { const tw = performance.now(); while (!s16Both(leadS.her.text) && performance.now() - tw < 2500) await sleep(60); }   // her words arrive just after her voice (robot 2026-12-17: the offer went out twice)
       if (!s16Both(leadS.her.text) || rN.via !== 'kid' && rN.via !== 'her'){ log('lead', 's16: her line did not offer the two games - the offer line goes out');
         await s16Exact('offer', "I've got two games - Freeze, or Energy Groove! Which one do you wanna try?", 9000); }
-      const rP = await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16pickq', onKid: s16Pick, onHer: s16Echo }); pick = rP.v; via = rP.via; }
+      const pE = !s16.tap && kid.textAt > kP0 && s16Pick(kid.text);
+      const rP = pE ? { v: pE, via: 'early' } : await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16pickq', onKid: s16Pick, onHer: s16Echo }); pick = rP.v; via = rP.via; }
     s16Bar(null); leadS.pick = pick; log('lead', 's16 pick ' + pick + ' via ' + via + ' (name ' + (name || '-') + ')');
     if (via === 'tap') await s16Exact('pick', S16_SHORT[pick] + ' it is! Woo!', 7000);      // a tap is never silent
     else if (via === 'kid') await s16HerLine();                                             // her live cheer starts... and is heard to the end
@@ -38,8 +39,10 @@ async function script16Intro(tAsk){
   leadS.name = name; leadS.pick = pick;
   /* CHOICE: a little challenge first, or the game (words, her echo, or a tap) */
   step('CHOICE', name); s16Bar('choice');
+  const kC0 = kid.textAt;                                    // the same for the choice: words said while she is still asking are never lost
   if (!S16_PICK0) await s16Exact('choice', s16ChoiceQ(name, pick), 12000);                  // (the arriving page already asked it as its first line)
-  const rC = await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: s16Choice, onHer: s16ChoiceEcho });
+  const cE = !s16.choice && kid.textAt > kC0 && s16Choice(kid.text);
+  const rC = cE ? { v: cE, via: 'early' } : await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: s16Choice, onHer: s16ChoiceEcho });
   const choice = rC.v; s16Bar(null); log('lead', 's16 choice ' + choice + ' via ' + rC.via);
   if (rC.via === 'kid') await s16HerLine(); else { const tw = performance.now(); while (herV.on && performance.now() - tw < 6000) await sleep(40); }
   if (choice === 'challenge'){
