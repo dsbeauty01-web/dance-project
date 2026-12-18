@@ -686,10 +686,31 @@ async def publisher():
     vtr = rtc.LocalVideoTrack.create_video_track("nova-face-video", vsrc)
     atr = rtc.LocalAudioTrack.create_audio_track("nova-face-voice", asrc)
     vo = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_CAMERA)
-    try:   # the face is small and soft already; give WebRTC room so it does not soften it further (received/published was 0.72x)
-        vo.video_encoding = rtc.VideoEncoding(max_framerate=FPS, max_bitrate=int(E("FACE_MAX_BITRATE", "3000000")))
-    except Exception as e:
-        log("video_encoding not set:", e)
+    # 2026-12-17 FACE_ENC_FIX (default 1 on nova-polish; 0 = as before). Every pod since November logged "video_encoding not set:
+    # Assignment not allowed to message field": `vo.video_encoding = ...` is refused by the SDK's message class, so the 25 pictures /
+    # 3-4 Mbit asked for were NEVER applied on the face or the wide track, and the 512 face track stayed SIMULCAST - on a pod
+    # with no NVENC that is several software encodes at once ("SIMULCAST_PARAMETERS_NOT_SUPPORTED. Falling back to multi-encoder
+    # mode"), next to her wide body's encode. The robot's browser on the pod itself presented 15-17 of ~23 published pictures a
+    # second while she talked (pod sw4h5xd8l7if3s). With the fix: both encodings really set (CopyFrom), the face track ONE layer,
+    # keep the frame rate. FACE_VIDEO_CODEC=vp8|h264 picks the codec for both (empty = the SDK's choice, as before).
+    ENC_FIX = E("FACE_ENC_FIX", "1") == "1"
+    def _enc(o, bps, what):
+        try:
+            if ENC_FIX: o.video_encoding.CopyFrom(rtc.VideoEncoding(max_framerate=FPS, max_bitrate=bps))
+            else: o.video_encoding = rtc.VideoEncoding(max_framerate=FPS, max_bitrate=bps)
+            log(what, "video_encoding set:", FPS, "fps,", o.video_encoding.max_bitrate, "bps")
+        except Exception as e: log(("wide " if what == "wide" else "") + "video_encoding not set:", e)
+        _c = E("FACE_VIDEO_CODEC", "").upper()
+        if _c:
+            try: o.video_codec = o.DESCRIPTOR.fields_by_name["video_codec"].enum_type.values_by_name[_c].number; log(what, "video codec:", _c)
+            except Exception as e: log(what, "video codec not set:", e)
+    def _one_layer(o, what):
+        try: o.simulcast = False
+        except Exception as e: log(what, "simulcast not set:", e)
+        try: o.degradation_preference = rtc.TrackPublishOptions.DESCRIPTOR.fields_by_name["degradation_preference"].enum_type.values_by_name["DEGRADATION_PREFERENCE_MAINTAIN_FRAMERATE"].number
+        except Exception as e: log(what, "degradation_preference not set:", e)
+    _enc(vo, int(E("FACE_MAX_BITRATE", "3000000")), "face")
+    if ENC_FIX: _one_layer(vo, "face"); log("face: simulcast off, maintain framerate")
     ao = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_MICROPHONE)
     for o in (vo, ao):                               # same stream id = the browser lip-syncs the two tracks (if supported)
         try: o.stream = "nova-face"
@@ -704,8 +725,7 @@ async def publisher():
         # dropped a second. A screen-share track is allowed to trade frame rate for sharpness; she is a camera-like video.
         wo = rtc.TrackPublishOptions(source=rtc.TrackSource.SOURCE_CAMERA if E("FACE_WIDE_SOURCE", "screenshare") == "camera"
                                      else rtc.TrackSource.SOURCE_SCREENSHARE)
-        try: wo.video_encoding = rtc.VideoEncoding(max_framerate=FPS, max_bitrate=int(E("WIDE_MAX_BITRATE", "4000000")))
-        except Exception as e: log("wide video_encoding not set:", e)
+        _enc(wo, int(E("WIDE_MAX_BITRATE", "4000000")), "wide")
         # NOVA-GO2 (2026-11-23) FACE_WIDE_SMOOTH (default 0 = off, unchanged). Pod run jtp2b3rclx5hv6 (fpsprobe): the browser
         # RECEIVED only 14-20 of her 25 wide pictures a second for the first ~15 s after she appeared and again for ~15 s
         # after the ending switch, then 20-25. The track was SIMULCAST (the SDK default): the server starts a new viewer on

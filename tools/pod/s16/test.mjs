@@ -28,7 +28,7 @@ async function run(name, { game = 'freeze', pick0 = null, kid0 = null, script, m
     log: (a, b) => logs.push(a + ' ' + b), Q: new URLSearchParams('script=16' + (pick0 ? '&pick=' + pick0 : '')),
     location: { pathname: '/beta/' + (game === 'energy' ? 'energy7' : 'freeze4'), href: 'https://pod/beta/' + (game === 'energy' ? 'energy7' : 'freeze4') + '?lang=en&script=16', set _h(v){} },
     sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = v, removeItem: k => delete store[k] },
-    document: { getElementById: () => null, createElement: () => ({ style: {}, appendChild(){}, set innerHTML(v){} }), body: { appendChild(){} } },
+    document: { getElementById: () => null, createElement: () => ({ style: {}, appendChild(){}, set innerHTML(v){} }), body: { appendChild(){} }, head: { appendChild(){} } },
     LEAD_L: { greet: "Hi! I'm Nova, your AI dance teacher! What's your name?", lower: 'Lower, lower!' },
     kid: { text: '', textAt: 0 }, herV: { on: false, endedAt: 0 }, leadS: { step: '', name: null, t: {}, her: { text: '', at: 0 } },
     catchName: t => { const m = /^(?:i'?m |my name is |it'?s )?([A-Z][a-z]{1,12})[.!]?$/.exec(t.trim()); return m && !/^(Freeze|Energy|Groove|Go|Yes|No|Um)$/.test(m[1]) ? m[1] : null; },
@@ -80,7 +80,7 @@ const show = r => console.log('   --- ' + r.name + ' (' + r.sec + ' s) steps: ' 
 const idx = (r, s) => r.said.findIndex(x => x.includes(s));
 
 let r = await run('1 happy path: name, freeze by voice, challenge, go by voice', { script: { brain: novaBrain(), kid: [
-  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze!' }, { after: 'challenge first, or play the game?', say: 'challenge' }, { after: '[her words: s16ch', delay: 2600, say: 'go' }] } });
+  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze!' }, { after: 'challenge first, or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'go' }] } });
 show(r);
 ok('1 reaches the game', r.res === 'pass' && !r.err, r.err);
 ok('1 step order NAME > PICK > CHOICE > GO(challenge) > READY > GO > GAME', r.steps.map(s => s.replace(/\(.*/, '')).join('>') === 'NAME>PICK>CHOICE>READY>GO>GAME', r.steps.join('>'));
@@ -105,7 +105,7 @@ ok('3 she invited again, with growing gaps, only fixed-kind nudges', r.nudges.le
 console.log('   nudges at: ' + r.nudges.join(' '));
 
 r = await run('4 quiet at the pick: waits in PICK, then a tap', { script: { brain: novaBrain(), kid: [
-  { after: "What's your name?", say: 'Rafi' }, { after: 60000, tap: s => s.tap = 'freeze', label: 'Freeze' }, { after: 'or play the game?', tap: s => s.choice = 'challenge', label: 'Challenge' }, { after: '[her words: s16ch', delay: 2600, tap: s => s.go = true, label: 'GO' }] } });
+  { after: "What's your name?", say: 'Rafi' }, { after: 60000, tap: s => s.tap = 'freeze', label: 'Freeze' }, { after: 'or play the game?', tap: s => s.choice = 'challenge', label: 'Challenge' }, { after: 'Say go, or tap Go!', tap: s => s.go = true, label: 'GO' }] } });
 show(r);
 ok('4 reaches the game by taps only', r.res === 'pass', r.err);
 ok('4 a tap is never silent ("Freeze it is! Woo!", "Challenge! Let\'s go!")', idx(r, 'NOVA: Freeze it is! Woo!') > 0 && idx(r, "NOVA: Challenge! Let's go!") > 0);
@@ -123,7 +123,7 @@ ok('6 the page changes to energy7 with pick=energy, AFTER her cheer', r.err === 
 ok('6 his name is NOT in the URL (kept in the tab store)', !/Rafi/.test(r.href) && /Rafi/.test(r.store.s16kid || ''), r.href);
 
 r = await run('7 arriving on the Energy page: no second greeting', { game: 'energy', pick0: 'energy', kid0: 'Rafi', script: { brain: novaBrain(), kid: [
-  { after: 'or play the game?', say: 'challenge' }, { after: '[her words: s16ch', delay: 2600, say: "I'm ready" }] } });
+  { after: 'or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: "I'm ready" }] } });
 show(r);
 ok('7 first line is the question, not "what\'s your name?"', r.first === 'Energy Groove! Rafi, wanna try a little Groove challenge first, or play the game?', r.first);
 ok('7 no NAME / PICK step, question asked once, reaches the game', r.res === 'pass' && !r.steps.some(s => /NAME|PICK/.test(s)) && r.said.filter(x => x.startsWith('NOVA:') && x.includes('or play the game?')).length === 1, r.steps.join('>'));
@@ -138,7 +138,7 @@ ok('9 not stuck in NAME; pick energy -> page change', r.err === 'NAVIGATED' && r
 
 r = await run('10 chatter and "not ready": answered, never advanced by it', { script: { brain: novaBrain(), kid: [
   { after: "What's your name?", say: 'how old are you?' }, { after: "Hi hi! What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'what is freeze?' }, { after: 'Ha! Freeze or Groove?', say: 'Freeze' },
-  { after: 'or play the game?', say: 'I like pizza' }, { after: 'Ooh! Challenge, or the game?', say: 'challenge' }, { after: '[her words: s16ch', delay: 2600, say: 'not ready' }, { after: "Say go when you're ready!", say: 'go' }] } });
+  { after: 'or play the game?', say: 'I like pizza' }, { after: 'Ooh! Challenge, or the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'not ready' }, { after: "Say go when you're ready!", say: 'go' }] } });
 show(r);
 ok('10 reaches the game; every one of the 8 turns got her answer', r.res === 'pass' && r.answers === 8, r.err + ' answers ' + r.answers);
 ok('10 "not ready" did not start the game', idx(r, 'KID: not ready') < idx(r, "NOVA: Say go when you're ready!") && idx(r, "NOVA: Say go when you're ready!") < idx(r, 'KID: go'));
@@ -151,11 +151,23 @@ r = await run('1b happy path again: the offer line is NOT added when she offered
 ok('1b no doubled offer', r.res === 'pass' && idx(r, 'Which one do you wanna try?') < 0, r.said.join('|'));
 for (const [res, kind] of [['moved', 's16chnice'], ['almost', 's16chnice'], ['pass', 's16chnice'], ['noshow', 's16chunseen'], ['nobar', 's16chunseen'], ['win', 's16chwin']]){
   r = await run('11 challenge result ' + res, { challenge: res, script: { brain: novaBrain(), kid: [
-    { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: '[her words: s16ch', delay: 2600, say: 'go' }] } });
+    { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'go' }] } });
   ok('11 result ' + res + ' -> her verdict kind ' + kind + ' (never a negative kind), game reached', r.res === 'pass' && r.made.map(x => x.split('@')[0]).join() === 's16chdone,' + kind, r.err + ' ' + r.made.join()); }
 for (const how of ['throw', 'hang']){
   r = await run('12 the challenge breaks (' + how + '): dropped, live goes on', { challenge: how, script: { brain: novaBrain(), kid: [
-    { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: '[her words: s16chskip', delay: 800, say: 'go' }] } });
+    { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'go' }] } });
   if (how === 'hang') show(r);
   ok('12 ' + how + ': the game is still reached; she says only the skip invitation; the screen is cleared', r.res === 'pass' && r.made.map(x => x.split('@')[0]).join() === 's16chskip' && idx(r, '[challenge screen cleared]') > 0, r.err + ' ' + r.made.join()); }
+r = await run('14 he says go WHILE she is still reacting: not lost', { script: { brain: novaBrain(), kid: [
+  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: '[her words: s16chdone', delay: 300, say: 'go' }] } });
+ok('14 an early go still starts the game, after her invitation line', r.res === 'pass' && idx(r, 'NOVA: Ready for the real game? Say go, or tap Go!') > 0, r.err);
+r = await run('15 the invitation is the exact line, once, after her verdict', { script: { brain: novaBrain(), kid: [
+  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'or play the game?', say: 'challenge' }, { after: 'Say go, or tap Go!', say: 'go' }] } });
+ok('15 order: verdict -> exact invitation -> his go', r.res === 'pass' && idx(r, 'her words: s16chwin') < idx(r, 'NOVA: Ready for the real game? Say go, or tap Go!') && r.said.filter(x => x.startsWith('NOVA: Ready for the real game?')).length === 1, r.said.join('|'));
+r = await run('16 he picks WHILE her offer line is still coming: not lost', { script: { brain: (t, st) => st === 'NAME' && /Shuki/.test(t) ? 'Whoa! Shuki! Hi, do you dance at home?' : novaBrain()(t, st), kid: [
+  { after: "What's your name?", say: 'Shuki' }, { after: 'do you dance at home?', delay: 3000, say: 'freeze' }, { after: 'or play the game?', say: 'game' }] } });
+ok('16 an early pick is taken: no second pick question, game reached', r.res === 'pass' && r.nudges.filter(x => x.startsWith('s16pickq')).length === 0 && r.logs.some(x => x.includes('s16 pick freeze via early')), r.err + ' ' + r.nudges.join() + ' ' + r.said.join('|'));
+r = await run('17 he chooses WHILE she is still asking challenge-or-game: not lost', { script: { brain: novaBrain(), kid: [
+  { after: "What's your name?", say: 'Rafi' }, { after: 'which one?', say: 'Freeze' }, { after: 'Freeze it is! Brrr!', delay: 300, say: 'play the game' }] } });
+ok('17 an early choice is taken: no second choice question, game reached', r.res === 'pass' && r.nudges.filter(x => x.startsWith('s16choice')).length === 0 && r.logs.some(x => x.includes('s16 choice game via early')), r.err + ' ' + r.nudges.join() + ' ' + r.said.join('|'));
 console.log('\n' + (fail ? fail + ' of ' + n + ' FAILED' : 'ALL ' + n + ' PASS')); process.exit(fail ? 1 : 0);

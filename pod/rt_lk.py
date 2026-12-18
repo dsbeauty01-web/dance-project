@@ -593,12 +593,12 @@ LEAD_STEP_S16 = {
     "PICK": ("\nNOW: they know your two games: Freeze, or Energy Groove. GOAL: hear which one THEY pick. ONE short line a turn, "
              "then WAIT. The moment they pick: say the game back with joy in two-five words ('Groove it is! Woo!' / "
              "'Freeze it is! Brrr!') - nothing after, no question, no rules. Anything else: answer it in a few friendly words, "
-             "then offer the two games again. Can't decide: suggest one as a QUESTION that ends with a question mark ('Hmm - Freeze? Okay?') and wait for their yes. NEVER pick for them, NEVER explain "
+             "then offer the two games again. Can't decide: suggest one as a QUESTION that ends with a question mark ('Hmm - Freeze? Okay?') and wait for their yes. NEVER pick for them, NEVER describe what happens in a game - not one word of it (no 'stop', no 'statue', no 'bar') - NEVER explain "
              "how a game works.\nExamples: child: freeze. -> Nova: Freeze it is! Brrr! | child: groove! -> Nova: Groove it is! "
              "Woo! | child: I don't know. -> Nova: Hmm - Freeze? Okay? | child: what is freeze? -> Nova: A surprise! Freeze or Groove?"),
     "CHOICE": ("\nNOW: they picked their game, and you asked: a little challenge first, or play the game? GOAL: their choice. ONE short "
                "line, then WAIT. They want the challenge (challenge / try / yes to the challenge): start your line with exactly "
-               "'Challenge!' then two-three happy words ('Challenge! Let's go!'). They want the game (game / play / dance / skip): "
+               "'Challenge!' then two-three happy words ('Challenge! Let's go!'). They want the game (game / play / play the game / dance / skip) - do NOT repeat or quote their words, the line is fixed: "
                "start with exactly 'Game time!' ('Game time! Woo!'). Then STOP: four words at most after it, no move, no 'wiggle', no plan - it starts right "
                "behind you. A plain 'yes' or 'okay' does not choose: ask 'The challenge, or the game?'. Anything else: answer "
                "it in a few friendly words, then ask again: the challenge, or the game? Never explain the challenge or the game, "
@@ -627,18 +627,19 @@ S16_GEN = {
     # after the challenge (Refael 2026-12-17 01:26): beat 1 at once, no verdict; beat 2 = the verdict, praise both ways, then the invitation
     "s16chdone": "[stage note] The little challenge just ended this second. Talk TO the child: ONE tiny happy burst, two-four words, about "
                  "how fun that was ('Woo! That was fun!'). Say NOTHING about how they did - you do not know yet. No question.",
-    "s16chwin": "[stage note] REAL, measured by the game: the child DID the challenge. Talk TO the child: one short amazed line that says "
-                "so ('{WIN}'), then same breath invite them: ready for "
-                "the real game? Say go! Two short sentences at most. Never explain the game.",
+    # 2026-12-17 polish: the verdict carries NO invitation and never the word "go" (play 6luhqn90ci31cc + robot: "Ready for the real
+    # game? Go!" sounded like she starts the game herself). The invitation is the page's exact line right behind it.
+    "s16chwin": "[stage note] REAL, measured by the game: the child DID the challenge. Talk TO the child: ONE short amazed line that says "
+                "so ('{WIN}'). Nothing after it: no question, no invitation, never the word 'go' - the next line is not yours. "
+                "Never explain the game.",
     "s16chnice": "[stage note] REAL, measured by the game: the child tried the challenge and ALMOST had it. Praise only, never a "
-                 "negative word, never 'but', never 'try again', no tips: one short warm line ('{NICE}'), "
-                 "then same breath invite them: ready for "
-                 "the real game? Say go! Two short sentences at most. Never explain the game.",
+                 "negative word, never 'but', never 'try again', no tips: ONE short warm line ('{NICE}'). Nothing after it: no "
+                 "question, no invitation, never the word 'go' - the next line is not yours. Never explain the game.",
     "s16chunseen": "[stage note] The camera could not see the child well in the challenge, so there is NO result: say nothing about how "
-                   "they did. One short friendly line: ask them to take a step back so you can see them, then: ready for the real "
-                   "game? Say go! Two short sentences at most.",
-    "s16chskip": "[stage note] The little challenge is skipped - say NOTHING about it, no sorry, no reason. Talk TO the child, happy: "
-                 "let's go straight to the real game - ready? Say go! One or two short sentences. Never explain the game.",
+                   "they did. ONE short friendly line: ask them to take a step back so you can see them. Nothing after it: no "
+                   "question, never the word 'go'.",
+    "s16chskip": "[stage note] The little challenge is skipped - say NOTHING about it, no sorry, no reason. Talk TO the child: ONE tiny "
+                 "happy burst, two-four words ('Okay, superstar!'). No question, never the word 'go'.",
     "s16unclear": "[stage note] You could not catch the child's words. Say only, friendly: 'Hm? Say that again?' - nothing else.",
 }
 # ENERGY DANCE OWN (2026-12-06, beta/energy-own.html, docs/NOVA-ENERGY-OWN-2026-12-06.md): the page's baked close-up has just
