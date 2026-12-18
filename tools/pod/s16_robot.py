@@ -117,6 +117,13 @@ def run(p, i, sc):
     ctx.add_init_script(KIDMIC)
     ev = lambda *a: (res["events"].append([round(time.time() - t0, 1)] + list(a)), print("S%d" % i, round(time.time() - t0, 1), *a, flush=True))
     url = f"{F.BASE}/beta/{sc['page']}?replay={sc['replay']}&checked=1&facewait=40&lang=en&script=16&fpsprobe=1"
+    # 2026-12-18 S16_ROBOT_REC=1 (default off): record this chat as the pod's screen + her sound (the proof's recorder: x11grab + PulseAudio),
+    # so the founder can WATCH a robot chat. A recording from the pod's own browser - not a player's screen (Law 14 still holds).
+    rec = None
+    if os.environ.get("S16_ROBOT_REC") == "1":
+        os.environ["NF_REC_FIX"] = "1"; rec_path = os.path.join(OUT, f"s16_robot_{i}_raw.mp4")
+        try: rec = F.recorder_start(rec_path)
+        except Exception as e: print("REC start failed", str(e)[:120], flush=True)
     res["face_start"] = face_counters()
     t0 = t_pic = time.time(); pg.goto(url); time.sleep(4)
     try: pg.click("#go", timeout=15000)
@@ -155,7 +162,15 @@ def run(p, i, sc):
                     pg.click(f"#s16pick button:has-text('{what}')"); ev("child taps", what)
                 k += 1; time.sleep(0.6)
         time.sleep(0.15)
-    if ok: time.sleep(6)                                                             # a few seconds of the game start
+    if ok: time.sleep(16 if rec else 6)                                              # a few seconds of the game start (recording: 16 s of it)
+    if rec:
+        try:
+            F.recorder_stop(rec); small = os.path.join(OUT, f"s16_robot_{i}.mp4")
+            import subprocess
+            subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", rec_path, "-c:v", "libx264", "-preset", "veryfast", "-crf", "30", "-pix_fmt", "yuv420p",
+                            "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", small], timeout=240)
+            res["recording"] = os.path.basename(small); print("REC", small, os.path.getsize(small), flush=True)
+        except Exception as e: print("REC stop failed", str(e)[:120], flush=True)
     tag = f"s16_robot_{i}"
     try:
         data = F.dump(pg, logs, tag); res.update(analyse(data))
