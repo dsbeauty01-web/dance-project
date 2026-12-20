@@ -1775,7 +1775,7 @@ async function begin(){
   const dropPerm = () => { perm.streams.forEach(st => st.getTracks().forEach(t => { if (t !== micTrack) t.stop(); })); perm.streams = []; };
   if (FLAG('rec')) recMic(perm.streams.flatMap(st => st.getAudioTracks()).find(t => t.readyState === 'live'));
   log('permission', JSON.stringify({ cam: perm.cam, mic: perm.mic, err: perm.err }));
-  if (perm.cam && perm.mic){ preconnect(micStream); clipsP = bodyClipsOk(); }   /* 3D NOVA SPEED: her voice opens and the clips are checked while his camera starts */
+  if (perm.cam && perm.mic){ preconnect(micStream); clipsP = window.__N3D_GAME_BODY ? Promise.resolve([]) : bodyClipsOk(); }   /* 3D: her 2D clips are never shown, so they are not checked (measured: +5.5 s on a cold CDN) */   /* 3D NOVA SPEED: her voice opens and the clips are checked while his camera starts */
   if (!perm.cam || !perm.mic){ dropPerm();
     return refuse(perm.err.all ? [TXT.noMedia] : [!perm.cam && TXT.noCam, !perm.mic && TXT.noMic].filter(Boolean), { help: TXT.allow, retry: true }); }
   /* 2 · HIS OWN PICTURE, large (the whole screen), with a short "get ready" — Nova is not connected yet.
