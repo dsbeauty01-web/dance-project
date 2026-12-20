@@ -52,7 +52,9 @@
 #novaHold{position:absolute;inset:0;width:100%;height:100%;z-index:2;pointer-events:none;display:none}
 #novaAmbHold{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(2.2);filter:blur(28px);z-index:1;pointer-events:none;display:none}
 #novaPane[data-stage=wide] #novaHold{visibility:hidden}
-#novaPane[data-stage=game] #novaWide{visibility:hidden}
+#novaPane[data-stage=game] #novaWide{visibility:visible}
+/* 3D NOVA (Refael 2026-12-20 "it's not even 3D, it switched to the mp4"): in the game too she is her 3D body - the 2D video clips and the face tile are never shown */
+#novaPane #nova,#novaPane #novaHold{visibility:hidden!important}#novaPane .nova-pip{display:none!important}
 #novaPane[data-live-wide="0"] #novaWide{visibility:hidden}
 #wideBanner{position:absolute;left:8%;right:8%;top:40%;z-index:8;padding:12px;border-radius:14px;text-align:center;
   background:#3a0d0d;color:#ffb3b3;font:800 clamp(12px,1.5vw,17px)/1.25 Nunito,system-ui}
@@ -183,7 +185,20 @@ import { Q, getLang, applyLang, COMMON, createHud, caption, card, ring, medalScr
 import { createNovaEvents } from './lib/events.js';
 import { createLocalBrain } from './lib/brain-local.js';
 import { runDoctor } from './lib/doctor.js';
-import { attachNova, routeVoice, note, onHerAudio, bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace } from '../shared/nova-bridge-3d.js';
+import { attachNova, routeVoice, note, onHerAudio, bridgeState, primeAudio, micState, restartMic, pageLog, liveIntro, introFace, preloadNova, preconnect, bodyMove } from '../shared/nova-bridge-3d.js';
+/* 3D NOVA SPEED (Refael 2026-12-20 "it took very long"): her 3D model loads NOW, while he reads the Play screen (no voice minutes used). */
+window.__N3D_GAME_BODY = true; preloadNova().catch(() => {});
+/* 3D NOVA SPEED: his pose model (MoveNet, the same scripts and options lib/play.js uses) is downloaded and its GPU programs built NOW,
+   on the Play screen - after Play only the camera remains. begin() waits for this (max 8 s) before the camera so play.js never
+   sees a half-loaded script. */
+const POSE_WARM = (() => { if (Q.get('replay')) return Promise.resolve('replay');
+  const ld = src => new Promise((ok, no) => { if ([...document.scripts].some(x => x.src === src)) return ok(); const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = () => no(new Error('load ' + src)); document.head.appendChild(x); });
+  const t0 = performance.now();
+  return (async () => { await ld('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js'); await ld('https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js');
+    if (Q.get('backend') === 'wasm') return 'skipped (wasm)'; await tf.ready();
+    const d = await poseDetection.createDetector(poseDetection.SupportedModels.MoveNet, { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING, enableSmoothing: true });
+    const c = document.createElement('canvas'); c.width = 640; c.height = 480; await d.estimatePoses(c); d.dispose();
+    return 'warm ' + Math.round(performance.now() - t0) + ' ms'; })().catch(e => 'warm failed: ' + String(e && e.message || e).slice(0, 80)); })();
 import { sessionLog } from '../shared/session-log.js';   // 2026-12-06: the play log saved on the pod (Nova's volume), every play
 import { mountFaceCloseup, CLOSEUP } from '../shared/face-closeup.js';
 import { catchName } from './lib/name-catch.js';
@@ -285,6 +300,10 @@ const NOVA = { idle: '../freezegame/idle_sway.mp4', dance: ['../freezegame/dance
   freeze: { flamingo: '../freezegame/flamingo_freeze.mp4', bear: '../freezegame/freezebear.mp4', frog: '../freezegame/freezefrog.mp4', star: '../freezegame/freeze-star.mp4', statue: '../freezegame/freeze-star.mp4' } };
 const novaV = $('nova'), novaAmb = $('novaAmb'); let novaCur = '';
 function novaPlay(srcUrl, { loop = true, holdEnd = false } = {}){
+  if (window.__N3D_GAME_BODY){   /* 3D NOVA: the clip's MEANING drives her 3D body; the 2D clip itself is never loaded (hidden 2D videos cost a phone two decoders) */
+    try { const nm = String(srcUrl).split('/').pop(); bodyMove(/idle/.test(nm) ? 'idle' : holdEnd || /freeze|flamingo|bear|frog|star/.test(nm) ? 'freeze' : 'dance'); } catch (_){ }
+    if (!novaAmb.src){ novaAmb.src = srcUrl; novaAmb.play().catch(() => {}); }   // the blurred room behind her: her calm idle clip, once
+    return; }
   if (novaCur === srcUrl && !novaV.paused && !novaV.ended) return;
   if (FLAG('noblink')){ holdOn(novaV, $('novaHold'), 'contain'); holdOn(novaAmb, $('novaAmbHold'), 'cover'); }
   novaCur = srcUrl; novaV.loop = loop && !holdEnd; novaV.src = srcUrl; novaV.currentTime = 0;
@@ -966,7 +985,7 @@ async function waitVoiceStart(capMs){
 }
 /* [CLI-FILL] the "get ready" beat: he looks at himself for at least 1.5 s before anything else happens (no spec gives it;
    long enough to see the picture is him, short enough not to feel stuck). In practice the pose model's load is longer. QUESTION */
-const READY_BEAT_MS = 1500;
+const READY_BEAT_MS = 0;   /* 3D NOVA SPEED: no fixed 'get ready' wait - her model and voice load while his camera starts (was 1500) */
 /* [CLI-FILL] how long her greeting may take to become audible once it is asked for: measured 4.4 s on the pod
    (docs/NOVA-FINAL.md run #4: "asked 5.4 s, her voice 9.8"), her worst measured reply 7.0 s (docs/TALK-TEST.md, quoted in
    shared/face-panel.js) + Ditto's 1.4 s constant delay = 8.4 s -> 12 s. No spec gives it. QUESTION */
@@ -1300,10 +1319,10 @@ async function s16FreezeChallenge(){
   const later = (ms, f) => timers.push(setTimeout(() => { try { f(); } catch (e) { fail = fail || String(e && e.message || e); } }, ms));
   const mini = createFreezeGame({ tune, pace: { rounds: 1, danceS: [5.5, 5.5], cueS: 3, holdS: 2.5, resultS: 0.2 }, on: (type, d) => { try {
     if (type === 'calibrated') log('lead', 's16 freeze challenge: calibrated on his still body, move bar ' + d.thrMove);
-    if (type === 'phase' && d.phase === 'dance'){ card('Dance!', '💃'); lights.speedGlow(true); song.currentTime = 0;
+    if (type === 'phase' && d.phase === 'dance'){ card('Dance!', '💃'); lights.speedGlow(true); song.currentTime = 0; bodyMove('dance');
       const p = song.play(); if (p && p.catch) p.catch(e => { fail = fail || 'the challenge song did not play: ' + String(e && e.message || e).slice(0, 60); }); }
     if (type === 'cue'){ card(TXT.animals.statue, EMO.statue); [3, 2, 1].forEach((n, i) => later(i * 1000, () => s16Count(String(n)))); }   // "three, two, one" over the music
-    if (type === 'freeze'){ fzAt = performance.now(); s16Count('FREEZE!'); later(700, () => s16Count('')); song.pause(); sting(); lights.speedGlow(false); lights.ice(true); card('FREEZE!', '🧊'); }
+    if (type === 'freeze'){ fzAt = performance.now(); bodyMove('freeze'); s16Count('FREEZE!'); later(700, () => s16Count('')); song.pause(); sting(); lights.speedGlow(false); lights.ice(true); card('FREEZE!', '🧊'); }
     if (type === 'star' || type === 'notyet' || type === 'skip')
       log('judge', 's16 freeze challenge ' + JSON.stringify({ outcome: d.outcome, hold: d.hold, seen: d.seen, frames: d.frames, maxE: d.maxE, thrMove: d.thrMove, brokeS: d.brokeS, almost: d.almost }));
     if (type === 'star'){ out = 'held'; ring(1, true); lights.ice(false); lights.snow('nose'); lights.burst('nose', 'gold'); }
@@ -1652,7 +1671,7 @@ function recStop(why){ if (vrec.stopped || !vrec.mr) return; vrec.stopped = true
    count; where the browser has none: the video clock advances). [CLI-FILL] 15 pictures a second = the page's own "fresh
    wide" bar (matchCut, above); 1 s of flow, 600 ms of her visible and silent before the greeting, 300 ms fade: Refael's
    brief 2026-11-27 gives the order, not the numbers. QUESTION. Cap 20 s more, then the red banner (no silent death). */
-const REVEAL = { fps: +(Q.get('revealfps') || 10),   /* 3D NOVA: ?revealfps= for a software-GL test browser only (it draws her at 1-3 fps) */  flowMs: 1000, idleMs: 600, fadeMs: 280, capMs: 20000, stoppedMs: +(Q.get('revealstop') || 1000) };   /* 3D NOVA: ?revealstop= for a software-GL test browser only */
+const REVEAL = { fps: +(Q.get('revealfps') || 10),   /* 3D NOVA SPEED: flow 300 ms, calm 250 ms (a picture drawn in this browser has nothing to settle) */   /* 3D NOVA: ?revealfps= for a software-GL test browser only (it draws her at 1-3 fps) */  flowMs: 300, idleMs: 250, fadeMs: 280, capMs: 20000, stoppedMs: +(Q.get('revealstop') || 1000) };   /* 3D NOVA: ?revealstop= for a software-GL test browser only */
 /* pod 7n9lrlykl2gfkv 2026-11-27 (first v3 proof): the bar was 15 pictures a second, also for "the picture dropped during the
    greeting" (over 600 ms). The proof browser draws her at 15-18 a second, so a healthy picture was called a drop 1.9 s
    into the greeting: curtain back, greeting twice. Now: reveal needs >= 10 new pictures in the last second [CLI-FILL];
@@ -1681,7 +1700,7 @@ function magicChime(){
 function magicSparks(){ return '<div class="ring"></div>' + Array.from({ length: 16 }, (_, i) => { const a = i / 16 * Math.PI * 2 + (i % 2) * .2, r = 34 + (i % 4) * 9;
     return `<b style="--dx:${(Math.cos(a) * r).toFixed(1)}vmin;--dy:${(Math.sin(a) * r).toFixed(1)}vmin;--s:${(.8 + (i % 3) * .5).toFixed(1)};--r:${(i % 2 ? 140 : -140)}deg;animation-delay:${(i % 4) * 40}ms">${i % 3 ? '✨' : '⭐'}</b>`; }).join(''); }
 async function magicReveal(cur){
-  const fx = $('magicFx'), D = 1100, t0 = performance.now(); log('magic', 'entrance start');
+  const fx = $('magicFx'), D = 750, t0 = performance.now();   /* 3D NOVA SPEED: 750 ms entrance (was 1100) */ log('magic', 'entrance start');
   fx.innerHTML = magicSparks();
   fx.classList.add('go'); $('novaPane').classList.add('arrive'); magicChime();
   await new Promise(done => { const step = () => { const k = Math.min(1, (performance.now() - t0) / D), e = k < .16 ? 0 : 1 - Math.pow(1 - (k - .16) / .84, 2.2), R = (e * 150).toFixed(1);
@@ -1735,6 +1754,7 @@ async function leadReveal(tFrom, tag){
   await sleep(REVEAL.idleMs);                                                 // she is seen, calm and silent, before her first word
   return true;
 }
+let clipsP = null;
 async function begin(){
   $('startScr').classList.remove('on');
   if (Music) Music.init();                    // MUSIC2: the AudioContext is made inside the tap; the buffers load during the intro
@@ -1755,12 +1775,14 @@ async function begin(){
   const dropPerm = () => { perm.streams.forEach(st => st.getTracks().forEach(t => { if (t !== micTrack) t.stop(); })); perm.streams = []; };
   if (FLAG('rec')) recMic(perm.streams.flatMap(st => st.getAudioTracks()).find(t => t.readyState === 'live'));
   log('permission', JSON.stringify({ cam: perm.cam, mic: perm.mic, err: perm.err }));
+  if (perm.cam && perm.mic){ preconnect(micStream); clipsP = bodyClipsOk(); }   /* 3D NOVA SPEED: her voice opens and the clips are checked while his camera starts */
   if (!perm.cam || !perm.mic){ dropPerm();
     return refuse(perm.err.all ? [TXT.noMedia] : [!perm.cam && TXT.noCam, !perm.mic && TXT.noMic].filter(Boolean), { help: TXT.allow, retry: true }); }
   /* 2 · HIS OWN PICTURE, large (the whole screen), with a short "get ready" — Nova is not connected yet.
      Nothing is judged: the game does not exist until the intro is over. (?replay= proof runs: the recorded child stands
      in for the camera picture; the permission question above is still the real one.) */
   gate('cam'); caption(TXT.getReady, 'gold'); const tCam = performance.now();
+  log('pose', await Promise.race([POSE_WARM, sleep(8000).then(() => 'warm still running after 8 s')]));   /* 3D NOVA SPEED */
   src = await createSource($('cam'), (frame, t) => {
     if (ended) return; lastFrame = frame;
     const k = toJudge(frame); if (k) lights.feed(k);
@@ -1785,7 +1807,7 @@ async function begin(){
   log('own-camera', JSON.stringify({ frame: camOk, w: camV.videoWidth, h: camV.videoHeight, source: src.state.kind, model: !!src.state.modelOk }));
   if (!camOk){ dropPerm(); return refuse([TXT.camFail + 'no picture'], { help: TXT.allow, retry: true }); }
   await sleep(Math.max(0, READY_BEAT_MS - (performance.now() - tCam)));
-  const missingClips = await bodyClipsOk();
+  const missingClips = await (clipsP || bodyClipsOk());
   if (missingClips.length){ dropPerm(); return refuse(missingClips.map(u => TXT.noBody + u)); }
   /* 3 · ONLY NOW Nova is connected — and she stays completely hidden (his own picture covers her half, ONE loading line)
      until ALL are true: her wide live picture has delivered a real frame · her voice bridge is connected · the first

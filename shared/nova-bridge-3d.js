@@ -78,15 +78,25 @@ export function primeAudio() {
   catch (e) { return { error: String(e && e.message || e) }; }
 }
 
+/* SPEED (Refael 2026-12-20 "it took very long, it doesn't look live"): her model, three.js and TalkingHead load at PAGE LOAD
+   (preloadNova, free - no voice minutes), and her voice connection opens in the Play tap (preconnect), both in parallel with
+   his camera step. attachNova then only waits for what is already on its way. Measured before: Play -> her first word 28.7 s. */
+let headP = null, wsP = null;
+export function preloadNova() { headP ||= loadHead().catch(e => { log('model-failed', e && e.message); console.warn('[BRIDGE3D] model failed', e); headP = null; throw e; }); return headP; }
+let micP = null;
+export function preconnect(micStream = null) {
+  wsP ||= preloadNova().then(() => connectWS()).catch(e => { log('voice-failed', e && e.message); wsP = null; }); log('voice', 'preconnect');
+  if (micStream && !micP){ micStreamGiven = micStream; micP = startMic().catch(e => { log('mic-failed', e && e.message); micP = null; }); }   // the mic opens with the permission, not after her picture (measured: +13 s in the test browser)
+  return wsP; }
 export async function attachNova({ onFace, onWide, micStream = null } = {}) {
-  micStreamGiven = micStream;
-  try { await loadHead(); } catch (e) { log('model-failed', e && e.message); console.warn('[BRIDGE3D] model failed', e); return; }
+  if (!micP) micStreamGiven = micStream;
+  try { await preloadNova(); } catch (e) { return; }
   canvasStream = head.renderer.domElement.captureStream(30);
   state.face = state.wide = true;
   if (onWide) onWide(canvasStream);                           // wide first (intro), the page switches with routeVoice
   if (onFace) onFace(canvasStream);
-  try { await connectWS(); } catch (e) { log('voice-failed', e && e.message); }
-  try { await startMic(); } catch (e) { log('mic-failed', e && e.message); }
+  try { await (wsP || preconnect()); } catch (e) { log('voice-failed', e && e.message); }
+  try { await (micP || startMic()); } catch (e) { log('mic-failed', e && e.message); }
 }
 
 export function routeVoice(m) {
@@ -94,7 +104,8 @@ export function routeVoice(m) {
   applyGain();
   // wide (intro/ending) = she stands in her room, whole body, like the video Nova (docs/evidence/nova-final/A-1-intro-wide-ditto.png);
   // the game tile = her face (docs/evidence/freeze4/D-2-portrait-he-dance.png)
-  try { head && head.setView(mode === 'engine' ? 'full' : 'head', { cameraDistance: mode === 'engine' ? 0 : 0.15, cameraY: 0 }); } catch (_) {}
+  const full = mode === 'engine' || window.__N3D_GAME_BODY;   // 3D freeze4: the game shows her whole 3D body (no 2D clip, no face tile)
+  try { head && head.setView(full ? 'full' : 'head', { cameraDistance: full ? 0 : 0.15, cameraY: 0 }); } catch (_) {}
   log('route', mode);
 }
 
@@ -131,6 +142,29 @@ function armNudge() {
     if (!v2v.awaiting || speaking || mode !== 'engine' || performance.now() - kidLastAt < NUDGE_MS) return;
     v2v.nudgedThisSilence = true; director('SAY: ' + NUDGES[LANG][v2v.nudged++]); log('V2V', 'nudge after ' + NUDGE_MS + ' ms of silence');
   }, NUDGE_MS);
+}
+
+/* ── her BODY in the game (3D freeze4): she dances with the music and strikes a still pose on FREEZE, in 3D - the 2D video
+   clips are never shown. TalkingHead's own poses and gestures, switched on the beat. [CLI-FILL] 520 ms a step = the
+   animal-freeze-song's ~115 bpm; QUESTION. ── */
+const BODY = { kind: 'idle', timer: null, n: 0, base: null };
+const DANCE_POSES = ['side', 'hip', 'wide', 'turn', 'hip', 'side'];
+export function bodyMove(kind) {
+  if (!head || kind === BODY.kind) return;
+  BODY.kind = kind; clearInterval(BODY.timer); BODY.timer = null; log('body', kind);
+  BODY.base ||= head.poseName || 'side';
+  try {
+    if (kind === 'dance') {
+      head.setMood('happy');
+      const step = () => { const i = BODY.n++; try { head.setPoseFromTemplate(head.poseTemplates[DANCE_POSES[i % DANCE_POSES.length]], 380);
+        if (i % 2 === 0) head.playGesture(i % 4 === 0 ? 'handup' : 'side', 0.9, (i >> 2) % 2 === 1, 300); } catch (_) {} };
+      step(); BODY.timer = setInterval(step, 520);
+    } else if (kind === 'freeze') {
+      head.setPoseFromTemplate(head.poseTemplates.wide, 250); head.playGesture('handup', 6, BODY.n % 2 === 1, 250);   // the statue: she holds it with the child
+    } else {
+      head.stopGesture(500); head.setPoseFromTemplate(head.poseTemplates[BODY.base] || null, 800);
+    }
+  } catch (e) { log('body-failed', e && e.message); }
 }
 
 /* ── 3D Nova ── */
@@ -208,6 +242,7 @@ function connectWS() {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.type === 'ping') { ws.send(JSON.stringify({ type: 'pong', event_id: m.ping_event.event_id })); return; }
       if (m.type === 'conversation_initiation_metadata') {
+        if (!head) await headP;
         if (!streaming) { await head.streamStart({ sampleRate: 16000, lipsyncType: 'words', mood: 'happy' }, onLineStart, onLineEnd); streaming = true; }
         state.ws = state.voice = true; wsTries = 0; log('voice', 'ready'); resolve(); return; }
       if (m.type === 'agent_response') { lastSaid = m.agent_response_event?.agent_response || ''; log('SAYS', lastSaid); lead.replyUntil = 0; if (lead.owner && !lead.owner.started) { lead.owner.started = true; lead.owner.said = lastSaid; } else if (!lead.owner) lead.liveAnswerAt = performance.now(); return; }
