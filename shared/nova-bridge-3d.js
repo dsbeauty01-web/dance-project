@@ -181,7 +181,7 @@ async function loadHead() {
     lightAmbientColor: 0xfff1e6, lightAmbientIntensity: 0.85, lightDirectColor: 0xffe6cc, lightDirectIntensity: 3.2,
     lightDirectPhi: 0.9, lightDirectTheta: 2, lightSpotColor: 0xc9b6ff, lightSpotIntensity: 9, lightSpotPhi: 0.5,
     lightSpotTheta: 4.2, lightSpotDispersion: 1.2, statsNode: null, cameraRotateEnable: false, cameraPanEnable: false, cameraZoomEnable: false,
-    ...(CHAR === 'ellie' ? { lightAmbientIntensity: 0.45, lightDirectIntensity: 1.1, lightSpotIntensity: 0.6 } : {})   // her film colours wash out under Nova's lights
+    ...(CHAR === 'ellie' ? { lightAmbientIntensity: 0.8, lightDirectIntensity: 1.1, lightSpotIntensity: 0.6 } : {})   // her film colours wash out under Nova's lights
   });
   if (CHAR === 'ellie') {
     head.renderer.toneMapping = 0;   // no ACES: keeps her colours
@@ -191,6 +191,7 @@ async function loadHead() {
   }
   await head.showAvatar({ url: MODEL_URL, body: 'F', avatarMood: 'happy', lipsyncLang: 'en' });
   head.scene.background = roomTexture();                      // her room (freezegame/studio-bg.jpg look: lavender walls, warm wood floor); a video track has no alpha
+  if (CHAR === 'ellie') head.scene.environmentIntensity = 0.5;   // softer room light: no glowing lip line
   fixMouthShapes(); fixLook(head);
   log('model', 'shown');
 }
