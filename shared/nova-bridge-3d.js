@@ -22,7 +22,8 @@ import { S16_CORE, S16_STEPS, S16_GEN } from './nova-brain-s16.js';
 const AGENT_ID = 'agent_9201ma6vqpmcfv2vz107b8h4hs1d';     // ElevenLabs "Nova 3D test" (never Lia's agent)
 const Q = new URLSearchParams(location.search);
 // ?char=vgirl or ?char=shino: free VRoid test characters (licenses in 3d/README-3D.md); default stays Nova
-const CHARS = { vgirl: '../3d/vgirl.glb', shino: '../3d/shino.glb' };
+// ?char=ellie: Ellie from Blender Studio's "Sprite Fright" (CC-BY 4.0: credit shown on screen), face rig baked to visemes
+const CHARS = { vgirl: '../3d/vgirl.glb', shino: '../3d/shino.glb', ellie: '../3d/ellie.glb' };
 const CHAR = CHARS[Q.get('char')] ? Q.get('char') : 'nova';
 const MODEL_URL = new URL(CHARS[CHAR] || '../3d/nova.glb', import.meta.url).href;
 const LANG = Q.get('lang') === 'he' ? 'he' : 'en';
@@ -179,8 +180,15 @@ async function loadHead() {
     ttsEndpoint: 'unused', cameraView: 'full', cameraDistance: 0, cameraY: 0, avatarMood: 'happy', modelFPS: 30, modelPixelRatio: 1,
     lightAmbientColor: 0xfff1e6, lightAmbientIntensity: 0.85, lightDirectColor: 0xffe6cc, lightDirectIntensity: 3.2,
     lightDirectPhi: 0.9, lightDirectTheta: 2, lightSpotColor: 0xc9b6ff, lightSpotIntensity: 9, lightSpotPhi: 0.5,
-    lightSpotTheta: 4.2, lightSpotDispersion: 1.2, statsNode: null, cameraRotateEnable: false, cameraPanEnable: false, cameraZoomEnable: false
+    lightSpotTheta: 4.2, lightSpotDispersion: 1.2, statsNode: null, cameraRotateEnable: false, cameraPanEnable: false, cameraZoomEnable: false,
+    ...(CHAR === 'ellie' ? { lightAmbientIntensity: 0.45, lightDirectIntensity: 1.1, lightSpotIntensity: 0.6 } : {})   // her film colours wash out under Nova's lights
   });
+  if (CHAR === 'ellie') {
+    head.renderer.toneMapping = 0;   // no ACES: keeps her colours
+    const cr = document.createElement('div'); cr.textContent = 'Ellie by Blender Studio (CC-BY 4.0)';
+    cr.style.cssText = 'position:fixed;right:6px;bottom:4px;z-index:99999;font:10px system-ui;color:rgba(255,255,255,.75);text-shadow:0 1px 2px #0008;pointer-events:none';
+    document.body.appendChild(cr);
+  }
   await head.showAvatar({ url: MODEL_URL, body: 'F', avatarMood: 'happy', lipsyncLang: 'en' });
   head.scene.background = roomTexture();                      // her room (freezegame/studio-bg.jpg look: lavender walls, warm wood floor); a video track has no alpha
   fixMouthShapes(); fixLook(head);

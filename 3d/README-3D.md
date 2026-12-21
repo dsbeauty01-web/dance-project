@@ -22,3 +22,8 @@ scenario 1 fully spoken through the microphone with an 11 s silence first.
   redistribution allowed, no credit needed. Converted with refael-ai-flow tools/n3d/vrm2th.py; hair recolored to Nova pink, purple top.
 - `?char=shino` — `3d/shino.glb`: VRoid sample Sendagaya Shino, CC0 (OpenGameArt "VRoid Studio CC0 models").
 - Default (no `char`) stays Nova (`3d/nova.glb`).
+
+## ellie.glb — Ellie (Sprite Fright), Blender Studio, CC-BY 4.0
+- Source: https://studio.blender.org/characters/ellie/v1/ (the character .blend, Blender 3.6), licence CC-BY 4.0: commercial use and changes allowed, credit required.
+- Credit shown on screen when `?char=ellie`: "Ellie by Blender Studio (CC-BY 4.0)".
+- Changes: her face rig's mouth poses (Aa, Ee, Eh, Oo, Uu, squeeze, smile) and eye/brow poses baked to the 15 Oculus visemes + ARKit shapes (eyeLook*, blinks, smiles, jaw) in Blender 3.6; body re-rigged to a Mixamo-named skeleton; hair Nova pink, jacket purple; flat colours instead of the film shaders. Build: refael-ai-flow `tools/n3d/ellie_bake.py` then `tools/n3d/nova_rig_fix.py` and gltf-transform sparse + prune.
