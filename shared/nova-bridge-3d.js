@@ -20,8 +20,11 @@ import { fixLook } from './nova-look.js';
 import { S16_CORE, S16_STEPS, S16_GEN } from './nova-brain-s16.js';
 
 const AGENT_ID = 'agent_9201ma6vqpmcfv2vz107b8h4hs1d';     // ElevenLabs "Nova 3D test" (never Lia's agent)
-const MODEL_URL = new URL('../3d/nova.glb', import.meta.url).href;
 const Q = new URLSearchParams(location.search);
+// ?char=vgirl or ?char=shino: free VRoid test characters (licenses in 3d/README-3D.md); default stays Nova
+const CHARS = { vgirl: '../3d/vgirl.glb', shino: '../3d/shino.glb' };
+const CHAR = CHARS[Q.get('char')] ? Q.get('char') : 'nova';
+const MODEL_URL = new URL(CHARS[CHAR] || '../3d/nova.glb', import.meta.url).href;
 const LANG = Q.get('lang') === 'he' ? 'he' : 'en';
 
 // go5 brain rules, ported word for word where they apply (pod/rt_lk.py on beta: PROMPT intro script, V2V_F4_RULES, REPLY_STYLE)

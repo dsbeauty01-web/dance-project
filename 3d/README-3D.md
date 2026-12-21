@@ -15,3 +15,10 @@ The locked commercial intro (SCRIPT16 v4, PR #77 + #78) with ONE swap: Nova's fa
 
 Open: `3d/freeze4.html?script=16&lang=en`. Robot scenarios (tools/pod/s16_robot.py) 1, 3, 4, 5 passed in a headless phone-size browser,
 scenario 1 fully spoken through the microphone with an 11 s silence first.
+
+## Test characters (?char=)
+- `?char=vgirl` — `3d/vgirl.glb`: pixiv Inc.'s free sample VRoid girl "three-vrm-girl" (from pixiv/three-vrm v0.6.11 examples).
+  Her VRM licence (VRoid Hub licence v1): everyone may use her, corporate commercial use allowed, modification and
+  redistribution allowed, no credit needed. Converted with refael-ai-flow tools/n3d/vrm2th.py; hair recolored to Nova pink, purple top.
+- `?char=shino` — `3d/shino.glb`: VRoid sample Sendagaya Shino, CC0 (OpenGameArt "VRoid Studio CC0 models").
+- Default (no `char`) stays Nova (`3d/nova.glb`).
