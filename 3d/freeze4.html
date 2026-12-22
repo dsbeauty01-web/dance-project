@@ -161,6 +161,7 @@ body.f4-frozen #card, body.f4-frozen #topbar *, body.f4-frozen #ring{animation-p
 @media (max-aspect-ratio: 1/1){
   #end{left:0;top:50vh}
   #stage{flex-direction:column}
+  body #card{top:34vh;bottom:auto}   /* phone: the pose card sits on her legs, never on her face (2026-12-22) */
 }
 </style>
 </head><body>
@@ -1396,11 +1397,13 @@ async function script16Intro(tAsk){
       log('lead', 's16: opening the ' + pick + ' game ' + u.pathname); await sleep(350); location.href = u.toString(); await new Promise(() => {}); }
   }
   leadS.name = name; leadS.pick = pick;
+  const kPick = s16Heard.kid.slice().reverse().find(x => s16Pick(x.t) === pick), tPick = kPick ? kPick.at + 60 : performance.now();   // anything he says after the pick can already be his choice
   /* CHOICE: a little challenge first, or the game (words, her echo, or a tap) */
   step('CHOICE', name); s16Bar('choice');
   const kC0 = kid.textAt;                                    // the same for the choice: words said while she is still asking are never lost
-  if (!S16_PICK0) await s16Exact('choice', s16ChoiceQ(name, pick), 12000);                  // (the arriving page already asked it as its first line)
-  const cE = !s16.choice && kid.textAt > kC0 && s16Early(kC0 + 60, s16Choice, s16ChoiceEcho);
+  const c0 = S16_PICK0 ? null : s16Early(tPick, s16Choice, null);      // he said "challenge" before she asked: no question needed
+  if (!S16_PICK0 && !c0) await s16Exact('choice', s16ChoiceQ(name, pick), 12000);                  // (the arriving page already asked it as its first line)
+  const cE = c0 || (!s16.choice && (S16_PICK0 ? kid.textAt > kC0 && s16Early(kC0 + 60, s16Choice, s16ChoiceEcho) : s16Early(tPick, s16Choice, s16ChoiceEcho)));
   const rC = cE ? { v: cE, via: 'early' } : await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: s16Choice, onHer: s16ChoiceEcho });
   const choice = rC.v; s16Bar(null); log('lead', 's16 choice ' + choice + ' via ' + rC.via);
   if (rC.via === 'kid') await s16HerLine(); else { const tw = performance.now(); while (herV.on && performance.now() - tw < 6000) await sleep(40); }
@@ -1896,7 +1899,8 @@ async function begin(){
       /* her picture must hold while she greets: a drop sends her back behind the curtain, and she greets again ONCE */
       const tG = performance.now(); let dropped = false;
       while (!leadPlayedAt.has(LEAD_L.greet) && performance.now() - tG < 6000){     // [CLI-FILL] 6 s: the greeting is ~2 s + Ditto's delay
-        if (pictureStopped()){ dropped = true; break; } await sleep(100); }
+        if (!NOVA3D && pictureStopped()){ dropped = true; break; }   /* her picture is drawn here: a slow device is not a lost stream, she must never greet twice */
+        await sleep(100); }
       if (!dropped || leadS.regreets >= 1) break;
       leadS.regreets++; leadS.shown = false; herCurtain(true); gate('nova'); caption(TXT.coming, 'wait');
       log('lead', 'reveal LOST: her picture stopped during the greeting - back behind the curtain, she greets again once');
