@@ -158,6 +158,7 @@ const BODY = { kind: 'idle', timer: null, n: 0, base: null };
 const DANCE_POSES = ['side', 'hip', 'wide', 'turn', 'hip', 'side'];
 export function bodyMove(kind) {
   if (!head || kind === BODY.kind) return;
+  if (head.kind === 'dh') { BODY.kind = kind; log('body', kind); head.body(kind === 'dance' ? 'celebrate' : 'auto'); return; }   // DH: her baked body clips, not 3D poses
   BODY.kind = kind; clearInterval(BODY.timer); BODY.timer = null; log('body', kind);
   BODY.base ||= head.poseName || 'side';
   try {
@@ -177,7 +178,7 @@ export function bodyMove(kind) {
 /* ── 3D Nova ── */
 async function loadHead() {
   if (FACE_DH) {
-    head = window.__head = createDhHead({ clip: Q.get('dhclip') });
+    head = window.__head = createDhHead({ clip: Q.get('dhclip') || 'bank' });
     const ok = await head.ready(); log('model', ok ? 'dh shown' : 'dh slow (25 s, no ready)');
     return;
   }
@@ -265,7 +266,7 @@ function connectWS() {
         if (!head) await headP;
         if (!streaming) { await head.streamStart({ sampleRate: 16000, lipsyncType: 'words', mood: 'happy' }, onLineStart, onLineEnd); streaming = true; }
         state.ws = state.voice = true; wsTries = 0; log('voice', 'ready'); resolve(); return; }
-      if (m.type === 'agent_response') { lastSaid = m.agent_response_event?.agent_response || ''; log('SAYS', lastSaid); lead.replyUntil = 0; if (lead.owner && !lead.owner.started) { lead.owner.started = true; lead.owner.said = lastSaid; } else if (!lead.owner) lead.liveAnswerAt = performance.now(); return; }
+      if (m.type === 'agent_response') { lastSaid = m.agent_response_event?.agent_response || ''; log('SAYS', lastSaid); if (head && head.cue) head.cue(lastSaid); lead.replyUntil = 0; if (lead.owner && !lead.owner.started) { lead.owner.started = true; lead.owner.said = lastSaid; } else if (!lead.owner) lead.liveAnswerAt = performance.now(); return; }
       if (m.type === 'tentative_user_transcript') { const d = m.tentative_user_transcription_event?.user_transcript || ''; if (d) window.dispatchEvent(new CustomEvent('nova:kid-delta', { detail: d })); return; }
       if (m.type === 'user_transcript') { const t = m.user_transcription_event?.user_transcript || ''; if (t.trim()) kidSaid(t); return; }
       if (m.type === 'audio') {
