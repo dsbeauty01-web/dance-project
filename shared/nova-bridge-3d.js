@@ -17,6 +17,7 @@
 import { TalkingHead } from 'talkinghead';
 import { Color, CanvasTexture, SRGBColorSpace } from 'three';
 import { fixLook } from './nova-look.js';
+import { createDhHead } from './nova-face-dh.js';
 import { S16_CORE, S16_STEPS, S16_GEN } from './nova-brain-s16.js';
 
 const AGENT_ID = 'agent_9201ma6vqpmcfv2vz107b8h4hs1d';     // ElevenLabs "Nova 3D test" (never Lia's agent)
@@ -25,6 +26,8 @@ const Q = new URLSearchParams(location.search);
 // ?char=ellie: Ellie from Blender Studio's "Sprite Fright" (CC-BY 4.0: credit shown on screen), face rig baked to visemes
 const CHARS = { vgirl: '../3d/vgirl.glb', shino: '../3d/shino.glb', ellie: '../3d/ellie.glb' };
 const CHAR = CHARS[Q.get('char')] ? Q.get('char') : 'nova';
+// ?face=dh: the real-human Nova on DH_live (shared/nova-face-dh.js) in place of the 3D head; ?dhclip=head for the close-up source
+const FACE_DH = Q.get('face') === 'dh';
 const MODEL_URL = new URL(CHARS[CHAR] || '../3d/nova.glb', import.meta.url).href;
 const LANG = Q.get('lang') === 'he' ? 'he' : 'en';
 
@@ -173,6 +176,11 @@ export function bodyMove(kind) {
 
 /* ── 3D Nova ── */
 async function loadHead() {
+  if (FACE_DH) {
+    head = window.__head = createDhHead({ clip: Q.get('dhclip') });
+    const ok = await head.ready(); log('model', ok ? 'dh shown' : 'dh slow (25 s, no ready)');
+    return;
+  }
   holder = document.createElement('div');
   holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:540px;height:960px;pointer-events:none';   // = her clips' 9:16 (1076x1924), so the page lays her out exactly like the video Nova
   document.body.appendChild(holder);
@@ -268,7 +276,7 @@ function connectWS() {
         lineMs += ms;
         try { head.streamAudio(pkt); } catch (err) { console.warn('streamAudio', err); }
         return; }
-      if (m.type === 'interruption') { lineMs = 0; return; }
+      if (m.type === 'interruption') { lineMs = 0; try { head && head.streamInterrupt && head.kind === 'dh' && head.streamInterrupt(); } catch (_) {} return; }
     };
     ws.onerror = () => reject(new Error('ws error'));
     ws.onclose = () => { state.ws = false; log('voice', 'closed'); if (wsTries++ < 3) setTimeout(() => connectWS().catch(() => {}), 1500 * wsTries); };
