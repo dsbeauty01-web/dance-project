@@ -1166,8 +1166,17 @@ const s16GoEcho = t => { t = String(t || ''); return !s16Asks(t) && /\blet'?s go
 const s16Gap = n => Math.min(30000, 9000 + n * 4000);     // quiet -> she invites again after 9, 13, 17 ... 30 s, for as long as it takes
 /* LIVE wait, the heart of the intro: returns { v, via } only when the CHILD decided (via 'tap' | 'kid' = his words | 'her' = her echo of
    what she heard). Every kid turn gets HER live answer. Quiet = a fixed-kind invitation. NO timeout: she never moves on alone. */
+/* EARLY WORDS (robot 2026-12-22: he said "challenge" while she was still asking, then "go" - only the last word was kept, she said
+   "Challenge! Let's go!" and the page asked for ever). Every kid turn and every line of hers is kept; a decision made since t0 counts. */
+const s16Heard = { kid: [], her: [] };
+addEventListener('nova:kid', e => { s16Heard.kid.push({ at: performance.now(), t: e.detail }); if (s16Heard.kid.length > 40) s16Heard.kid.shift(); });
+addEventListener('nova:said', e => { const t = String(e.detail || ''); if (t){ s16Heard.her.push({ at: performance.now(), t }); if (s16Heard.her.length > 40) s16Heard.her.shift(); } });
+function s16Early(t0, onKid, onHer){ const K = s16Heard.kid.filter(x => x.at >= t0 - 50);
+  for (const x of K.slice().reverse()){ const v = onKid(x.t); if (v) return v; }
+  if (K.length && onHer) for (const x of s16Heard.her.filter(x => x.at > K[0].at).reverse()){ const v = onHer(x.t); if (v) return v; }
+  return null; }
 async function s16Wait(tapped, { step, nudge, onKid, onHer }){
-  let seenK = kid.textAt, herAt = leadS.her.at || 0, lastKid = 0, quietFrom = performance.now(), n = 0;
+  let seenK = kid.textAt, herAt = leadS.her.at || 0, lastKid = /PICK|CHOICE/.test(step) && performance.now() - kid.textAt < 6000 ? kid.textAt : 0, quietFrom = performance.now(), n = 0;
   for (;;){ const now = performance.now(); let v = tapped();
     if (v) return { v, via: 'tap' };
     if (kid.textAt > seenK){ seenK = kid.textAt; lastKid = quietFrom = now; const t = kid.text;
@@ -1249,8 +1258,10 @@ async function script16Intro(tAsk){
     /* NAME, live. Done when the page caught a name, OR he already named a game, OR her own answer offered the two games
        (she heard a name the page's ear could not spell - she goes on, so the page goes on WITH her, never against her). */
     step('NAME');
-    const rN = await s16Wait(() => leadS.name || s16.tap, { step: 'NAME', nudge: 's16quiet',
-      onKid: t => { const p = s16Pick(t); if (p) return p; const n = !/\?\s*$/.test(t) ? catchName(t, { asked: true }) : null; if (n) leadS.name = n; return n; },
+    const earN = t => { const p = s16Pick(t); if (p) return p; const n = !/\?\s*$/.test(t) ? catchName(t, { asked: true }) : null; if (n) leadS.name = n; return n; };
+    const eN = !leadS.name && !s16.tap && s16Early(0, earN, null);                       // the name said while she was still greeting (robot 2026-12-22: it was lost)
+    const rN = eN ? { v: eN, via: 'kid' } : await s16Wait(() => leadS.name || s16.tap, { step: 'NAME', nudge: 's16quiet',
+      onKid: earN,
       onHer: h => s16Both(h) ? 'offered' : null });
     name = leadS.name || null; if (rN.v === 'freeze' || rN.v === 'energy'){ pick = rN.v; via = rN.via; }
     log('lead', 's16 name step done: ' + JSON.stringify({ name, how: rN.via, v: rN.v === name ? 'name' : rN.v }));
@@ -1265,7 +1276,7 @@ async function script16Intro(tAsk){
       { const tw = performance.now(); while (!s16Both(leadS.her.text) && performance.now() - tw < 2500) await sleep(60); }   // her words arrive just after her voice (robot 2026-12-17: the offer went out twice)
       if (!s16Both(leadS.her.text) || rN.via !== 'kid' && rN.via !== 'her'){ log('lead', 's16: her line did not offer the two games - the offer line goes out');
         await s16Exact('offer', "I've got two games - Freeze, or Energy Groove! Which one do you wanna try?", 9000); }
-      const pE = !s16.tap && kid.textAt > kP0 && s16Pick(kid.text);
+      const pE = !s16.tap && kid.textAt > kP0 && s16Early(kP0 + 60, s16Pick, s16Echo);
       const rP = pE ? { v: pE, via: 'early' } : await s16Wait(() => s16.tap, { step: 'PICK', nudge: 's16pickq', onKid: s16Pick, onHer: s16Echo }); pick = rP.v; via = rP.via; }
     s16Bar(null); leadS.pick = pick; log('lead', 's16 pick ' + pick + ' via ' + via + ' (name ' + (name || '-') + ')');
     if (via === 'tap') await s16Exact('pick', S16_SHORT[pick] + ' it is! Woo!', 7000);      // a tap is never silent
@@ -1284,7 +1295,7 @@ async function script16Intro(tAsk){
   step('CHOICE', name); s16Bar('choice');
   const kC0 = kid.textAt;                                    // the same for the choice: words said while she is still asking are never lost
   if (!S16_PICK0) await s16Exact('choice', s16ChoiceQ(name, pick), 12000);                  // (the arriving page already asked it as its first line)
-  const cE = !s16.choice && kid.textAt > kC0 && s16Choice(kid.text);
+  const cE = !s16.choice && kid.textAt > kC0 && s16Early(kC0 + 60, s16Choice, s16ChoiceEcho);
   const rC = cE ? { v: cE, via: 'early' } : await s16Wait(() => s16.choice, { step: 'CHOICE', nudge: 's16choice', onKid: s16Choice, onHer: s16ChoiceEcho });
   const choice = rC.v; s16Bar(null); log('lead', 's16 choice ' + choice + ' via ' + rC.via);
   if (rC.via === 'kid') await s16HerLine(); else { const tw = performance.now(); while (herV.on && performance.now() - tw < 6000) await sleep(40); }
@@ -1311,7 +1322,7 @@ async function script16Intro(tAsk){
     /* the invitation is the script's exact line: it INVITES ("say go"), she never sounds like she starts the game herself
        (2026-12-17: her own verdict ended "Ready for the real game? Go!" in Refael's play and twice for the robot) */
     await s16Exact('ready', "Ready for the real game? Say go, or tap Go!", 9000);
-    const rG = kid.textAt > kGo0 && s16Go(kid.text) ? { v: true, via: 'early' }
+    const rG = kid.textAt > kGo0 && s16Early(kGo0 + 60, s16Go, null) ? { v: true, via: 'early' }
       : await s16Wait(() => s16.go, { step: 'READY', nudge: 's16go', onKid: t => s16Go(t), onHer: h => s16GoEcho(h) });
     s16Bar(null); if (rG.via === 'kid') await s16HerLine();
     leadStep('GO'); leadS.step = 'GO';
