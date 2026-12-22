@@ -20,6 +20,7 @@ const FEED_EARLY_MS = 40;     // the WAV goes to DH_live 40 ms before its sound 
    listen = while the child talks or nobody talks, talk = while she speaks (lips), celebrate = a cheering line or the dance.
    The one she shows gets the voice; switching is a 350 ms crossfade, so no jumps. ?dhclip=waist|head = the old single clip. */
 const FADE_MS = 350;          // [CLI-FILL] 350 ms crossfade between body clips; QUESTION (no spec), smooth on the test recording
+const SNAP_MS = 140;          // [CLI-FILL] 140 ms into the freeze pose: a freeze is a snap, not a melt; QUESTION
 const CHEER = /\b(yes{2,}|whoa+|boom|you did it|nailed it|woo+|yay+|high five)\b/i;   // [CLI-FILL] her allowed cheer words (CLAUDE.md persona) -> celebrate clip
 
 export function createDhHead(opts = {}) {
@@ -38,12 +39,23 @@ export function createDhHead(opts = {}) {
     document.body.appendChild(f);
     clips[c] = { name: c, frame: f, ready: false, src: null };
   }
+  /* THE GAME (2026-12-22): dance = a plain looping video of the same Nova, freeze = one still of her star pose. Neither needs the
+     lips engine, so all three engine frames sleep during the song and the phone keeps its speed for the camera judge.
+     Both are cut from her approved celebrate clip: dance.mp4 = frames 6-99 there and back (no seam), star.jpg = frame 80. */
+  const GAME = location.origin + '/n3d/dhn/game/', POSE_T = 74 / 24;      // POSE_T: where the star pose sits in dance.mp4 = she drops into it and dances on from it
+  if (names.length > 1) {
+    const v = document.createElement('video'); v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = GAME + 'dance.mp4';
+    v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-9'; document.body.appendChild(v);
+    const i = new Image(); i.src = GAME + 'star.jpg';
+    clips.dance = { name: 'dance', video: v, src: v, ready: true, plain: true, paused: true }; clips.star = { name: 'star', src: i, ready: true, plain: true };
+    v.onerror = () => console.warn('[dh-body] dance.mp4 missing'); i.onerror = () => console.warn('[dh-body] star.jpg missing');
+  }
   const first = clips[names[0]];
   let frame = first.frame, perf = null, ready = false;
   let shown = names.length > 1 ? 'listen' : names[0], from = null, fadeAt = 0, want = 'auto', cheer = false, lineOnFlag = false;
   const readyP = new Promise(res => {
     window.addEventListener('message', e => {
-      const c = Object.values(clips).find(x => x.frame.contentWindow === e.source);
+      const c = Object.values(clips).find(x => x.frame && x.frame.contentWindow === e.source);
       if (!c || !e.data || e.data.rf !== 'dh') return;
       if (e.data.t === 'ready') { c.ready = true; if (!ready && Object.values(clips).every(x => x.ready)) { ready = true; runOnly(shown); res(true); } }
       else if (e.data.t === 'perf') perf = Object.assign({ clip: c.name }, e.data);
@@ -51,12 +63,14 @@ export function createDhHead(opts = {}) {
     setTimeout(() => res(false), 25000);
   });
   /* only the clip on screen (and the one fading out) runs: the frames share the page's thread (measured 2026-12-22: 3 running = 2-4 fps) */
-  const pause = (c, on) => { if (c.paused === on) return; c.paused = on; try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'pause', on }, location.origin); } catch (_) {} };
+  const pause = (c, on) => { if (c.paused === on) return; c.paused = on; if (c.plain) { if (c.video) { if (on) c.video.pause(); else c.video.play().catch(() => {}); } return; } try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'pause', on }, location.origin); } catch (_) {} };
   const runOnly = (...keep) => { for (const c of Object.values(clips)) pause(c, !keep.includes(c.name)); };
-  const pick = () => names.length === 1 ? names[0] : want === 'celebrate' || (lineOnFlag && cheer) ? 'celebrate' : lineOnFlag ? 'talk' : 'listen';
+  const pick = () => names.length === 1 ? names[0] : want === 'dance' ? 'dance' : want === 'freeze' ? 'star' : want === 'celebrate' || (lineOnFlag && cheer) ? 'celebrate' : lineOnFlag ? 'talk' : 'listen';
   function setShown() {
     const n = pick(); if (n === shown) return;
-    from = shown; shown = n; fadeAt = performance.now(); frame = clips[shown].frame; if (ready) runOnly(from, shown);
+    from = shown; shown = n; fadeAt = performance.now(); frame = clips[shown].frame || first.frame;
+    if (shown === 'dance' && from === 'star') { try { clips.dance.video.currentTime = POSE_T; } catch (_) {} }
+    if (ready) runOnly(...(shown === 'star' ? ['star'] : [from, shown]));
     try { console.log('[dh-body]', from, '->', shown); (window.__dhBody ||= []).push([Math.round(performance.now()), shown]); } catch (_) {}
   }
 
@@ -64,15 +78,16 @@ export function createDhHead(opts = {}) {
   const paint = (c, a) => {
     try {
       c.src ||= c.frame.contentDocument && c.frame.contentDocument.getElementById('canvas_video');
-      const src = c.src; if (!(src && src.width > 8 && src.height > 8)) return false;
-      const s = Math.max(W / src.width, H / src.height), dw = src.width * s, dh = src.height * s;
+      const src = c.src, sw = src && (src.videoWidth || src.naturalWidth || src.width), sh = src && (src.videoHeight || src.naturalHeight || src.height);
+      if (!(sw > 8 && sh > 8) || (c.video && src.readyState < 2)) return false;
+      const s = Math.max(W / sw, H / sh), dw = sw * s, dh = sh * s;
       g.globalAlpha = a; g.drawImage(src, (W - dw) / 2, H - dh, dw, dh); g.globalAlpha = 1; return true;
     } catch (_) { return false; }
   };
   const draw = () => {
-    const k = from ? Math.min(1, (performance.now() - fadeAt) / FADE_MS) : 1;
+    const k = from ? Math.min(1, (performance.now() - fadeAt) / (shown === 'star' ? SNAP_MS : FADE_MS)) : 1;
     if (from && k < 1) { paint(clips[from], 1); paint(clips[shown], k); }
-    else { if (from && ready) runOnly(shown); from = null; if (!paint(clips[shown], 1)) paint(first, 1); }
+    else { if (from && ready) runOnly(shown); from = null; if (!paint(clips[shown], 1)) paint(shown === 'dance' ? clips.star : first, 1); }
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
@@ -97,7 +112,7 @@ export function createDhHead(opts = {}) {
     if (seg && !seg.sent) { seg.parts.push(raw); seg.n += raw.length; return; }
     const s = seg = { parts: [raw], n: raw.length, sent: false };
     setTimeout(() => { s.sent = true; const buf = wav(s.parts, s.n);
-      try { (clips[shown].ready ? clips[shown].frame : frame).contentWindow.postMessage({ rf: 'dh', t: 'wav', buf }, location.origin, [buf]); } catch (_) {} },
+      try { (clips[shown].frame && clips[shown].ready ? clips[shown].frame : frame).contentWindow.postMessage({ rf: 'dh', t: 'wav', buf }, location.origin, [buf]); } catch (_) {} },
     Math.max(0, (t - ac.currentTime) * 1000 - FEED_EARLY_MS));
   }
   function checkEnd() {
@@ -115,7 +130,7 @@ export function createDhHead(opts = {}) {
     morphs: [], mtAvatar: {}, opt: {},
     ready: () => readyP, perf: () => perf, get frame() { return frame; }, clips: names, shown: () => shown,
     cue(text) { cheer = CHEER.test(text || ''); if (lineOnFlag) setShown(); },
-    body(k) { want = k === 'celebrate' ? 'celebrate' : 'auto'; setShown(); },
+    body(k) { want = ['celebrate', 'dance', 'freeze'].includes(k) ? k : 'auto'; setShown(); },
     setView() {}, setMood() {}, setPoseFromTemplate() {}, playGesture() {}, stopGesture() {},
     setMixerGain(v) { ctx(); gain.gain.value = v; },
     async streamStart(_opts, a, b) { onStart = a; onEnd = b; ctx(); },
@@ -127,12 +142,12 @@ export function createDhHead(opts = {}) {
       const s = c.createBufferSource(); s.buffer = b; s.connect(gain);
       const t = Math.max(c.currentTime + LEAD_S, playAt); s.start(t); feed(raw, t);
       playAt = t + fl.length / 16000; srcs.push(s); s.onended = () => { srcs = srcs.filter(x => x !== s); };
-      if (!lineOn) { lineOn = true; lineOnFlag = true; setShown(); setTimeout(() => { try { onStart && onStart(); } catch (_) {} }, Math.max(0, (t - c.currentTime) * 1000)); }
+      if (!lineOn) { lineOn = true; lineOnFlag = true; if (want === 'freeze') want = 'auto';   /* she speaks again = the hold is over */ setShown(); setTimeout(() => { try { onStart && onStart(); } catch (_) {} }, Math.max(0, (t - c.currentTime) * 1000)); }
       clearTimeout(endTimer); endTimer = setTimeout(checkEnd, (playAt - c.currentTime) * 1000 + 30);
     },
     streamInterrupt() {
       for (const s of srcs) { try { s.stop(); } catch (_) {} } srcs = []; playAt = 0; seg = null;
-      for (const c of Object.values(clips)) { try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'clear' }, location.origin); } catch (_) {} }
+      for (const c of Object.values(clips)) { if (c.frame) try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'clear' }, location.origin); } catch (_) {} }
       checkEnd();
     },
   };

@@ -159,7 +159,7 @@ const BODY = { kind: 'idle', timer: null, n: 0, base: null };
 const DANCE_POSES = ['side', 'hip', 'wide', 'turn', 'hip', 'side'];
 export function bodyMove(kind) {
   if (!head || kind === BODY.kind) return;
-  if (head.kind === 'dh') { BODY.kind = kind; log('body', kind); head.body(kind === 'dance' ? 'celebrate' : 'auto'); return; }   // DH: her baked body clips, not 3D poses
+  if (head.kind === 'dh') { BODY.kind = kind; log('body', kind); head.body(kind === 'dance' || kind === 'freeze' ? kind : 'auto'); return; }   // DH: her baked body clips, not 3D poses
   BODY.kind = kind; clearInterval(BODY.timer); BODY.timer = null; log('body', kind);
   BODY.base ||= head.poseName || 'side';
   try {
@@ -264,6 +264,9 @@ function fact(text) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ 
 function applyGain() { try { head && head.setMixerGain(mode === 'mute' || lead.curtain ? 0 : 1); } catch (_) {} }
 function director(text) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'user_message', text: '[DIRECTOR] ' + text })); log('DIRECTOR', text); } }
 
+let hungUp = false;
+/* the game is over and the child is quiet: close the paid voice line (no reconnect); Play again reloads the page */
+export function endVoice() { hungUp = true; try { ws && ws.close(); } catch (_) {} }
 function connectWS() {
   return new Promise((resolve, reject) => {
     ws = new WebSocket('wss://api.elevenlabs.io/v1/convai/conversation?agent_id=' + AGENT_ID);
@@ -299,7 +302,7 @@ function connectWS() {
       if (m.type === 'interruption') { lineMs = 0; tagBuf = ''; try { head && head.streamInterrupt && head.kind === 'dh' && head.streamInterrupt(); } catch (_) {} return; }
     };
     ws.onerror = () => reject(new Error('ws error'));
-    ws.onclose = () => { state.ws = false; log('voice', 'closed'); if (wsTries++ < 3) setTimeout(() => connectWS().catch(() => {}), 1500 * wsTries); };
+    ws.onclose = () => { state.ws = false; log('voice', 'closed'); if (!hungUp && wsTries++ < 3) setTimeout(() => connectWS().catch(() => {}), 1500 * wsTries); };
     setTimeout(() => { if (!ws || ws.readyState !== 1) reject(new Error('ws timeout')); }, 12000);
   });
 }
