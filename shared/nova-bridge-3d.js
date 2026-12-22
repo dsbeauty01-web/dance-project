@@ -62,6 +62,7 @@ ${REPLY_STYLE}`;
 const S16_ON = Q.get('script') === '16';
 const S16_GAME = /energy/.test(location.pathname) ? 'energy' : 'freeze';
 const PROMPT_S16 = S16_CORE + `
+SPOKEN WORDS ONLY: everything you write is read aloud to a child. Never write square brackets, 'DIRECTOR', 'SAY', 'FACT' or 'stage note'; start with the first spoken word.
 HOW THIS RUNS: messages that start with [stage note] or [DIRECTOR] come from the game director, never from the child. A [DIRECTOR] SAY: <words> note = your very next line is exactly those words, nothing before, nothing after, then STOP. A [stage note] = do what it says in your own words, ONE short line, then STOP. A [DIRECTOR] FACT or a STEP note = silent context: say NOTHING because of it. The current STEP note is your goal until the next one.
 TURN LAW - ABSOLUTE: ONE line per turn, then STOP and WAIT for the child. Never two lines in a row. Never talk when nobody said anything.`;
 let head = null, holder = null, canvasStream = null, ws = null, streaming = false, lineMs = 0, speaking = false;
@@ -241,11 +242,22 @@ function wordsFromAlignment(a) {
   for (let i = 0; i < chars.length; i++) { const c = chars[i]; if (/\s/.test(c)) { flush(); continue; } if (!cur) st = starts[i]; cur += c; en = ends ? ends[i] : starts[i] + 90; }
   flush(); return words.length ? { words, wtimes, wdurations } : null;
 }
+/* her brain sometimes copies the note's tag into her answer ("[DIRECTOR] SAY: Go!", test 2026-12-22): cut that audio before it is heard.
+   buf = tag text carried over from earlier chunks of the same line. Returns { cut: chars to drop, drop: whole chunk, buf }. */
+const NOTE_TAG = /^\s*\[\s*(?:director|stage note)\s*\]\s*(?:(?:say|fact)\s*:)?\s*/i;
+export function noteTagCut(buf, text) {
+  const all = buf + text, m = all.match(NOTE_TAG);
+  if (m) { const tail = all.slice(m[0].length); return tail && !(/^(?:s|sa|say|f|fa|fac|fact)\s*$/i.test(tail)) ? { cut: Math.max(0, m[0].length - buf.length), drop: false, buf: '' } : { cut: 0, drop: true, buf: all }; }
+  const t = all.trim().toLowerCase();
+  if (t[0] === '[' && ('[director]'.startsWith(t) || '[stage note]'.startsWith(t))) return { cut: 0, drop: true, buf: all };
+  return { cut: 0, drop: false, buf: '' };
+}
+let tagBuf = '';
 function b64ToPCM(b64) { const bin = atob(b64); const n = bin.length - (bin.length % 2); const u8 = new Uint8Array(n); for (let i = 0; i < n; i++) u8[i] = bin.charCodeAt(i); return new Int16Array(u8.buffer); }
 let endT = null, lastSaid = '', herOffAt = 0, kidLastAt = 0;
 function onLineStart() { speaking = true; clearTimeout(endT); fire('playing'); }
 function onLineEnd() {
-  lineMs = 0; clearTimeout(endT);
+  lineMs = 0; tagBuf = ''; clearTimeout(endT);
   endT = setTimeout(() => { speaking = false; herOffAt = performance.now(); armNudge(); leadLineEnded(); fire('ended'); window.dispatchEvent(new CustomEvent('nova:said', { detail: lastSaid })); }, 400);   // [CLI-FILL] 0.4 s: a late chunk must not end the line
 }
 function fact(text) { if (ws && ws.readyState === 1) { ws.send(JSON.stringify({ type: 'contextual_update', text: '[DIRECTOR] FACT: ' + text })); log('FACT', text); } }
@@ -266,18 +278,25 @@ function connectWS() {
         if (!head) await headP;
         if (!streaming) { await head.streamStart({ sampleRate: 16000, lipsyncType: 'words', mood: 'happy' }, onLineStart, onLineEnd); streaming = true; }
         state.ws = state.voice = true; wsTries = 0; log('voice', 'ready'); resolve(); return; }
-      if (m.type === 'agent_response') { lastSaid = m.agent_response_event?.agent_response || ''; log('SAYS', lastSaid); if (head && head.cue) head.cue(lastSaid); lead.replyUntil = 0; if (lead.owner && !lead.owner.started) { lead.owner.started = true; lead.owner.said = lastSaid; } else if (!lead.owner) lead.liveAnswerAt = performance.now(); return; }
+      if (m.type === 'agent_response') { lastSaid = (m.agent_response_event?.agent_response || '').replace(NOTE_TAG, ''); log('SAYS', lastSaid); if (head && head.cue) head.cue(lastSaid); lead.replyUntil = 0; if (lead.owner && !lead.owner.started) { lead.owner.started = true; lead.owner.said = lastSaid; } else if (!lead.owner) lead.liveAnswerAt = performance.now(); return; }
       if (m.type === 'tentative_user_transcript') { const d = m.tentative_user_transcription_event?.user_transcript || ''; if (d) window.dispatchEvent(new CustomEvent('nova:kid-delta', { detail: d })); return; }
       if (m.type === 'user_transcript') { const t = m.user_transcription_event?.user_transcript || ''; if (t.trim()) kidSaid(t); return; }
       if (m.type === 'audio') {
         const ev = m.audio_event || {}; if (!ev.audio_base_64 || mode === 'mute') return;
-        const pcm = b64ToPCM(ev.audio_base_64), ms = Math.round(pcm.length / 16000 * 1000), pkt = { audio: pcm };
-        const w = mode === 'engine' ? wordsFromAlignment(ev.alignment || ev.normalized_alignment) : null;   // air = her voice, closed mouth
+        let pcm = b64ToPCM(ev.audio_base_64), al = ev.alignment || ev.normalized_alignment;
+        const ch = al && (al.chars || al.characters);
+        if (ch && ch.length && (lineMs === 0 || tagBuf)) {
+          const r = noteTagCut(tagBuf, ch.join('')); tagBuf = r.buf; if (r.drop) { log('TAG', 'dropped a chunk that was only the note tag'); return; }
+          if (r.cut) { const st = al.char_start_times_ms || al.character_start_times_seconds.map(x => x * 1000), t0 = st[r.cut] || 0;
+            pcm = pcm.slice(Math.round(t0 * 16)); al = { chars: ch.slice(r.cut), char_start_times_ms: st.slice(r.cut).map(x => x - t0), char_durations_ms: al.char_durations_ms && al.char_durations_ms.slice(r.cut) }; log('TAG', 'cut the note tag, ' + Math.round(t0) + ' ms'); }
+        }
+        const ms = Math.round(pcm.length / 16000 * 1000), pkt = { audio: pcm };
+        const w = mode === 'engine' ? wordsFromAlignment(al) : null;   // air = her voice, closed mouth
         if (w) { pkt.words = w.words; pkt.wtimes = w.wtimes.map(x => x + lineMs); pkt.wdurations = w.wdurations; }   // chunk times -> line times
         lineMs += ms;
         try { head.streamAudio(pkt); } catch (err) { console.warn('streamAudio', err); }
         return; }
-      if (m.type === 'interruption') { lineMs = 0; try { head && head.streamInterrupt && head.kind === 'dh' && head.streamInterrupt(); } catch (_) {} return; }
+      if (m.type === 'interruption') { lineMs = 0; tagBuf = ''; try { head && head.streamInterrupt && head.kind === 'dh' && head.streamInterrupt(); } catch (_) {} return; }
     };
     ws.onerror = () => reject(new Error('ws error'));
     ws.onclose = () => { state.ws = false; log('voice', 'closed'); if (wsTries++ < 3) setTimeout(() => connectWS().catch(() => {}), 1500 * wsTries); };
