@@ -82,7 +82,7 @@ export function pageLog(kind, detail) { log('[PAGE]', kind, typeof detail === 's
 export function micState() { return { ws: state.ws, mode, open: micOpenNow(), ctx: micCtx ? micCtx.state : 'none', dead: mic.dead, track: mic.track ? mic.track.readyState : 'none', lastSoundAgo: mic.lastSoundAt ? Math.round(performance.now() - mic.lastSoundAt) : -1 }; }
 export async function restartMic() { try { if (micCtx) await micCtx.resume(); } catch (_) {} return !!micCtx && micCtx.state === 'running'; }
 export function primeAudio() {
-  try { const AC = window.AudioContext || window.webkitAudioContext; micCtx ||= new AC(); if (micCtx.state === 'suspended') micCtx.resume(); return { mic: micCtx.state }; }
+  try { const AC = window.AudioContext || window.webkitAudioContext; try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (_) {} micCtx ||= new AC(); window.__novaCtx = micCtx; if (micCtx.state !== 'running') micCtx.resume(); return { mic: micCtx.state }; }
   catch (e) { return { error: String(e && e.message || e) }; }
 }
 
@@ -330,8 +330,8 @@ async function startMic() {
   const live = micStreamGiven && micStreamGiven.getAudioTracks().some(t => t.readyState === 'live');
   const stream = live ? micStreamGiven : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
   mic.track = stream.getAudioTracks()[0];
-  micCtx ||= new (window.AudioContext || window.webkitAudioContext)();
-  if (micCtx.state === 'suspended') micCtx.resume().catch(() => {});
+  micCtx ||= new (window.AudioContext || window.webkitAudioContext)(); window.__novaCtx ||= micCtx;
+  if (micCtx.state !== 'running') micCtx.resume().catch(() => {});
   const wake = () => { if (micCtx && micCtx.state !== 'running') micCtx.resume().catch(() => {}); };
   ['pointerdown', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, wake, { passive: true }));
   const src = micCtx.createMediaStreamSource(stream);

@@ -111,11 +111,20 @@ export function createDhHead(opts = {}) {
   /* her voice */
   let ac = null, gain = null, playAt = 0, srcs = [], seg = null, lineOn = false, endTimer = null, onStart = null, onEnd = null;
   const ctx = () => {
-    if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); gain = ac.createGain(); gain.connect(ac.destination); head.audioCtx = ac; }
-    if (ac.state === 'suspended') ac.resume().catch(() => {});
+    /* 2026-12-23 (Refael: "cannot hear her", she did speak): ONE sound channel. Her voice plays on the context the Play tap opened and the mic
+       already runs on (primeAudio). A second context may stay blocked on an iPhone ('suspended' or 'interrupted'). */
+    if (!ac) { ac = window.__novaCtx || new (window.AudioContext || window.webkitAudioContext)(); gain = ac.createGain(); gain.connect(ac.destination); head.audioCtx = ac; }
+    if (ac.state !== 'running') ac.resume().catch(() => {});
     return ac;
   };
-  ['pointerdown', 'touchstart', 'keydown'].forEach(t => window.addEventListener(t, () => { try { ctx(); } catch (_) {} }, { capture: true, passive: true }));
+  const wakeAll = () => { try { if (ac && ac.state !== 'running') ac.resume().catch(() => {}); } catch (_) {} };   // never CREATES a context: the Play tap does
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => window.addEventListener(t, wakeAll, { capture: true, passive: true }));
+  /* no silent Nova: she has something to say and the browser blocks the sound -> one big button, a tap wakes it */
+  let hearB = null;
+  setInterval(() => { const blocked = !!ac && lineOn && ac.state !== 'running';
+    if (blocked && !hearB) { hearB = document.createElement('button'); hearB.id = 'hearNova'; hearB.textContent = '🔊 Tap to hear Nova';
+      hearB.style.cssText = 'position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);z-index:99;font:800 24px system-ui,sans-serif;padding:18px 28px;border:0;border-radius:999px;background:#ffd84d;color:#1d1240;box-shadow:0 8px 30px #0008'; hearB.onclick = wakeAll; document.body.appendChild(hearB); }
+    if (hearB) hearB.style.display = blocked ? 'block' : 'none'; }, 500);
 
   function wav(parts, n) {
     const b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
