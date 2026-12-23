@@ -12,6 +12,9 @@
    Her body: see the body bank below. */
 
 const W = 540, H = 960;
+/* 2026-12-23 (Refael: "body looks weird, side to side, lips do not seem real"): the engine now speaks on her calm closed-mouth body.
+   The old talk clip had her own mouth moving under the drawn lips and played forward and backward. */
+const TALK_BODY = 'listen';
 const LEAD_S = 0.14;          // [CLI-FILL] 140 ms schedule lead = public/n3d/dh-nova.html (measured: no underrun on the test phone emulation)
 const FEED_EARLY_MS = 40;     // the WAV goes to DH_live 40 ms before its sound plays (= dh-nova.html; its mouth starts on the buffer)
 
@@ -36,14 +39,14 @@ export function createDhHead(opts = {}) {
     const f = document.createElement('iframe');
     f.title = 'Nova face engine ' + c; f.setAttribute('allow', 'autoplay');
     f.style.cssText = 'position:fixed;left:0;top:0;width:360px;height:640px;border:0;pointer-events:none;opacity:0.01;z-index:-9';
-    f.src = location.origin + '/w/dh/nova.html?c=' + c;
+    f.src = location.origin + '/w/dh/nova.html?c=' + (c === 'talk' ? TALK_BODY : c);
     document.body.appendChild(f);
     clips[c] = { name: c, frame: f, ready: false, src: null };
   }
   /* THE GAME (2026-12-22): dance = a plain looping video of the same Nova, freeze = one still of her star pose. Neither needs the
      lips engine, so all three engine frames sleep during the song and the phone keeps its speed for the camera judge.
-     Both are cut from her approved celebrate clip: dance.mp4 = frames 6-99 there and back (no seam), star.jpg = frame 80. */
-  const GAME = location.origin + '/n3d/dhn/game/', POSE_T = 74 / 24;      // POSE_T: where the star pose sits in dance.mp4 = she drops into it and dances on from it
+     Both are cut from her approved celebrate clip: dance.mp4 = forward only, 4 s, last 8 frames melt into the first (backward play looked unnatural, 2026-12-23), star.jpg = frame 80. */
+  const GAME = location.origin + '/n3d/dhn/game/', POSE_T = 64 / 24;      // POSE_T: where the star pose sits in dance.mp4 = she drops into it and dances on from it
   if (bank) for (const vn of ['listen', 'dance']) {
     const v = document.createElement('video'); v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = GAME + vn + '.mp4';
     v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-9'; document.body.appendChild(v);
