@@ -14,7 +14,9 @@
 const W = 540, H = 960;
 /* 2026-12-23 (Refael: "body looks weird, side to side, lips do not seem real"): the engine now speaks on her calm closed-mouth body.
    The old talk clip had her own mouth moving under the drawn lips and played forward and backward. */
-const TALK_BODY = 'listen';
+const TALK_BODY = 'hands';   /* 2026-12-23: soft talking hands, her own mouth closed, forward only, starts and ends in the neutral stance (Refael: the intro must match the commercial game) */
+const REST = [0.45, 4.75];    // [CLI-FILL] measured on hands/01.mp4 (5.16 s): before 0.45 s and after 4.75 s both arms hang at her sides = the only moments she may cut to the listening body
+const TILE = { x: 0.335, y: 0.172, s: 0.33 };   // her face in every 716x1284 clip: left, top (of the height), side (of the width) = the small in-game face
 const LEAD_S = 0.14;          // [CLI-FILL] 140 ms schedule lead = public/n3d/dh-nova.html (measured: no underrun on the test phone emulation)
 const FEED_EARLY_MS = 40;     // the WAV goes to DH_live 40 ms before its sound plays (= dh-nova.html; its mouth starts on the buffer)
 
@@ -57,6 +59,10 @@ export function createDhHead(opts = {}) {
   const first = clips[names[0]];
   let frame = first.frame, perf = null, ready = false;
   let shown = bank ? 'listen' : names[0], from = null, fadeAt = 0, want = 'auto', cheer = false, lineOnFlag = false;
+  /* THE GAME'S SMALL FACE (2026-12-23, as in the approved commercial game: shared/face-pip.js): her face cut from the lips engine while
+     she speaks, from her listening clip when she is quiet. Her big body keeps dancing / holding, so only ONE mouth moves. */
+  const tileC = document.createElement('canvas'); tileC.width = tileC.height = 256; const tg = tileC.getContext('2d'); tg.fillStyle = '#e9dff2'; tg.fillRect(0, 0, 256, 256);
+  let tile = false, finishing = false, tileN = 0;
   const readyP = new Promise(res => {
     window.addEventListener('message', e => {
       const c = Object.values(clips).find(x => x.frame && x.frame.contentWindow === e.source);
@@ -67,11 +73,11 @@ export function createDhHead(opts = {}) {
     setTimeout(() => res(false), 25000);
   });
   /* only the clip on screen (and the one fading out) runs: the frames share the page's thread (measured 2026-12-22: 3 running = 2-4 fps) */
-  const pause = (c, on) => { if (c.paused === on) return; c.paused = on; if (c.plain) { if (c.video) { if (on) c.video.pause(); else c.video.play().catch(() => {}); } return; } try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'pause', on }, location.origin); } catch (_) {} };
-  const runOnly = (...keep) => { for (const c of Object.values(clips)) pause(c, !keep.includes(c.name)); };
-  const pick = () => !bank ? names[0] : want === 'dance' ? 'dance' : want === 'freeze' ? 'star' : lineOnFlag ? 'talk' : 'listen';
+  const pause = (c, on) => { if (!c || c.paused === on) return; const restart = !on && c.name === 'talk'; c.paused = on; if (c.plain) { if (c.video) { if (on) c.video.pause(); else c.video.play().catch(() => {}); } return; } try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'pause', on, restart }, location.origin); } catch (_) {} };
+  const runOnly = (...keep) => { if (tile) keep.push(lineOnFlag ? 'talk' : 'listen'); for (const c of Object.values(clips)) pause(c, !keep.includes(c.name)); };
+  const pick = () => !bank ? names[0] : want === 'dance' ? 'dance' : want === 'freeze' ? 'star' : tile ? 'listen' : lineOnFlag || finishing ? 'talk' : 'listen';
   function setShown() {
-    const n = pick(); if (n === shown) return;
+    const n = pick(); if (n === shown) { if (ready && tile) runOnly(shown); return; }
     from = shown; shown = n; fadeAt = performance.now(); frame = clips[shown].frame || first.frame;
     if (shown === 'dance' && from === 'star') { try { clips.dance.video.currentTime = POSE_T; } catch (_) {} }
     if (ready) runOnly(...(shown === 'star' ? ['star'] : [from, shown]));
@@ -88,7 +94,13 @@ export function createDhHead(opts = {}) {
       g.globalAlpha = a; g.drawImage(src, (W - dw) / 2, H - dh, dw, dh); g.globalAlpha = 1; return true;
     } catch (_) { return false; }
   };
+  const engT = () => { try { const v = clips.talk.frame.contentWindow.eval('videoProcessor.video'); return v.currentTime; } catch (_) { return 0; } };
+  const paintTile = () => { if (!tile || tileN++ % 2) return; const c = lineOnFlag ? clips.talk : clips.listen; if (!c) return;
+    try { c.src ||= c.frame.contentDocument && c.frame.contentDocument.getElementById('canvas_video'); const s = c.src, sw = s.videoWidth || s.width, sh = s.videoHeight || s.height;
+      if (sw > 8 && sh > 8 && !(c.video && s.readyState < 2)) tg.drawImage(s, sw * TILE.x, sh * TILE.y, sw * TILE.s, sw * TILE.s, 0, 0, 256, 256); } catch (_) {} };
   const draw = () => {
+    if (finishing) { const t = engT(); if (t < REST[0] || t > REST[1]) { finishing = false; setShown(); } }   // her hands finish the move, then she rests
+    paintTile();
     const k = from ? Math.min(1, (performance.now() - fadeAt) / (shown === 'star' ? SNAP_MS : FADE_MS)) : 1;
     if (from && k < 1) { paint(clips[from], 1); paint(clips[shown], k); }
     else { if (from && ready) runOnly(shown); from = null; if (!paint(clips[shown], 1)) paint(shown === 'dance' ? clips.star || first : clips.listen || first, 1); }
@@ -123,12 +135,13 @@ export function createDhHead(opts = {}) {
     clearTimeout(endTimer);
     const left = playAt - ac.currentTime;
     if (left > 0.02) { endTimer = setTimeout(checkEnd, left * 1000 + 30); return; }
-    if (lineOn) { lineOn = false; seg = null; lineOnFlag = false; cheer = false; setShown(); try { onEnd && onEnd(); } catch (_) {} }
+    if (lineOn) { lineOn = false; seg = null; lineOnFlag = false; cheer = false; finishing = bank && shown === 'talk'; if (!finishing) setShown(); try { onEnd && onEnd(); } catch (_) {} }
   }
 
   const head = {
     kind: 'dh',
-    renderer: { domElement: canvas },
+    renderer: { domElement: canvas }, tileCanvas: tileC,
+    setTile(on) { on = !!on && bank; if (on === tile) return; tile = on; finishing = false; setShown(); if (ready) runOnly(shown, from || shown); },   // on = the game (small face talks), off = intro / ending (her body talks)
     audioCtx: null,
     poseTemplates: { side: null, hip: null, wide: null, turn: null }, poseName: 'side',
     morphs: [], mtAvatar: {}, opt: {},
@@ -146,7 +159,7 @@ export function createDhHead(opts = {}) {
       const s = c.createBufferSource(); s.buffer = b; s.connect(gain);
       const t = Math.max(c.currentTime + LEAD_S, playAt); s.start(t); feed(raw, t);
       playAt = t + fl.length / 16000; srcs.push(s); s.onended = () => { srcs = srcs.filter(x => x !== s); };
-      if (!lineOn) { lineOn = true; lineOnFlag = true; if (want === 'freeze') want = 'auto';   /* she speaks again = the hold is over */ setShown(); setTimeout(() => { try { onStart && onStart(); } catch (_) {} }, Math.max(0, (t - c.currentTime) * 1000)); }
+      if (!lineOn) { lineOn = true; lineOnFlag = true; finishing = false; if (want === 'freeze' && !tile) want = 'auto';   /* she speaks again = the hold is over */ setShown(); setTimeout(() => { try { onStart && onStart(); } catch (_) {} }, Math.max(0, (t - c.currentTime) * 1000)); }
       clearTimeout(endTimer); endTimer = setTimeout(checkEnd, (playAt - c.currentTime) * 1000 + 30);
     },
     streamInterrupt() {

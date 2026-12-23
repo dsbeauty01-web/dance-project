@@ -102,7 +102,7 @@ export async function attachNova({ onFace, onWide, micStream = null } = {}) {
   canvasStream = head.renderer.domElement.captureStream(30);
   state.face = state.wide = true;
   if (onWide) onWide(canvasStream);                           // wide first (intro), the page switches with routeVoice
-  if (onFace) onFace(canvasStream);
+  if (onFace) onFace(head.tileCanvas ? head.tileCanvas.captureStream(15) : canvasStream);   // DH: her face tile (commercial game)
   try { await (wsP || preconnect()); } catch (e) { log('voice-failed', e && e.message); }
   try { await (micP || startMic()); } catch (e) { log('mic-failed', e && e.message); }
 }
@@ -113,6 +113,7 @@ export function routeVoice(m) {
   // wide (intro/ending) = she stands in her room, whole body, like the video Nova (docs/evidence/nova-final/A-1-intro-wide-ditto.png);
   // the game tile = her face (docs/evidence/freeze4/D-2-portrait-he-dance.png)
   const full = mode === 'engine' || window.__N3D_GAME_BODY;   // 3D freeze4: the game shows her whole 3D body (no 2D clip, no face tile)
+  if (head && head.setTile) head.setTile(mode !== 'engine');   // engine = intro / ending; air, mute = the game
   try { head && head.setView(full ? 'full' : 'head', { cameraDistance: full ? 0 : 0.15, cameraY: 0 }); } catch (_) {}
   log('route', mode);
 }
