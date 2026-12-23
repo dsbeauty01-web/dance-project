@@ -1235,10 +1235,10 @@ const s16 = { tap: null, choice: null, go: false };
 function s16Bar(kind){                                   // one button row for every question: 'pick' | 'choice' | 'go' | null
   let b = document.getElementById('s16pick');
   if (!b){ b = document.createElement('div'); b.id = 's16pick';
-    b.style.cssText = 'position:fixed;left:50%;bottom:9%;transform:translateX(-50%);display:none;gap:18px;z-index:60'; document.body.appendChild(b); }
+    b.style.cssText = 'position:fixed;left:50%;bottom:' + (innerHeight > innerWidth ? '88px' : '9%') + ';transform:translateX(-50%);display:none;gap:12px;z-index:60'; document.body.appendChild(b); }
   b.innerHTML = ''; if (!kind){ b.style.display = 'none'; return; }
   const btn = (label, color, fn) => { const x = document.createElement('button'); x.textContent = label;
-    x.style.cssText = 'font:800 30px system-ui,sans-serif;padding:16px 34px;border:0;border-radius:999px;color:#1d1240;background:' + color + ';box-shadow:0 8px 30px #0008;cursor:pointer';
+    x.style.cssText = (innerHeight > innerWidth ? 'font:800 18px system-ui,sans-serif;padding:12px 18px;white-space:nowrap;' : 'font:800 30px system-ui,sans-serif;padding:16px 34px;') + 'border:0;border-radius:999px;color:#1d1240;background:' + color + ';box-shadow:0 8px 30px #0008;cursor:pointer';
     x.onclick = () => { fn(); log('s16', 'tapped ' + label); }; b.appendChild(x); };
   if (kind === 'pick'){ btn('⚡ Energy Groove', '#ffb020', () => s16.tap = 'energy'); btn('❄️ Freeze', '#7fd8ff', () => s16.tap = 'freeze'); }
   if (kind === 'choice'){ btn('🏆 Challenge', '#ffd84d', () => s16.choice = 'challenge'); btn('🎵 Play the game', '#8ef0b0', () => s16.choice = 'game'); }
@@ -1246,7 +1246,7 @@ function s16Bar(kind){                                   // one button row for e
   b.style.display = 'flex'; }
 function s16Count(t){ let d = document.getElementById('s16count');
   if (!d){ d = document.createElement('div'); d.id = 's16count';
-    d.style.cssText = 'position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);font:900 120px system-ui,sans-serif;color:#ffc83d;text-shadow:0 6px 40px #000c;z-index:61;pointer-events:none;display:none;text-align:center';
+    d.style.cssText = 'position:fixed;left:50%;top:' + (innerHeight > innerWidth ? '57%' : '42%') + ';transform:translate(-50%,-50%);font:900 ' + (innerHeight > innerWidth ? 84 : 120) + 'px system-ui,sans-serif;color:#ffc83d;text-shadow:0 6px 40px #000c;z-index:61;pointer-events:none;display:none;text-align:center';
     document.body.appendChild(d); }
   d.textContent = t || ''; d.style.display = t ? 'block' : 'none'; }
 /* ── the ears of the page: pure functions, unit-tested (tools/pod/s16/test.mjs) on the real transcripts of 2026-12-17 ──
@@ -1702,6 +1702,7 @@ const hasRVFC = !!TALKV.requestVideoFrameCallback; let _ct = { t: 0, v: 0, ok: 0
 function pictureFlows(ms = 1000){
   if (!dual) return !!face.state.live;
   if (!wide.state.live) return false;
+  if (NOVA3D) return true;   /* 2026-12-23: she is drawn IN this browser, there is no stream to lose. The 10 fps rule was for a pod's video and refused a real device ("Nova's live face is not streaming"). */
   if (hasRVFC) return wideFps(ms) >= REVEAL.fps;
   const v = TALKV.currentTime, now = performance.now(); if (now - _ct.t > 250){ _ct.ok = v > _ct.v ? now : _ct.ok; _ct.t = now; _ct.v = v; }
   return now - _ct.ok < ms;

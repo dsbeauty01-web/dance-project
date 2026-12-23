@@ -24,7 +24,8 @@ const SNAP_MS = 140;          // [CLI-FILL] 140 ms into the freeze pose: a freez
 const CHEER = /\b(yes{2,}|whoa+|boom|you did it|nailed it|woo+|yay+|high five)\b/i;   // [CLI-FILL] her allowed cheer words (CLAUDE.md persona) -> celebrate clip
 
 export function createDhHead(opts = {}) {
-  const names = opts.clip === 'head' ? ['head'] : opts.clip === 'waist' ? ['waist'] : ['listen', 'talk', 'celebrate'];
+  const names = opts.clip === 'head' ? ['head'] : opts.clip === 'waist' ? ['waist'] : ['talk'];   /* 2026-12-23: ONE engine. Three (listen, talk, celebrate) loaded and drew together and a real device fell under 10 fps = "not streaming" (Refael). Her calm body is a plain video now, the engine draws only while she speaks. */
+  const bank = names[0] === 'talk';
   const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
   const g = canvas.getContext('2d');
   g.fillStyle = '#e9dff2'; g.fillRect(0, 0, W, H);
@@ -43,16 +44,16 @@ export function createDhHead(opts = {}) {
      lips engine, so all three engine frames sleep during the song and the phone keeps its speed for the camera judge.
      Both are cut from her approved celebrate clip: dance.mp4 = frames 6-99 there and back (no seam), star.jpg = frame 80. */
   const GAME = location.origin + '/n3d/dhn/game/', POSE_T = 74 / 24;      // POSE_T: where the star pose sits in dance.mp4 = she drops into it and dances on from it
-  if (names.length > 1) {
-    const v = document.createElement('video'); v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = GAME + 'dance.mp4';
+  if (bank) for (const vn of ['listen', 'dance']) {
+    const v = document.createElement('video'); v.muted = v.loop = v.playsInline = true; v.preload = 'auto'; v.src = GAME + vn + '.mp4';
     v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;z-index:-9'; document.body.appendChild(v);
-    const i = new Image(); i.src = GAME + 'star.jpg';
-    clips.dance = { name: 'dance', video: v, src: v, ready: true, plain: true, paused: true }; clips.star = { name: 'star', src: i, ready: true, plain: true };
-    v.onerror = () => console.warn('[dh-body] dance.mp4 missing'); i.onerror = () => console.warn('[dh-body] star.jpg missing');
+    clips[vn] = { name: vn, video: v, src: v, ready: true, plain: true, paused: true }; v.onerror = () => console.warn('[dh-body] ' + vn + '.mp4 missing');
+    if (vn === 'listen') { clips.listen.paused = false; v.play().catch(() => {}); ['pointerdown', 'touchstart'].forEach(t => window.addEventListener(t, () => { if (!clips.listen.paused) v.play().catch(() => {}); }, { passive: true })); }
   }
+  if (bank) { const i = new Image(); i.src = GAME + 'star.jpg'; clips.star = { name: 'star', src: i, ready: true, plain: true }; i.onerror = () => console.warn('[dh-body] star.jpg missing'); }
   const first = clips[names[0]];
   let frame = first.frame, perf = null, ready = false;
-  let shown = names.length > 1 ? 'listen' : names[0], from = null, fadeAt = 0, want = 'auto', cheer = false, lineOnFlag = false;
+  let shown = bank ? 'listen' : names[0], from = null, fadeAt = 0, want = 'auto', cheer = false, lineOnFlag = false;
   const readyP = new Promise(res => {
     window.addEventListener('message', e => {
       const c = Object.values(clips).find(x => x.frame && x.frame.contentWindow === e.source);
@@ -65,7 +66,7 @@ export function createDhHead(opts = {}) {
   /* only the clip on screen (and the one fading out) runs: the frames share the page's thread (measured 2026-12-22: 3 running = 2-4 fps) */
   const pause = (c, on) => { if (c.paused === on) return; c.paused = on; if (c.plain) { if (c.video) { if (on) c.video.pause(); else c.video.play().catch(() => {}); } return; } try { c.frame.contentWindow.postMessage({ rf: 'dh', t: 'pause', on }, location.origin); } catch (_) {} };
   const runOnly = (...keep) => { for (const c of Object.values(clips)) pause(c, !keep.includes(c.name)); };
-  const pick = () => names.length === 1 ? names[0] : want === 'dance' ? 'dance' : want === 'freeze' ? 'star' : want === 'celebrate' || (lineOnFlag && cheer) ? 'celebrate' : lineOnFlag ? 'talk' : 'listen';
+  const pick = () => !bank ? names[0] : want === 'dance' ? 'dance' : want === 'freeze' ? 'star' : lineOnFlag ? 'talk' : 'listen';
   function setShown() {
     const n = pick(); if (n === shown) return;
     from = shown; shown = n; fadeAt = performance.now(); frame = clips[shown].frame || first.frame;
@@ -87,7 +88,7 @@ export function createDhHead(opts = {}) {
   const draw = () => {
     const k = from ? Math.min(1, (performance.now() - fadeAt) / (shown === 'star' ? SNAP_MS : FADE_MS)) : 1;
     if (from && k < 1) { paint(clips[from], 1); paint(clips[shown], k); }
-    else { if (from && ready) runOnly(shown); from = null; if (!paint(clips[shown], 1)) paint(shown === 'dance' ? clips.star : first, 1); }
+    else { if (from && ready) runOnly(shown); from = null; if (!paint(clips[shown], 1)) paint(shown === 'dance' ? clips.star || first : clips.listen || first, 1); }
     requestAnimationFrame(draw);
   };
   requestAnimationFrame(draw);
